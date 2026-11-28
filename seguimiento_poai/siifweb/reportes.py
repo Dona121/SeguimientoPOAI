@@ -183,9 +183,14 @@ def construir(vigencias=None, bpines=None, nombre=None):
 
 
 def a_excel(filas, columnas=None, hoja="Reporte financiero", tabla="ReporteFinanciero",
-             anchos_col=None):
+             anchos_col=None, con_formato=True):
     """El libro con dos filas de encabezado (grupos combinados y columnas) y una Tabla de
-    Excel. Sin `columnas` es el Reporte Financiero."""
+    Excel. Sin `columnas` es el Reporte Financiero.
+
+    Con `con_formato=False` (los tres reportes de la pagina Reportes, desde el 28/11/2026, a
+    pedido del usuario) sale la Tabla de Excel con su estilo de tabla y nada mas: una fila de
+    encabezados, sin la fila de grupos, colores, bordes, alineaciones ni formatos de numero. Asi
+    salen tambien los Excel por tabla de la ficha (pdf_ficha.generar_excel)."""
     columnas = columnas or COLUMNAS
     anchos_col = anchos_col if anchos_col is not None else {"nombre": 55}
     from itertools import groupby
@@ -193,6 +198,24 @@ def a_excel(filas, columnas=None, hoja="Reporte financiero", tabla="ReporteFinan
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
     from openpyxl.worksheet.table import Table, TableStyleInfo
+
+    anchos = {"texto": 34, "fecha": 15, "money": 18, "entero": 12, "numero": 14}
+    if not con_formato:
+        wb = Workbook()
+        ws = wb.active
+        ws.title = hoja
+        ws.append([encabezado for _, encabezado, _, _ in columnas])
+        for fila in filas:
+            ws.append([fila.get(clave) for clave, _, _, _ in columnas])
+        # Una Tabla de Excel necesita al menos una fila bajo el encabezado
+        tabla = Table(displayName=tabla, ref=f"A1:{get_column_letter(len(columnas))}{max(len(filas), 1) + 1}")
+        tabla.tableStyleInfo = TableStyleInfo(name="TableStyleMedium2", showRowStripes=True,
+                                              showColumnStripes=False)
+        ws.add_table(tabla)
+        # El ancho de las columnas no es formato de celda: se deja para que se lea
+        for col, (clave, encabezado, tipo, grupo) in enumerate(columnas, start=1):
+            ws.column_dimensions[get_column_letter(col)].width = anchos_col.get(clave, anchos[tipo])
+        return wb
 
     wb = Workbook()
     ws = wb.active
@@ -260,7 +283,6 @@ def a_excel(filas, columnas=None, hoja="Reporte financiero", tabla="ReporteFinan
                                           showColumnStripes=False)
     ws.add_table(tabla)
 
-    anchos = {"texto": 34, "fecha": 15, "money": 18, "entero": 12, "numero": 14}
     for col, (clave, encabezado, tipo, grupo) in enumerate(columnas, start=1):
         ws.column_dimensions[get_column_letter(col)].width = anchos_col.get(clave, anchos[tipo])
     # Sin panes congelados (a pedido)

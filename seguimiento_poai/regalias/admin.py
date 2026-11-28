@@ -4,7 +4,6 @@ from pathlib import PurePath
 from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin import helpers
-from django.contrib.admin.templatetags.admin_urls import add_preserved_filters
 from django.contrib.admin.views.main import SEARCH_VAR
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Q, prefetch_related_objects
@@ -17,12 +16,11 @@ from django.utils.formats import number_format
 from django.utils.html import format_html
 from django.utils.translation import gettext as _
 from unfold.admin import ModelAdmin
-from unfold.contrib.filters.admin import (ChoicesDropdownFilter, MultipleDropdownFilter,
-                                          MultipleRelatedDropdownFilter, RelatedDropdownFilter)
+from unfold.contrib.filters.admin import ChoicesDropdownFilter, MultipleDropdownFilter, RelatedDropdownFilter
 from unfold.decorators import action, display
-from unfold.templatetags.unfold_list import result_headers
 
-from siifweb.admin import SoloLectura, hash_archivo, pesos
+from siifweb.admin import SoloLectura, VariosFilter, hash_archivo, pesos
+from siifweb.lista_propia import ListaPropiaMixin, cantidad, fechas_en_columnas, nombres_cortos
 from siifweb.models import EntidadAportante
 
 from django.utils import timezone
@@ -93,23 +91,6 @@ class EstadoFilter(MultipleDropdownFilter):
             label=_(" By %(filter_title)s ") % {"filter_title": self.title}, name=self.parameter_name,
             choices=[self.all_option, *self.lookup_choices],
             data={self.parameter_name: self.valores() or [self.POR_DEFECTO]}, multiple=True)}
-
-
-class VariosFilter(MultipleRelatedDropdownFilter):
-    """Una relacion con varias opciones a la vez (28/11/2026). La opcion "Todos" (valor vacio) no
-    filtra, aunque venga junto con otras."""
-
-    def __init__(self, field, request, params, model, model_admin, field_path):
-        super().__init__(field, request, params, model, model_admin, field_path)
-        if isinstance(self.lookup_val, list):
-            self.lookup_val = [v for v in self.lookup_val if v] or None
-        for clave, valor in list(self.used_parameters.items()):
-            if isinstance(valor, list):
-                valor = [v for v in valor if v]
-                if valor:
-                    self.used_parameters[clave] = valor
-                else:
-                    del self.used_parameters[clave]
 
 
 class FechaDeCorteForm(forms.Form):
@@ -201,7 +182,7 @@ DE_LA_PROGRAMACION = ("fuentes", "valor_sgr", "valor_nacion", "valor_otros", "va
                       "valor_total", "indicadores_mga")
 
 
-class ProyectoRegaliasAdmin(ModelAdmin):
+class ProyectoRegaliasAdmin(ListaPropiaMixin, ModelAdmin):
     """Lo comun a las tres hojas de la matriz. Cada proxy fija su clasificacion.
 
     Las tres muestran todos los campos: los de las tres hojas son editables en cualquiera.
@@ -248,13 +229,10 @@ class ProyectoRegaliasAdmin(ModelAdmin):
             ("columna_apoyo_2", "cal_ejecucion"), "ejecucion_revisar")}),
     )
 
-    # -- Lista propia (28/11/2026, a prueba): la tabla de Unfold mostraba pocos datos de cada proyecto.
-    # Se conserva lo del admin (busqueda, filtros, paginas, acciones y permisos) y cambian la tabla
-    # (regalias/proyectos_lista.html) y el resumen de lo filtrado, arriba (_proyectos_resumen.html).
-    # list_display ya no dibuja la tabla: da el orden de los encabezados y la lista de las ventanas
-    # emergentes, que es la de Unfold.
+    # -- Lista propia (28/11/2026): la tabla de Unfold mostraba pocos datos de cada proyecto. Lo comun
+    # con la de SIIFWEB esta en siifweb.lista_propia (ListaPropiaMixin) y siifweb/lista/; aqui, las
+    # columnas (regalias/proyectos_lista.html) y sus datos (datos_de_la_lista).
     change_list_template = "regalias/proyectos_lista.html"
-    list_before_template = "regalias/_proyectos_resumen.html"
     # Por que campos se ordena desde cada columna de la tabla
     ORDEN_POR_COLUMNA = {
         "proyecto": (("bpin", "BPIN"),),
@@ -264,12 +242,12 @@ class ProyectoRegaliasAdmin(ModelAdmin):
         "fechas": (("fecha_aprobacion", "Aprobación"), ("horizonte", "Horizonte"), ("fecha_corte", "Corte")),
     }
     # Las fechas de cada proyecto, en el orden en que ocurren y en dos columnas de cuatro
-    FECHAS_DE_LA_LISTA = (
-        ("fecha_aprobacion", "Aprobación"), ("fecha_apertura_primer_proceso", "Apertura"),
-        ("fecha_suscripcion_primer_contrato", "Firma"), ("fecha_acta_inicio", "Acta de inicio"),
-        ("fecha_ultimo_pago", "Último pago"), ("fecha_finalizacion", "Finalización"),
-        ("horizonte", "Horizonte"), ("fecha_corte", "Corte"),
-    )
+    FECHAS_DE_LA_LISTA = tuple(
+        (campo, corto, ProyectoRegalias._meta.get_field(campo).verbose_name) for campo, corto in (
+            ("fecha_aprobacion", "Aprobación"), ("fecha_apertura_primer_proceso", "Apertura"),
+            ("fecha_suscripcion_primer_contrato", "Firma"), ("fecha_acta_inicio", "Acta de inicio"),
+            ("fecha_ultimo_pago", "Último pago"), ("fecha_finalizacion", "Finalización"),
+            ("horizonte", "Horizonte"), ("fecha_corte", "Corte")))
     # Con el horizonte ya pasado, estos estados salen como vencidos; los demas ya terminaron
     SIN_TERMINAR = (EstadoProyectoRegalias.SIN_CONTRATAR, EstadoProyectoRegalias.EN_PROCESO_CONTRATACION,
                     EstadoProyectoRegalias.CONTRATADO_SIN_ACTA, EstadoProyectoRegalias.CONTRATADO_EN_EJECUCION)
@@ -280,17 +258,7 @@ class ProyectoRegaliasAdmin(ModelAdmin):
         return ("bpin", *carpeta, "nombre_corto", self.columna_entidad, "estado", "valor_total", "valor_sgr",
                 "avance_fisico", "avance_financiero", "fecha_aprobacion", "horizonte", "fecha_corte")
 
-    def changelist_view(self, request, extra_context=None):
-        respuesta = super().changelist_view(request, extra_context)
-        contexto = getattr(respuesta, "context_data", None) or {}
-        cl = contexto.get("cl")
-        # Las acciones responden con una redireccion y las ventanas emergentes usan la tabla de Unfold
-        if cl is not None and not contexto.get("is_popup"):
-            contexto.update(self._datos_de_la_lista(request, cl))
-        return respuesta
-
-    def _datos_de_la_lista(self, request, cl):
-        proyectos = list(cl.result_list)
+    def datos_de_la_lista(self, request, cl, proyectos):
         ids = [p.pk for p in proyectos]
         ver_contratos = self.has_ver_contratos_permission(request)
         cuantos = dict(ContratoRegalias.objects.filter(proyecto_id__in=ids).values("proyecto_id")
@@ -302,57 +270,32 @@ class ProyectoRegaliasAdmin(ModelAdmin):
         if ver_indicadores:
             for f in (ProgramacionFisicaRegalias.objects.filter(proyecto_id__in=ids)
                       .select_related("indicador__unidad_medida").order_by("indicador__codigo", "vigencia")):
-                programado.setdefault(f.proyecto_id, {}).setdefault(f.indicador, []).append((f.vigencia, f.valor))
+                programado.setdefault(f.proyecto_id, {}).setdefault(f.indicador, []).append((f.vigencia, cantidad(f.valor)))
         if self.columna_entidad == "entidad_ejecutora":
             prefetch_related_objects(proyectos, "municipios")
         hoy = timezone.localdate()
         info = (self.model._meta.app_label, self.model._meta.model_name)
-        filtros = {"preserved_filters": cl.preserved_filters, "opts": cl.opts}
         for p in proyectos:
-            p.url = add_preserved_filters(filtros, cl.url_for_result(p))
-            p.casilla = self.action_checkbox(p) if "action_checkbox" in cl.list_display else ""
             p.entidad = getattr(p, self.columna_entidad)
             p.n_contratos = cuantos.get(p.pk, 0)
             p.url_contratos = reverse("admin:%s_%s_contratos" % info, args=(p.pk,)) if ver_contratos else ""
             p.principal = principales.get(p.pk)
             if self.columna_entidad == "entidad_ejecutora":
-                nombres = [m.nombre for m in p.municipios.all()]
-                p.municipios_texto = (", ".join(nombres) if len(nombres) <= 3
-                                      else f"{', '.join(nombres[:3])} y {len(nombres) - 3} más")
+                p.municipios_texto = nombres_cortos([m.nombre for m in p.municipios.all()])
             p.total, p.sgr = _pesos_enteros(p.valor_total), _pesos_enteros(p.valor_sgr)
             p.vencido = bool(p.horizonte and p.horizonte < hoy
                              and (p.estado is None or p.estado.codigo in self.SIN_TERMINAR))
-            # (nombre corto, nombre del campo, fecha), solo las que tienen fecha
-            fechas = [[(corto, self.model._meta.get_field(campo).verbose_name, getattr(p, campo))
-                       for campo, corto in mitad if getattr(p, campo)]
-                      for mitad in (self.FECHAS_DE_LA_LISTA[:4], self.FECHAS_DE_LA_LISTA[4:])]
-            p.fechas = [mitad for mitad in fechas if mitad]
-            p.indicadores = list(programado.get(p.pk, {}).items())
-        return {"proyectos": proyectos, "orden": self._orden_por_columna(cl), "resumen": self._resumen(cl.queryset),
-                "ver_indicadores": ver_indicadores}
+            p.fechas = fechas_en_columnas(p, self.FECHAS_DE_LA_LISTA)
+            p.programacion = [(i.codigo, i.nombre, i.unidad_medida, valores)
+                              for i, valores in programado.get(p.pk, {}).items()]
+        return {"ver_indicadores": ver_indicadores}
 
-    def _orden_por_columna(self, cl):
-        """Los enlaces para ordenar de cada columna, con los de Unfold (los mismos parametros "o")."""
-        encabezados = dict(zip(cl.list_display, result_headers(cl)))
-        orden = {"casilla_todas": encabezados.get("action_checkbox", {}).get("text", "")}
-        for columna, campos in self.ORDEN_POR_COLUMNA.items():
-            orden[columna] = []
-            for campo, nombre in campos:
-                e = encabezados.get(campo)
-                if e and e.get("sortable"):
-                    # La flecha, solo en el orden principal: los demas quedan de desempate
-                    principal = e["sorted"] and e.get("sort_priority") == 1
-                    sentido = ("asc" if e["ascending"] else "desc") if principal else ""
-                    orden[columna].append({"nombre": nombre, "sentido": sentido,
-                                           "url": e["url_toggle"] if principal else e["url_primary"]})
-        return orden
-
-    def _resumen(self, filtrados):
+    def conteos(self, filtrados):
         """Cuantos proyectos hay por estado con la busqueda y los filtros puestos, en el orden de los
-        estados y los sin estado al final. (Las tarjetas de valores se quitaron el 28/11/2026.)"""
+        estados y los sin estado al final."""
         estados = sorted(filtrados.order_by().values("estado__nombre", "estado__orden").annotate(n=Count("pk")),
                          key=lambda e: (e["estado__orden"] is None, e["estado__orden"] or 0))
-        return {"estados": [(e["estado__nombre"] or "Sin estado", e["n"]) for e in estados]}
+        return [(e["estado__nombre"] or "Sin estado", e["n"]) for e in estados]
 
     @display(description="")
     def contratos_link(self, obj):

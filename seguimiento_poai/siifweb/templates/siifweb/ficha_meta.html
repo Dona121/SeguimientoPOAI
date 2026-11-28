@@ -218,16 +218,8 @@
     .form-modal .in:focus { outline: 2px solid var(--color-primary-600); outline-offset: -1px; border-color: transparent; }
     .form-modal .lbl { font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--color-base-500);
                             font-weight: 600; margin-bottom: .35rem; display: block; }
-    .form-modal .modos { display: flex; gap: 1.25rem; font-size: .875rem; }
-    .form-modal .modos input { accent-color: var(--color-primary-600); margin-right: .3rem; }
     .form-modal .campos-programar { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
     .form-modal .campos-programar.hidden { display: none; }
-    .form-modal .resultados { max-height: 14rem; overflow-y: auto; display: flex; flex-direction: column; gap: .25rem; }
-    .form-modal .resultados button { width: 100%; text-align: left; padding: .45rem .6rem; border-radius: 6px;
-                                          border: 1px solid rgba(0, 0, 0, .1); font-size: .8125rem; }
-    .form-modal .resultados button[aria-pressed="true"] { border-color: var(--color-primary-600);
-                                                               background: var(--color-primary-50); }
-    .form-modal .resultados button:disabled { opacity: .55; cursor: not-allowed; }
     .form-modal .btn-programar { display: inline-flex; align-items: center; height: 2.25rem; padding: 0 1rem;
                                       border-radius: 6px; font-size: .8125rem; font-weight: 600;
                                       background: var(--color-primary-600); color: #fff; }
@@ -431,20 +423,10 @@
           <i class="material-symbols-outlined">close</i></button>
       </div>
       <div class="p-6 flex flex-col" style="gap:1rem">
-        <div class="modos">
-          <label><input type="radio" name="modo" value="existente" checked> Proyecto existente</label>
-          {% if programar.puede_crear %}<label><input type="radio" name="modo" value="nuevo"> Proyecto nuevo</label>{% endif %}
-        </div>
-
-        <div data-modo="existente" class="flex flex-col" style="gap:.5rem">
-          <label class="lbl" for="programar-buscar">Buscar por BPIN o nombre</label>
-          <input type="search" id="programar-buscar" class="in" autocomplete="off" placeholder="Al menos 3 caracteres">
-          <input type="hidden" name="proyecto" id="programar-proyecto">
-          <ul id="programar-resultados" class="resultados"></ul>
-        </div>
-
-        {% if programar.puede_crear %}
-        <div data-modo="nuevo" class="hidden campos-programar">
+        {% comment %}Solo un proyecto nuevo: la seccion "Proyecto existente" se quito el 28/11/2026 (pedido del
+           usuario). Un proyecto que ya existe se programa desde Programacion de proyectos{% endcomment %}
+        <input type="hidden" name="modo" value="nuevo">
+        <div class="campos-programar">
           <div>
             <label class="lbl" for="programar-bpin">BPIN</label>
             <input type="text" name="bpin" id="programar-bpin" class="in" inputmode="numeric" maxlength="20"
@@ -470,7 +452,6 @@
             </div>
           </fieldset>
         </div>
-        {% endif %}
 
         <fieldset>
           <legend class="lbl">Programación</legend>
@@ -778,19 +759,15 @@
   })();
   </script>
   <script>
-  // Programar un proyecto en la meta: buscar uno existente o crear uno nuevo
+  // Programar un proyecto nuevo en la meta
   (function () {
     var modal = document.getElementById("modal-programar");
     if (!modal) { return; }
     var form = document.getElementById("form-programar");
-    var buscar = document.getElementById("programar-buscar");
-    var elegido = document.getElementById("programar-proyecto");
-    var resultados = document.getElementById("programar-resultados");
     var aviso = document.getElementById("programar-aviso");
     var filas = document.getElementById("programar-filas");
     var plantilla = document.getElementById("programar-plantilla");
     var META_FICHA = "{{ meta.pk }}";
-    var espera = null;
 
     // Una fila de programacion; la primera llega con la meta de esta ficha y no se quita
     function agregarFila(meta) {
@@ -816,59 +793,6 @@
       aviso.className = "text-sm" + (esError ? " error" : " text-base-500");
     }
 
-    function modo() {
-      var m = form.querySelector('input[name="modo"]:checked').value;
-      form.querySelectorAll("[data-modo]").forEach(function (bloque) {
-        bloque.classList.toggle("hidden", bloque.dataset.modo !== m);
-      });
-      avisar("");
-      return m;
-    }
-
-    function pintar(lista) {
-      resultados.innerHTML = "";
-      if (!lista.length) {
-        var vacio = document.createElement("li");
-        vacio.className = "text-sm text-base-500";
-        vacio.textContent = "Ningún proyecto coincide.";
-        resultados.appendChild(vacio);
-        return;
-      }
-      lista.forEach(function (p) {
-        var li = document.createElement("li");
-        var b = document.createElement("button");
-        b.type = "button";
-        b.dataset.id = p.id;
-        b.setAttribute("aria-pressed", "false");
-        b.textContent = (p.bpin ? p.bpin + " - " : "") + p.nombre +
-                        (p.vigencias ? " (" + p.vigencias + ")" : "") + (p.en_la_meta ? " - ya está en esta meta" : "");
-        li.appendChild(b);
-        resultados.appendChild(li);
-      });
-    }
-
-    buscar.addEventListener("input", function () {
-      clearTimeout(espera);
-      elegido.value = "";
-      var q = buscar.value.trim();
-      if (q.length < 3) { resultados.innerHTML = ""; return; }
-      espera = setTimeout(function () {
-        fetch(form.dataset.buscar + "?q=" + encodeURIComponent(q), {credentials: "same-origin"})
-          .then(function (r) { return r.json(); })
-          .then(function (j) { pintar(j.resultados || []); });
-      }, 250);
-    });
-
-    resultados.addEventListener("click", function (evento) {
-      var b = evento.target.closest("button[data-id]");
-      if (!b) { return; }
-      resultados.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", "false"); });
-      b.setAttribute("aria-pressed", "true");
-      elegido.value = b.dataset.id;
-    });
-
-    form.querySelectorAll('input[name="modo"]').forEach(function (r) { r.addEventListener("change", modo); });
-
     form.addEventListener("submit", function (evento) {
       evento.preventDefault();
       var boton = form.querySelector(".btn-programar");
@@ -885,14 +809,12 @@
 
     function abrir() {
       form.reset();
-      elegido.value = "";
-      resultados.innerHTML = "";
       filas.querySelectorAll(".fila-programar:not(.encabezado)").forEach(function (f) { f.remove(); });
       agregarFila(META_FICHA);
-      modo();
+      avisar("");
       modal.classList.remove("hidden");
       modal.classList.add("flex");
-      buscar.focus();
+      document.getElementById("programar-bpin").focus();
     }
 
     function cerrar() {

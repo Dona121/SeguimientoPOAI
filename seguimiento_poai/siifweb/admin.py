@@ -22,12 +22,14 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.safestring import mark_safe
 from unfold.admin import ModelAdmin, TabularInline
 from unfold.contrib.filters.admin import (ChoicesDropdownFilter, RangeDateFilter,
-                                          RelatedDropdownFilter,TextFilter,FieldTextFilter,AutocompleteSelectMultipleFilter)
+                                          RelatedDropdownFilter,TextFilter,FieldTextFilter,AutocompleteSelectMultipleFilter,
+                                          MultipleRelatedDropdownFilter)
 from unfold.decorators import action, display
 from unfold.sections import TableSection
 from unfold.widgets import UnfoldAdminFileFieldWidget
 
 from . import cargas, programacion_financiera, tablero
+from .lista_propia import ListaDeMetas, ListaDeProgramacion, ListaDeProyectosSiifweb
 from .models import (BpinProceso, CargaReporte, Cdp, CdpImputacion, CentroCosto, Clasificacion,
                      Compromiso, CompromisoImputacion, Contrato, ContratoActa, ContratoImputacion,
                      ContratoSecop, DependenciaResponsable, Fuente, Obligacion, ObligacionImputacion,
@@ -605,11 +607,13 @@ class SoporteSinLimpiar(UnfoldAdminFileFieldWidget):
 
 
 @admin.register(Proyecto)
-class ProyectoAdmin(ModelAdmin):
+class ProyectoAdmin(ListaDeProyectosSiifweb, ModelAdmin):
     compressed_fields = False
     list_fullwidth = True
-    list_display = ("bpin", "nombre","responsable","ficha_link" ,"clasificacion_txt","fecha_primer_cdp","fecha_primer_rp","disponibilidad_definitiva",
-                    "obligado")
+    # La tabla de la lista es propia (siifweb.lista_propia, 28/11/2026): list_display da el orden de
+    # los encabezados y la tabla de las ventanas emergentes
+    list_display = ("bpin", "nombre", "responsable", "ficha_link", "clasificacion_txt", "programado_fmt",
+                    "fecha_primer_cdp", "fecha_primer_rp", "disponibilidad_definitiva", "comprometido", "obligado")
     list_filter = (ClasificacionPorDefectoFilter,
                    ("origen", ChoicesDropdownFilter),
                    ("dependencia_responsable", RelatedDropdownFilter),
@@ -621,7 +625,7 @@ class ProyectoAdmin(ModelAdmin):
     filter_horizontal = ("clasificaciones",)
     actions_detail = ("ficha_ejecucion", "programacion_financiera", "observaciones")
     list_filter_submit = True
-    ordering = ("bpin",)
+    ordering = ListaDeProyectosSiifweb.ORDEN_INICIAL
     readonly_fields = ("programado",)
     fieldsets = (
         ("Proyecto", {"fields": ("bpin", "nombre")}),
@@ -686,12 +690,14 @@ class ProyectoAdmin(ModelAdmin):
         # acceso a cada objeto (get_object). El recorte del listado va por el
         # ClasificacionPorDefectoFilter, que solo toca lo que se muestra.
         return (super().get_queryset(request)
-                .select_related("dependencia", "dependencia_responsable")
+                .select_related("dependencia", "dependencia_responsable", "medida_tiempo")
                 .prefetch_related("clasificaciones")
                 .annotate(disp_def=suma_de(CdpImputacion, "valor_disponibilidad_def"),
+                          comp=suma_de(CompromisoImputacion, "valor_compromiso_def"),
                           oblig=suma_de(ObligacionImputacion, "valor_obligacion"),
                           primer_cdp=primera_fecha(CdpImputacion, "cdp__fecha_disp"),
-                          primer_rp=primera_fecha(CompromisoImputacion, "compromiso__fecha_reg"))
+                          primer_rp=primera_fecha(CompromisoImputacion, "compromiso__fecha_reg"),
+                          primera_obligacion=primera_fecha(ObligacionImputacion, "obligacion__fecha_obli"))
                 .order_by("-oblig"))
 
     @display(description="Primer CDP", ordering="primer_cdp")
@@ -709,6 +715,14 @@ class ProyectoAdmin(ModelAdmin):
     @display(description="Obligado", ordering="oblig")
     def obligado(self, obj):
         return pesos(obj.oblig)
+
+    @display(description="Comprometido", ordering="comp")
+    def comprometido(self, obj):
+        return pesos(obj.comp)
+
+    @display(description="Programado", ordering="valor_programado")
+    def programado_fmt(self, obj):
+        return pesos(obj.valor_programado)
 
     @display(description="")
     def ficha_link(self, obj):
@@ -1205,7 +1219,8 @@ class ProyectoAdmin(ModelAdmin):
         columnas = reporte["columnas"]()
 
         if request.GET.get("descargar"):
-            wb = reportes.a_excel(reporte["construir"](), columnas=columnas, **reporte["excel"])
+            # Sin formato: solo la Tabla de Excel (pedido del usuario, 28/11/2026)
+            wb = reportes.a_excel(reporte["construir"](), columnas=columnas, con_formato=False, **reporte["excel"])
             buffer = io.BytesIO()
             wb.save(buffer)
             resp = HttpResponse(
@@ -1220,7 +1235,6 @@ class ProyectoAdmin(ModelAdmin):
             "title": reporte["titulo"],
             "reporte": reporte,
             "filtros": reporte["filtros"](),
-            "columnas": [c[1] for c in columnas],
             "limpiar": reverse(reporte["url"]),
             "volver": reverse("admin:siifweb_proyecto_reportes"),
         }
@@ -1299,18 +1313,13 @@ class ProyectoAdmin(ModelAdmin):
                 ("Obligado", totales["obligado"], "recibido a satisfaccion", True),
                 ("Pagado", totales["pagado"], "girado sobre las obligaciones", True),
             ],
+            # Los atajos de periodo ya no se muestran (28/11/2026); ?preset= sigue sirviendo en enlaces viejos
             "preset": preset,
-            "presets": (("", "Rango libre"), ("semana", "Esta semana"), ("mes", "Este mes"),
-                        ("trimestre", "Este trimestre"), ("anio", "Este año")),
             # Los reportes se cargan por tandas: el corte de hoy casi nunca es el corte
             # de los datos. Sin este aviso, un periodo reciente se lee como una
             # dependencia que no hizo nada, cuando lo que pasa es que aun no se ha cargado.
             "ultimo_dato": tablero.ultimo_movimiento(),
             "sin_movimiento": movimientos == 0,
-            "leyenda_periodo": (f"Del {desde} al {hasta}" if desde and hasta
-                                else f"Desde {desde}" if desde
-                                else f"Hasta {hasta}" if hasta
-                                else "Toda la historia cargada"),
             "desde": desde.isoformat() if desde else "",
             "hasta": hasta.isoformat() if hasta else "",
             "vigencias_disponibles": sorted(Cdp.objects.values_list("vigencia", flat=True).distinct()),
@@ -2029,6 +2038,23 @@ class ProyectosDeLaMeta(TableSection):
     tipo_de_banco.short_description = "Tipo de banco"
 
 
+class VariosFilter(MultipleRelatedDropdownFilter):
+    """Una relacion con varias opciones a la vez (28/11/2026). La opcion "Todos" (valor vacio) no
+    filtra, aunque venga junto con otras. La usan los filtros de metas y los de regalias."""
+
+    def __init__(self, field, request, params, model, model_admin, field_path):
+        super().__init__(field, request, params, model, model_admin, field_path)
+        if isinstance(self.lookup_val, list):
+            self.lookup_val = [v for v in self.lookup_val if v] or None
+        for clave, valor in list(self.used_parameters.items()):
+            if isinstance(valor, list):
+                valor = [v for v in valor if v]
+                if valor:
+                    self.used_parameters[clave] = valor
+                else:
+                    del self.used_parameters[clave]
+
+
 class CodigoMetaFilter(FieldTextFilter):
     """La MT a mano: "MT323", o parte del codigo ("MT32") para varias."""
 
@@ -2049,7 +2075,9 @@ def _columna_meta_del_anio(anio):
 
 
 @admin.register(MetaIndicador)
-class MetaIndicadorAdmin(ModelAdmin):
+class MetaIndicadorAdmin(ListaDeMetas, ModelAdmin):
+    # La tabla de la lista es propia (siifweb.lista_propia, 28/11/2026): list_display da el orden de los
+    # encabezados, y list_sections queda para la tabla de Unfold de las ventanas emergentes
     form = MetaIndicadorForm
     compressed_fields = True
     list_fullwidth = True
@@ -2063,19 +2091,23 @@ class MetaIndicadorAdmin(ModelAdmin):
     actions_detail = ("ficha_meta",)
     # En el orden de las dos jerarquias: el plan (linea, sector, programa, indicador PDD)
     # y la cadena MGA (sector, programa, producto, indicador)
+    # De seleccion multiple (28/11/2026, pedido del usuario): las opciones elegidas se suman. La MT
+    # sigue de texto y el estado, de si o no
     list_filter = (("codigo", CodigoMetaFilter),
-                   ("programa_pdd__sector_pdd__linea_estrategica", RelatedDropdownFilter),
-                   ("programa_pdd__sector_pdd", RelatedDropdownFilter),
-                   ("programa_pdd", RelatedDropdownFilter),
-                   ("indicadores_pdd", RelatedDropdownFilter),
-                   ("indicador_mga__producto_mga__programa_mga__sector_mga", RelatedDropdownFilter),
-                   ("indicador_mga__producto_mga__programa_mga", RelatedDropdownFilter),
-                   ("indicador_mga__producto_mga", RelatedDropdownFilter),
-                   ("indicador_mga", RelatedDropdownFilter),
-                   ("dependencias_responsables", RelatedDropdownFilter), "estado")
+                   ("programa_pdd__sector_pdd__linea_estrategica", VariosFilter),
+                   ("programa_pdd__sector_pdd", VariosFilter),
+                   ("programa_pdd", VariosFilter),
+                   ("indicadores_pdd", VariosFilter),
+                   ("indicador_mga__producto_mga__programa_mga__sector_mga", VariosFilter),
+                   ("indicador_mga__producto_mga__programa_mga", VariosFilter),
+                   ("indicador_mga__producto_mga", VariosFilter),
+                   ("indicador_mga", VariosFilter),
+                   ("dependencias_responsables", VariosFilter), "estado")
     list_filter_submit = True
     search_fields = ("codigo", "descripcion", "indicador_mga__codigo", "indicador_mga__descripcion")
-    list_select_related = ("indicador_mga__producto_mga", "programa_pdd", "programa_pdd__sector_pdd")
+    # Las dos jerarquias de la lista propia en la misma consulta, no una por nivel
+    list_select_related = ("indicador_mga__producto_mga__programa_mga__sector_mga",
+                           "programa_pdd__sector_pdd__linea_estrategica")
     autocomplete_fields = ("indicador_mga", "programa_pdd", "indicadores_pdd",
                            "dependencias_responsables")
     filter_horizontal = ("ods",)
@@ -2262,14 +2294,15 @@ class MetaIndicadorAdmin(ModelAdmin):
                 if request.user.has_perm("siifweb.add_programacionproyectos") else ""),
             # Las listas de los dos modales: programar y editar
             "catalogos": catalogos,
-            # El modal de programar: solo para quien puede crear programaciones
+            # El modal de programar: crea un proyecto nuevo con sus programaciones, asi que pide
+            # los dos permisos (sin "Proyecto existente" desde el 28/11/2026)
             "programar": ({
                 **catalogos,
                 "url": reverse("admin:siifweb_metaindicador_programar", args=(meta.pk,)),
                 "buscar": reverse("admin:siifweb_metaindicador_buscar_proyectos", args=(meta.pk,)),
                 "puede_crear": request.user.has_perm("siifweb.add_programacionproyectos"),
                 "puede_anotar": puede_anotar,
-            } if puede_programar else None),
+            } if puede_programar and request.user.has_perm("siifweb.add_programacionproyectos") else None),
             # Editar desde el modal del proyecto; las programaciones, con los tres permisos
             "editar": ({**catalogos, "programaciones": puede_reprogramar(request.user)}
                        if puede_editar else None),
@@ -2388,7 +2421,7 @@ class MetaIndicadorAdmin(ModelAdmin):
                     return error(falla)
                 repetido = proyecto_repetido(datos["bpin"], datos["nombre"])
                 if repetido:
-                    return error(f"Ya existe: {repetido}. Elíjalo en «Proyecto existente».")
+                    return error(f"Ya existe: {repetido}. Prográmelo desde Programación de proyectos.")
                 proyecto = ProgramacionProyectos.objects.create(
                     bpin=datos["bpin"], nombre=datos["nombre"], tipo_banco=datos["tipo_banco"])
                 proyecto.municipios.set(datos["municipios"])
@@ -2646,7 +2679,8 @@ class SeguimientoMetaInline(TabularInline):
 
 
 @admin.register(ProgramacionProyectos)
-class ProgramacionProyectosAdmin(ModelAdmin):
+class ProgramacionProyectosAdmin(ListaDeProgramacion, ModelAdmin):
+    # La tabla de la lista es propia (siifweb.lista_propia, 28/11/2026)
     compressed_fields = True
     list_fullwidth = True
     inlines = (ProgramacionMetaInline, ObservacionProyectoInline, SeguimientoMetaInline)

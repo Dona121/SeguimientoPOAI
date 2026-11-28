@@ -1,9 +1,9 @@
 {% comment %}
-Arriba de la lista de proyectos de regalias: cuantos proyectos hay por estado con la busqueda y los
-filtros puestos (ProyectoRegaliasAdmin._resumen). Va antes de la busqueda (list_before_template).
-Las tarjetas de proyectos, valor total y valor SGR se quitaron el 28/11/2026 (decision del usuario).
+Arriba de las listas propias de proyectos (list_before_template): cuantos proyectos hay en cada
+estado o paso con la busqueda y los filtros puestos (el conteos de cada admin). Sin tarjetas de
+totales: se quitaron el 28/11/2026 (decision del usuario).
 {% endcomment %}
-{% if resumen.estados %}
+{% if conteos %}
   <style>
     .lp-estados { display:flex; flex-wrap:wrap; gap:.4rem; margin-bottom:1rem; }
     .lp-estados span { border:1px solid var(--color-base-200); border-radius:4px; padding:.3rem .65rem; font-size:.75rem;
@@ -12,6 +12,6 @@ Las tarjetas de proyectos, valor total y valor SGR se quitaron el 28/11/2026 (de
     .lp-estados b { font-weight:600; margin-left:.2rem; }
   </style>
   <div class="lp-estados">
-    {% for nombre, n in resumen.estados %}<span>{{ nombre }}<b>{{ n }}</b></span>{% endfor %}
+    {% for nombre, n in conteos %}<span>{{ nombre }}<b>{{ n }}</b></span>{% endfor %}
   </div>
 {% endif %}

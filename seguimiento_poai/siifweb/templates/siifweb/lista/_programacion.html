@@ -1,0 +1,13 @@
+{% comment %}
+La programacion fisica de un proyecto en las listas propias: por cada indicador o meta,
+"codigo - nombre" y una linea por vigencia, "vigencia - valor unidad" (pedido del usuario, 28/11/2026).
+`programacion` son (codigo, nombre, unidad, [(vigencia, valor ya escrito con siifweb.lista_propia.cantidad)]).
+{% endcomment %}
+{% for codigo, nombre, unidad, valores in programacion %}
+  <div class="item">
+    <div class="texto" title="{{ codigo }} - {{ nombre }}">{{ codigo }} - {{ nombre }}</div>
+    <div class="valores-vigencia">
+      {% for vigencia, valor in valores %}<div>{{ vigencia }} - {% if valor is None %}sin meta{% else %}{{ valor }}{% if unidad %} {{ unidad }}{% endif %}{% endif %}</div>{% endfor %}
+    </div>
+  </div>
+{% endfor %}

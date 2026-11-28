@@ -132,13 +132,14 @@ class ExcelPorTabla(Base):
     def test_trae_las_mismas_columnas_que_el_pdf(self):
         for tabla, columnas in pdf_ficha.COLUMNAS.items():
             with self.subTest(tabla=tabla):
-                encabezado = [c.value for c in self.hoja(tabla)[2]]
+                # Sin formato (28/11/2026): el encabezado en la fila 1
+                encabezado = [c.value for c in self.hoja(tabla)[1]]
                 self.assertEqual(encabezado, [titulo for _, titulo, _, _ in columnas])
                 self.assertIn("Centro de costo", encabezado)
 
     def test_los_valores_llegan_como_numeros_y_fechas(self):
         hoja = self.hoja("obligaciones")
-        fila = dict(zip([c.value for c in hoja[2]], [c.value for c in hoja[3]]))
+        fila = dict(zip([c.value for c in hoja[1]], [c.value for c in hoja[2]]))
         self.assertEqual(fila["Vigencia"], 2025)
         self.assertEqual(fila["Número"], 1)
         self.assertEqual(fila["Fecha obligación"].date(), date(2025, 3, 1))
@@ -148,10 +149,20 @@ class ExcelPorTabla(Base):
         self.assertEqual(fila["Objeto"], "Objeto de la obligacion")
 
     def test_respeta_el_filtro_de_fechas(self):
-        self.assertEqual(self.hoja("rps", desde="2025-01-20", hasta="2025-02-15").max_row, 3)
+        self.assertEqual(self.hoja("rps", desde="2025-01-20", hasta="2025-02-15").max_row, 2)
         hoja = self.hoja("obligaciones", desde="2025-01-20", hasta="2025-02-15")
-        self.assertEqual(hoja.max_row, 2)
-        self.assertIn("Del 20", hoja["A1"].value)
+        self.assertEqual(hoja.max_row, 1)
+        # El periodo, en el titulo del archivo (ya no hay fila de grupo)
+        self.assertIn("Del 20", hoja.parent.properties.title)
+
+    def test_sale_sin_formato(self):
+        hoja = self.hoja("obligaciones")
+        self.assertEqual(hoja.merged_cells.ranges, set())
+        self.assertEqual(next(iter(hoja.tables.values())).tableStyleInfo.name, "TableStyleMedium2")
+        for celda in (c for fila in hoja.iter_rows() for c in fila):
+            self.assertIsNone(celda.fill.fill_type)
+            self.assertFalse(celda.font.bold)
+            self.assertIsNone(celda.border.left.style)
 
     def test_una_tabla_desconocida_da_404(self):
         self.assertEqual(self.excel("contratos").status_code, 404)
@@ -222,8 +233,8 @@ class FiltroDeCentroDeCosto(Base):
         respuesta = self.client.get(self.url, {"panel": "siifweb", "descargar": "xlsx",
                                                "tabla": "cdps", "centro": self.salud.pk})
         hoja = load_workbook(BytesIO(respuesta.content)).active
-        self.assertEqual(hoja.max_row, 3)
-        self.assertIn("Centro de costo: Salud", hoja["A1"].value)
+        self.assertEqual(hoja.max_row, 2)
+        self.assertIn("Centro de costo: Salud", hoja.parent.properties.title)
 
 
 class EnlacesEnLaFicha(Base):
@@ -265,3 +276,14 @@ class EncabezadoDelPdf(Base):
     def test_sin_dependencia_responsable_lo_dice(self):
         texto = self.texto_del_pdf("cdps")
         self.assertIn("Dependencia responsable:", texto)
+
+class SinFormato(TestCase):
+    """Los PDF de la ficha, sin formato como los Excel (28/11/2026): sin fondos de color, con la
+    tabla y sus lineas."""
+
+    def test_sin_fondos_de_color_y_con_las_lineas(self):
+        tabla = pdf_ficha._tabla([("Columna", 3, False), ("Valor", 3, True)], [["dato", "1"]],
+                                 [None, "1"], "Sin datos")
+        self.assertEqual(tabla._bkgrndcmds, [])
+        self.assertTrue(tabla._linecmds)
+        self.assertEqual(pdf_ficha.ENCABEZADO.textColor, pdf_ficha.CELDA.textColor)

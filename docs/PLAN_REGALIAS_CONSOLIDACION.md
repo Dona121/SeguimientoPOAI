@@ -700,7 +700,8 @@ en SIIFWEB, y quedan en el historial con origen "programación".
   proxy filtrados por `clasificacion.codigo`).
   - Crear desde una de ellas fija la clasificación.
   - **La lista** es una tabla propia desde el 28/11, a prueba (`regalias/proyectos_lista.html`,
-    datos en `ProyectoRegaliasAdmin._datos_de_la_lista`). Conserva la búsqueda, los filtros, las
+    datos en `ProyectoRegaliasAdmin.datos_de_la_lista`). Lo comun con la lista de SIIFWEB esta en
+    `siifweb/lista_propia.py` y `siifweb/templates/siifweb/lista/`. Conserva la búsqueda, los filtros, las
     páginas, las acciones y los permisos de Unfold. Una fila por proyecto, en seis columnas:
     - Proyecto: BPIN, la carpeta de los contratos con su número (a quien los puede ver; el número
       está a prueba), nombre, dependencia o entidad y sector; en municipios, los municipios.

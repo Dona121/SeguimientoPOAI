@@ -40,26 +40,24 @@ addMapping(FUENTE, 1, 0, FUENTE_NEGRILLA)
 addMapping(FUENTE, 0, 1, FUENTE)
 addMapping(FUENTE, 1, 1, FUENTE_NEGRILLA)
 
-VERDE = colors.HexColor("#196B24")          # el de los encabezados del reporte financiero
-GRIS_BORDE = colors.HexColor("#9CA3AF")
-GRIS_TOTAL = colors.HexColor("#F3F4F6")
+# Sin formato desde el 28/11/2026 (pedido del usuario, como los Excel): todo en negro, sin fondos
+# de color en el encabezado ni en el total; queda la tabla con sus lineas
+LINEA = colors.black
 
 _base = getSampleStyleSheet()
 TITULO = ParagraphStyle("titulo", parent=_base["Title"], fontName=FUENTE_NEGRILLA, fontSize=15,
                         leading=18, alignment=0, spaceAfter=2)
 SUBTITULO = ParagraphStyle("subtitulo", parent=_base["Normal"], fontName=FUENTE, fontSize=10,
                            leading=13)
-DATO = ParagraphStyle("dato", parent=_base["Normal"], fontName=FUENTE, fontSize=8.5, leading=11,
-                      textColor=colors.HexColor("#4B5563"))
+DATO = ParagraphStyle("dato", parent=_base["Normal"], fontName=FUENTE, fontSize=8.5, leading=11)
 SECCION = ParagraphStyle("seccion", parent=_base["Heading2"], fontName=FUENTE_NEGRILLA,
                          fontSize=11.5, leading=14,
                          spaceBefore=12, spaceAfter=5)
 CELDA = ParagraphStyle("celda", parent=_base["Normal"], fontName=FUENTE, fontSize=8.5, leading=10.5)
 CELDA_DER = ParagraphStyle("celda_der", parent=CELDA, alignment=TA_RIGHT)
 # Los encabezados van centrados en todas las columnas, tambien en las de valores
-ENCABEZADO = ParagraphStyle("encabezado", parent=CELDA, fontName=FUENTE_NEGRILLA,
-                            textColor=colors.white, alignment=TA_CENTER)
-VACIO = ParagraphStyle("vacio", parent=CELDA, textColor=colors.HexColor("#6B7280"))
+ENCABEZADO = ParagraphStyle("encabezado", parent=CELDA, fontName=FUENTE_NEGRILLA, alignment=TA_CENTER)
+VACIO = ParagraphStyle("vacio", parent=CELDA)
 
 
 def _texto(valor):
@@ -105,14 +103,12 @@ def _tabla(columnas, filas, total, vacio):
     tabla = LongTable([encabezado, *cuerpo, pie], colWidths=[a * cm for _, a, _ in columnas],
                       repeatRows=1)
     estilo = [
-        ("BACKGROUND", (0, 0), (-1, 0), VERDE),
         # Tambien para las celdas sin Paragraph (las vacias), que si no caen en Helvetica
         ("FONTNAME", (0, 0), (-1, -1), FUENTE),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("VALIGN", (0, 0), (-1, 0), "MIDDLE"),
         # Bordes en todas las celdas: separan las columnas y las filas
-        ("GRID", (0, 0), (-1, -1), 0.5, GRIS_BORDE),
-        ("BACKGROUND", (0, -1), (-1, -1), GRIS_TOTAL),
+        ("GRID", (0, 0), (-1, -1), 0.5, LINEA),
         ("TOPPADDING", (0, 0), (-1, -1), 3),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
         ("LEFTPADDING", (0, 0), (-1, -1), 3),
@@ -148,7 +144,7 @@ class _CanvasNumerado(canvas.Canvas):
         for estado in self._paginas:
             self.__dict__.update(estado)
             self.setFont(FUENTE, 7.5)
-            self.setFillColor(colors.HexColor("#6B7280"))
+            self.setFillColor(colors.black)
             ancho, _ = self._pagesize
             self.drawString(1.2 * cm, 0.8 * cm, self._pie)
             self.drawRightString(ancho - 1.2 * cm, 0.8 * cm,
@@ -246,7 +242,11 @@ def _armar_pdf(tabla, d):
 
 
 def generar_excel(proyecto, desde, hasta, documentos, tabla):
-    """El libro de UNA tabla de la ficha, con las mismas columnas y filas que su PDF."""
+    """El libro de UNA tabla de la ficha, con las mismas columnas y filas que su PDF.
+
+    Sin formato desde el 28/11/2026 (pedido del usuario): solo la Tabla de Excel. El titulo con el
+    BPIN, el periodo y el centro de costo, que iba en la fila de grupo, queda en las propiedades
+    del archivo (Titulo)."""
     from .reportes import a_excel
 
     titulo, criterio, filas_de, _, _ = TABLAS[tabla]
@@ -263,8 +263,9 @@ def generar_excel(proyecto, desde, hasta, documentos, tabla):
 
     filas = [{clave: valor(f[clave], tipo) for clave, _, _, tipo in COLUMNAS[tabla]}
              for f in filas_de(documentos)]
-    libro = a_excel(filas, columnas, hoja=titulo, tabla=titulo,
+    libro = a_excel(filas, columnas, hoja=titulo, tabla=titulo, con_formato=False,
                     anchos_col={"objeto": 60, "beneficiario": 34, "acto": 30, "centro": 26})
+    libro.properties.title = grupo
     salida = BytesIO()
     libro.save(salida)
     return salida.getvalue()

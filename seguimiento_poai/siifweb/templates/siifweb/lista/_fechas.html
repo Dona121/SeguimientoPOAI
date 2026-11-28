@@ -1,0 +1,11 @@
+{% comment %}Las fechas de un proyecto en dos columnas (siifweb.lista_propia.fechas_en_dos_columnas).{% endcomment %}
+<div class="fechas">
+  {% for mitad in fechas %}
+    <dl class="pares">
+      {% for corto, nombre, fecha in mitad %}
+        <dt title="{{ nombre }}">{{ corto }}</dt>
+        <dd>{{ fecha|date:"d/m/Y" }}</dd>
+      {% endfor %}
+    </dl>
+  {% endfor %}
+</div>

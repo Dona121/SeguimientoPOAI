@@ -168,16 +168,21 @@ class LosProyectosDesdeLaMeta(Base):
     def meta_con_proyectos(self):
         return MetaIndicador.objects.filter(programaciones_de_proyectos__isnull=False).order_by("-codigo").first()
 
-    def test_el_listado_de_metas_despliega_sus_proyectos(self):
+    def test_el_listado_de_metas_trae_las_dos_jerarquias(self):
+        """Lista propia (28/11/2026): sin la columna de proyectos programados (cuantos son va en la
+        carpeta de la ficha); el plan con linea, sector y programa, y la cadena MGA con sector,
+        programa, producto e indicador."""
         meta = self.meta_con_proyectos()
-        programacion = meta.programaciones_de_proyectos.select_related("proyecto").first()
         respuesta = self.client.get(reverse("admin:siifweb_metaindicador_changelist"), {"q": meta.codigo})
         self.assertEqual(respuesta.status_code, 200)
-        for encabezado in ("Proyectos programados", "BPIN", "Proyecto", "Vigencia",
-                           "Meta de la vigencia", "Tipo de banco"):
-            with self.subTest(encabezado=encabezado):
-                self.assertContains(respuesta, encabezado)
-        self.assertContains(respuesta, programacion.proyecto.nombre[:40])
+        self.assertNotContains(respuesta, "<th>Proyectos programados</th>")
+        fila = next(m for m in respuesta.context["proyectos"] if m.pk == meta.pk)
+        self.assertEqual(fila.n_proyectos, meta.programaciones_de_proyectos.values("proyecto").distinct().count())
+        self.assertEqual([e for e, _ in fila.plan][:3], ["Línea", "Sector", "Programa"])
+        self.assertEqual([e for e, _ in fila.plan][3:], ["Indicador"] * meta.indicadores_pdd.count())
+        self.assertEqual([e for e, _ in fila.mga][-2:], ["Producto", "Indicador"])
+        self.assertIn(meta.indicador_mga.codigo, dict(fila.mga)["Indicador"])
+        self.assertNotIn("Unidad:", respuesta.content.decode())
 
     def test_las_cifras_van_sin_ceros_que_sobran(self):
         from siifweb.admin import cifra

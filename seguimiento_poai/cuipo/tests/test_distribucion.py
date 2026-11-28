@@ -286,6 +286,23 @@ class AdminDeLaDistribucion(TestCase):
         self.assertContains(respuesta, "202600000018441")
         self.assertContains(respuesta, "Inversión sin proyecto")
 
+    def test_la_lista_propia_agrupa_los_datos(self):
+        """La lista propia (28/11/2026), como la de proyectos: estado y regla, corte, registros y
+        cuadre; arriba, cuantas hay en cada estado. Sin la columna de productos (pedido del usuario)."""
+        distribucion.precargar(self.corte)
+        respuesta = self.client.get(reverse("admin:cuipo_distribucionbpin_changelist"))
+        self.assertContains(respuesta, '<table class="lp result-list">')
+        self.assertEqual(respuesta.context["conteos"], [("Borrador", DistribucionBPIN.objects.count())])
+        for texto in ("Tercer trimestre", "Productos programados", "Cuadre con SIIFWEB", "Distribuir"):
+            self.assertContains(respuesta, texto)
+        distribuciones = respuesta.context["proyectos"]
+        cero = next(d for d in distribuciones if d.bpin == "0")
+        self.assertEqual(cero.regla_corta, "Sin BPIN")
+        self.assertContains(respuesta, reverse("admin:cuipo_distribuir", args=(cero.pk,)))
+        self.assertContains(respuesta, f'name="_selected_action" value="{cero.pk}"')
+        self.assertNotContains(respuesta, "Productos y lo distribuido")
+        self.assertEqual(cero.n_lineas, cero.lineas.count())
+
 
 class EnElMenu(TestCase):
     def test_distribuciones_van_en_seguimiento_con_sufijo_cuipo(self):

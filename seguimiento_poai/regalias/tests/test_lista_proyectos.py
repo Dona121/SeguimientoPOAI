@@ -1,7 +1,7 @@
 """La lista propia de los proyectos de regalias (28/11/2026, a prueba).
 
 Es la de Unfold (busqueda, filtros, paginas, acciones) con una tabla que agrupa los datos de cada
-proyecto y, arriba, el resumen de lo filtrado. Ver ProyectoRegaliasAdmin._datos_de_la_lista.
+proyecto y, arriba, los conteos por estado. Ver ProyectoRegaliasAdmin.datos_de_la_lista y siifweb.lista_propia.
 """
 from datetime import date, timedelta
 from decimal import Decimal
@@ -151,18 +151,18 @@ class LosConteosPorEstado(TestCase):
     def test_cuenta_lo_que_queda_con_los_filtros(self):
         # Al entrar no cuentan los cerrados, como la lista
         respuesta = self.client.get(LISTA)
-        self.assertEqual(respuesta.context["resumen"]["estados"], [("SIN CONTRATAR", 1), ("CONTRATADO EN EJECUCIÓN", 2)])
+        self.assertEqual(respuesta.context["conteos"], [("SIN CONTRATAR", 1), ("CONTRATADO EN EJECUCIÓN", 2)])
         self.assertContains(respuesta, "<span>CONTRATADO EN EJECUCIÓN<b>2</b></span>")
         self.assertNotContains(respuesta, "Valor total")
 
     def test_con_una_busqueda_cuenta_solo_lo_encontrado(self):
-        resumen = self.client.get(LISTA, {SEARCH_VAR: "vía"}).context["resumen"]
-        self.assertEqual(resumen["estados"], [("CONTRATADO EN EJECUCIÓN", 2), ("CERRADO", 1)])
+        conteos = self.client.get(LISTA, {SEARCH_VAR: "vía"}).context["conteos"]
+        self.assertEqual(conteos, [("CONTRATADO EN EJECUCIÓN", 2), ("CERRADO", 1)])
 
     def test_sin_estado_va_al_final(self):
         ProyectoRegalias.objects.filter(pk=self.c.pk).update(estado=None)
-        resumen = self.client.get(LISTA).context["resumen"]
-        self.assertEqual(resumen["estados"][-1], ("Sin estado", 1))
+        conteos = self.client.get(LISTA).context["conteos"]
+        self.assertEqual(conteos[-1], ("Sin estado", 1))
 
 
 class HojaDeMunicipios(TestCase):

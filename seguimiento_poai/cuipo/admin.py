@@ -20,6 +20,7 @@ from siifweb import cargas
 from siifweb.admin import SoloLectura, hash_archivo, pesos
 
 from . import derivacion, distribucion, ejecucion, listas, plano, validacion
+from .lista import ListaDeDistribuciones
 from .models import periodo_de as derivacion_periodo
 from .models import (CPC, ConceptoCUIPO, CorteEjecucionGastos, DetalleSectorial, DistribucionBPIN,
                      FilaEjecucionGastos, FuenteCUIPO, HomologacionFuente, LineaCUIPO, HomologacionRubro, PoliticaPublica, ProductoCUIPO, ReglaSeccion,
@@ -630,8 +631,11 @@ class ProgramadosFilter(ConteoFilter):
 
 
 @admin.register(DistribucionBPIN)
-class DistribucionBPINAdmin(ModelAdmin):
-    """La distribucion de cada BPIN entre sus productos. La crea la precarga del corte."""
+class DistribucionBPINAdmin(ListaDeDistribuciones, ModelAdmin):
+    """La distribucion de cada BPIN entre sus productos. La crea la precarga del corte.
+
+    La lista es propia desde el 28/11/2026, como las de proyectos (cuipo.lista): list_display da el
+    orden de los encabezados."""
     compressed_fields = True
     list_fullwidth = True
     list_per_page = 100

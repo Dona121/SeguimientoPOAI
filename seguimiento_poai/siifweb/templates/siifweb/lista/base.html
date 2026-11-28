@@ -1,0 +1,94 @@
+{% extends "admin/change_list.html" %}
+{% comment %}
+La tabla de las listas propias de proyectos (SIIFWEB y regalias, 28/11/2026). Es la lista de Unfold
+con su busqueda, filtros, paginas y acciones; cambia la tabla. Cada lista extiende esta plantilla
+y llena los bloques `cabecera` (los <th>) y `fila` (los <td> de cada proyecto `p`). Los datos
+salen de siifweb.lista_propia.ListaPropiaMixin y del datos_de_la_lista de cada admin. Las
+ventanas emergentes usan la tabla de Unfold.
+{% endcomment %}
+
+{% block result_list %}
+{% if is_popup or proyectos is None %}
+  {{ block.super }}
+{% else %}
+  {% include "unfold/helpers/change_list_actions.html" %}
+  <style>
+    .lp { width:100%; border-collapse:collapse; font-size:.8125rem; color:var(--color-base-700); }
+    .dark .lp { color:var(--color-base-200); }
+    /* Las negrillas de div y span van con !important: static/css/admin_styles.css les fuerza peso 400 */
+    .lp th { text-align:left; vertical-align:bottom; padding:.65rem .5rem; border-bottom:1px solid var(--color-base-200);
+             font-weight:600; white-space:nowrap; color:var(--color-base-900); }
+    .dark .lp th { color:var(--color-base-100); border-color:var(--color-base-800); }
+    /* La linea entre proyectos, mas marcada que la del encabezado de Unfold para separar las filas altas */
+    .lp td { vertical-align:top; padding:.75rem .5rem; border-bottom:1px solid var(--color-base-300); }
+    .dark .lp td { border-color:var(--color-base-700); }
+    .lp tbody tr:last-child td { border-bottom:0; }
+    .lp tbody tr:hover td { background:var(--color-base-50); }
+    .dark .lp tbody tr:hover td { background:rgba(255,255,255,.02); }
+    .lp .casilla { width:2.75rem; padding-right:0; }
+    .lp td.casilla { padding-top:.65rem; }
+    .lp .proyecto { min-width:14.5rem; max-width:26rem; }
+    .lp .linea { display:flex; gap:.75rem; align-items:center; justify-content:space-between; }
+    /* El BPIN, sin verde y en negrilla (decision del usuario, 28/11/2026) */
+    .lp .bpin { font-weight:700; color:var(--color-base-900); font-variant-numeric:tabular-nums; }
+    .dark .lp .bpin { color:var(--color-base-100); }
+    .lp .nombre { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+                  margin-top:.2rem; line-height:1.45; color:inherit; }
+    .lp .gris { color:var(--color-base-500); font-size:.75rem; margin-top:.2rem; line-height:1.4; }
+    /* Gris mas oscuro, sin negrilla: las clasificaciones de SIIFWEB (pedido del usuario, 28/11/2026) */
+    .lp .gris.oscuro { color:var(--color-base-700); }
+    .dark .lp .gris.oscuro { color:var(--color-base-300); }
+    .lp .carpeta { display:inline-flex; align-items:center; gap:.2rem; flex:none; font-size:.75rem; color:var(--color-base-500); }
+    .lp .carpeta:hover { color:var(--color-base-800); }
+    .dark .lp .carpeta:hover { color:var(--color-base-100); }
+    /* El icono de la carpeta si va en verde (decision del usuario, 28/11/2026); el texto, gris */
+    .lp .carpeta .material-symbols-outlined { font-size:18px; color:var(--color-primary-600); }
+    .lp .estado { min-width:9.5rem; max-width:11.5rem; }
+    .lp .resalto { font-weight:600 !important; font-size:.75rem; margin-top:.2rem; }
+    .lp .corto { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .lp .sin-cortar { white-space:nowrap; }
+    .lp .pares { display:grid; grid-template-columns:auto auto; gap:.2rem .6rem; margin:0; justify-content:start; }
+    .lp .pares dt { color:var(--color-base-500); font-size:.75rem; line-height:1.5rem; white-space:nowrap; }
+    .lp .pares dd { margin:0; line-height:1.5rem; white-space:nowrap; font-variant-numeric:tabular-nums; }
+    .lp .valores .pares dd, .lp .avance .pares dd { text-align:right; }
+    .lp .fechas { display:flex; gap:.75rem; align-items:flex-start; }
+    .lp .fechas .pares { column-gap:.45rem; }
+    .lp .programacion { min-width:9.5rem; max-width:16rem; }
+    .lp .programacion .item + .item { margin-top:.6rem; }
+    .lp .programacion .texto { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; line-height:1.45; }
+    .lp .programacion .valores-vigencia { margin-top:.15rem; font-size:.75rem; line-height:1.5; color:var(--color-base-500);
+                                          font-variant-numeric:tabular-nums; }
+    .lp .ordenar { display:flex; flex-wrap:wrap; gap:.15rem .6rem; margin-top:.15rem; font-weight:400; font-size:.75rem; }
+    .lp .ordenar a { display:inline-flex; align-items:center; color:var(--color-base-500); }
+    /* Sin verde: el orden activo se marca en negrilla y gris oscuro (decision del usuario, 28/11/2026) */
+    .lp .ordenar a:hover, .lp .ordenar a.activo { color:var(--color-base-800); }
+    .dark .lp .ordenar a:hover, .dark .lp .ordenar a.activo { color:var(--color-base-100); }
+    .lp .ordenar a.activo { font-weight:600; }
+    .lp .ordenar .material-symbols-outlined { font-size:14px; }
+  </style>
+
+  {% if proyectos %}
+    {# result-list: el actions.js de Unfold cuenta los seleccionados en esa tabla #}
+    <div class="lg:rounded-b-default -mx-1 px-1 overflow-x-auto scrollbar-default lg:border lg:border-base-200 lg:mx-0 lg:px-0 lg:shadow-xs lg:dark:border-base-800 lg:bg-white lg:dark:bg-base-900">
+      <table class="lp result-list">
+        <thead>
+          <tr>
+            {% if orden.casilla_todas %}<th class="casilla">{{ orden.casilla_todas }}</th>{% endif %}
+            {% block cabecera %}{% endblock %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in proyectos %}
+            <tr>
+              {% if orden.casilla_todas %}<td class="casilla">{{ p.casilla }}</td>{% endif %}
+              {% block fila %}{% endblock %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    {% include "unfold/helpers/empty_results.html" %}
+  {% endif %}
+{% endif %}
+{% endblock %}

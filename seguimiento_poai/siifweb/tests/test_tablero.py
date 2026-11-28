@@ -334,9 +334,17 @@ class ElAvisoDePeriodoVacio(LaPagina):
         respuesta = self.client.get(reverse("admin:siifweb_proyecto_tablero"))
         self.assertNotContains(respuesta, "no registra movimientos")
 
-    def test_el_atajo_del_ano_va_con_tilde(self):
+    def test_sin_atajos_de_periodo_y_con_el_ultimo_cargue(self):
+        """Sin los atajos (esta semana, este mes...) y con "Ultimo cargue realizado" en vez de la
+        leyenda del periodo (28/11/2026, pedido del usuario)."""
         respuesta = self.client.get(reverse("admin:siifweb_proyecto_tablero"))
-        self.assertContains(respuesta, "Este año")
+        self.assertNotContains(respuesta, 'name="preset"')
+        self.assertNotContains(respuesta, "Toda la historia cargada")
+        self.assertContains(respuesta, 'name="desde"')
+        from django.utils.formats import date_format
+        if respuesta.context["ultimo_dato"]:
+            # La fecha en el formato regional: "2 de Diciembre de 2025"
+            self.assertContains(respuesta, f"Último cargue realizado: {date_format(respuesta.context['ultimo_dato'])}")
 
 
 class LoCanceladoNoCuenta(TableroBase):

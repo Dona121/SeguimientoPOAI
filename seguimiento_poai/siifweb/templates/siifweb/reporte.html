@@ -1,4 +1,4 @@
-{# La pagina de un reporte: sus filtros, la descarga y sus columnas. La definicion de cada uno esta en ProyectoAdmin._reportes #}
+{# La pagina de un reporte: sus filtros y la descarga. La definicion de cada uno esta en ProyectoAdmin._reportes #}
 {% extends "admin/base_site.html" %}
 
 {% block title %}{{ reporte.titulo }} | POAI{% endblock %}
@@ -85,18 +85,6 @@
     </button>
     <a href="{{ limpiar }}" class="text-sm font-medium text-base-500">Limpiar filtros</a>
   </div>
-
-  <section class="bg-white border rounded-default shadow-xs dark:bg-base-900 dark:border-base-800">
-    <div class="border-b px-6 py-4 dark:border-base-800">
-      <h2 class="font-semibold text-base text-base-900 dark:text-base-100">Columnas del reporte
-        ({{ columnas|length }})</h2>
-    </div>
-    <div class="p-6 flex flex-wrap gap-2">
-      {% for c in columnas %}
-      <span class="text-xs font-medium text-base-600 dark:text-base-300 border rounded-default
-                   px-2.5 py-1 dark:border-base-700">{{ c }}</span>
-      {% endfor %}
-    </div>
-  </section>
+  {# Sin la seccion "Columnas del reporte": se quito el 28/11/2026 a pedido del usuario #}
 </form>
 {% endblock %}

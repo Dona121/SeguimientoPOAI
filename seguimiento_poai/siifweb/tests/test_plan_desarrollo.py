@@ -197,6 +197,19 @@ class LosFiltrosDelListadoDeMetas(Base):
                 esperadas = set(MetaIndicador.objects.filter(**{ruta: valor}).values_list("pk", flat=True))
                 self.assertEqual({m.pk for m in metas}, esperadas)
 
+    def test_los_filtros_aceptan_varias_opciones_que_se_suman(self):
+        """Seleccion multiple (28/11/2026): dos programas traen las metas de los dos, sin repetir; y
+        la opcion "Todos" (vacia) junto con otra no filtra de mas."""
+        uno, dos = (MetaIndicador.objects.filter(programa_pdd__isnull=False).values_list("programa_pdd", flat=True)
+                    .distinct().order_by("programa_pdd")[:2])
+        metas = self.resultado({"programa_pdd__id__exact": [uno, dos]})
+        esperadas = set(MetaIndicador.objects.filter(programa_pdd__in=[uno, dos]).values_list("pk", flat=True))
+        self.assertEqual({m.pk for m in metas}, esperadas)
+        self.assertEqual({m.pk for m in self.resultado({"programa_pdd__id__exact": ["", uno]})},
+                         set(MetaIndicador.objects.filter(programa_pdd=uno).values_list("pk", flat=True)))
+        respuesta = self.client.get(reverse("admin:siifweb_metaindicador_changelist"))
+        self.assertContains(respuesta, 'multiple')
+
 
 class ElCatalogoDeProductosMGA(Base):
     """La 0017 trae del catalogo MGA de junio de 2025 la descripcion y la medida del producto,

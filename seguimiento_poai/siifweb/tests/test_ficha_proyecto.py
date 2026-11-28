@@ -388,15 +388,14 @@ class TablaDeReservas(FichaBase):
 class Plantilla(FichaBase):
     """Detalles de la plantilla que ya fallaron una vez."""
 
-    def test_responsable_va_debajo_de_ejecuta(self):
-        """Iban en la misma linea y quedaban pegados: gap-x-4 no existe en la hoja de unfold."""
+    def test_el_encabezado_trae_el_responsable_sin_ejecuta(self):
+        """Sin "Ejecuta:" desde el 28/11/2026 (pedido del usuario), como el PDF."""
         from siifweb.models import DependenciaResponsable
         proy = proyecto(bpin="202500000000009",
                         dependencia_responsable=DependenciaResponsable.objects.create(nombre="Hacienda"))
         html = self.html(self.client.get(self.url(proy, "siifweb")))
-        self.assertIn("<div>Ejecuta: ", html)
+        self.assertNotIn("Ejecuta:", html)
         self.assertIn("<div>Responsable: Hacienda</div>", html)
-        self.assertLess(html.index("Ejecuta: "), html.index("Responsable: "))
 
     def setUp(self):
         super().setUp()

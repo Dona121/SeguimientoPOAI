@@ -1,0 +1,48 @@
+{% extends "siifweb/lista/base.html" %}
+{% comment %}
+Lista de las metas del plan (28/11/2026), como las de proyectos. La tabla y los estilos son los de
+siifweb/lista/; aqui van las columnas. Datos en siifweb.lista_propia.ListaDeMetas.datos_de_la_lista.
+{% endcomment %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <style>
+    /* Cada nivel de la jerarquia: la etiqueta corta en gris y el nombre, en dos lineas como mucho */
+    .lp .jerarquia { min-width:13rem; max-width:22rem; }
+    .lp .jerarquia .nivel + .nivel { margin-top:.35rem; }
+    .lp .jerarquia .nivel { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; line-height:1.45; }
+    .lp .jerarquia .etiqueta { color:var(--color-base-500); font-size:.75rem; margin-right:.25rem; }
+  </style>
+{% endblock %}
+
+{% block cabecera %}
+  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Meta" enlaces=orden.meta %}</th>
+  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Plan de desarrollo" enlaces=orden.plan %}</th>
+  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Cadena MGA" enlaces=orden.mga %}</th>
+  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Metas" enlaces=orden.metas %}</th>
+{% endblock %}
+
+{% block fila %}
+  <td class="proyecto">
+    <div class="linea">
+      <a href="{{ p.url }}" class="bpin">{{ p.codigo|default:"Sin código" }}</a>
+      <a href="{{ p.url_ficha }}" class="carpeta" title="Ficha de la meta">
+        <span class="material-symbols-outlined">folder_open</span>
+        {% if p.n_proyectos %}{{ p.n_proyectos }} proyecto{{ p.n_proyectos|pluralize }}{% else %}Sin proyectos{% endif %}
+      </a>
+    </div>
+    <a href="{{ p.url }}" class="nombre" title="{{ p.descripcion }}">{{ p.descripcion }}</a>
+    {% if p.dependencias_texto %}<div class="gris">{{ p.dependencias_texto }}</div>{% endif %}
+  </td>
+  <td class="jerarquia">
+    {% for etiqueta, texto in p.plan %}<div class="nivel" title="{{ texto }}"><span class="etiqueta">{{ etiqueta }}</span>{{ texto }}</div>{% endfor %}
+  </td>
+  <td class="jerarquia">
+    {% for etiqueta, texto in p.mga %}<div class="nivel" title="{{ texto }}"><span class="etiqueta">{{ etiqueta }}</span>{{ texto }}</div>{% endfor %}
+  </td>
+  <td class="avance">
+    <dl class="pares">
+      {% for nombre, valor in p.metas_por_vigencia %}<dt>{{ nombre }}</dt><dd>{{ valor }}</dd>{% endfor %}
+    </dl>
+  </td>
+{% endblock %}

@@ -250,16 +250,17 @@ class PestanaDeLaFicha(TestCase):
             self.assertIn(texto, html)
         self.assertNotIn("{#", html)
 
-    def test_homologado_muestra_lo_del_piip_y_la_linea_del_plan_aunque_coincidan(self):
+    def test_homologado_muestra_lo_del_piip_y_el_codigo_del_plan_aunque_coincidan(self):
         carga_piip([fila()])
         tabla = self.html().split("Indicadores de producto")[1]
-        # El codigo del indicador sale dos veces: el del PIIP y el del plan, que coinciden
+        # El codigo del indicador sale dos veces: el del PIIP y el del plan, que coinciden. Del plan
+        # solo va ese codigo (28/11/2026): ni sector, ni programa, ni producto, ni la nota de como se homologo
         self.assertEqual(tabla.count(f">{HOMOLOGADO}<"), 2)
-        self.assertEqual(tabla.count(">4104020<"), 2)
-        self.assertIn("41 - Inclusión social y reconciliación", tabla)
-        self.assertIn("4104 - ", tabla)
-        self.assertIn("Por código", tabla)
+        self.assertEqual(tabla.count(">4104020<"), 1)
+        self.assertNotIn("41 - Inclusión social y reconciliación", tabla)
+        self.assertNotIn("Por código", tabla)
         self.assertNotIn("Sin homologar", tabla)
+        self.assertNotIn("rgba(57, 135, 229", self.html())
 
     def test_sin_homologar_solo_muestra_lo_del_piip(self):
         carga_piip([fuera_del_plan()])
@@ -267,14 +268,13 @@ class PestanaDeLaFicha(TestCase):
         self.assertEqual(tabla.count(f">{FUERA_DEL_PLAN}<"), 1)
         self.assertIn("Sin homologar", tabla)
 
-    def test_homologado_a_mano_lo_dice(self):
+    def test_homologado_a_mano_muestra_el_codigo_del_plan(self):
         carga_piip([fuera_del_plan()])
         IndicadorCatalogo.objects.filter(codigo=FUERA_DEL_PLAN).update(
             indicador_pdd=IndicadorMGA.objects.get(codigo=HOMOLOGADO))
         tabla = self.html().split("Indicadores de producto")[1]
         self.assertIn(f">{FUERA_DEL_PLAN}<", tabla)
         self.assertIn(f">{HOMOLOGADO}<", tabla)
-        self.assertIn("Homologado a mano", tabla)
 
 
 class SeccionDelMenu(TestCase):

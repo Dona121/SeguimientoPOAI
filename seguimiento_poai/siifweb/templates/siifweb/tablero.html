@@ -53,18 +53,7 @@
     </div>
     <div class="p-6 flex flex-col gap-5">
 
-      <div>
-        <span class="lbl">Periodo</span>
-        <div class="flex flex-wrap gap-2">
-          {% for clave, titulo in presets %}
-          <label class="chip">
-            <input type="radio" name="preset" value="{{ clave }}" {% if preset == clave %}checked{% endif %}>
-            {{ titulo }}
-          </label>
-          {% endfor %}
-        </div>
-      </div>
-
+      {# Sin los atajos de periodo (esta semana, este mes...): se quitaron el 28/11/2026 a pedido del usuario #}
       <div class="grid gap-4 md:grid-cols-4">
         <div>
           <span class="lbl">Desde</span>
@@ -112,8 +101,8 @@
           <span class="material-symbols-outlined text-base leading-none">filter_alt</span> Aplicar
         </button>
         <a href="{{ limpiar }}" class="text-sm font-medium text-base-500">Limpiar filtros</a>
-        <span class="text-sm text-base-400">{{ leyenda_periodo }}{% if ultimo_dato %}
-          - datos cargados hasta el {{ ultimo_dato }}{% endif %}</span>
+        {# Solo la fecha del ultimo cargue (28/11/2026, pedido del usuario): el rango ya se ve en Desde y Hasta #}
+        {% if ultimo_dato %}<span class="text-sm text-base-400">Último cargue realizado: {{ ultimo_dato }}</span>{% endif %}
       </div>
     </div>
   </section>
@@ -275,27 +264,4 @@
 
 </div>
 
-{% comment %}
-El preset y el rango libre son la misma pregunta hecha de dos formas: si conviven en el
-formulario, la pagina muestra unas fechas y calcula otras. Elegir un atajo limpia el
-rango, y escribir una fecha suelta el atajo.
-{% endcomment %}
-<script>
-  (function () {
-    const form = document.querySelector('.tb form');
-    if (!form) { return; }
-    const presets = form.querySelectorAll('input[name="preset"]');
-    const fechas = form.querySelectorAll('input[type="date"]');
-    presets.forEach(function (radio) {
-      radio.addEventListener('change', function () {
-        if (radio.value) { fechas.forEach(function (f) { f.value = ''; }); }
-      });
-    });
-    fechas.forEach(function (campo) {
-      campo.addEventListener('change', function () {
-        presets.forEach(function (radio) { radio.checked = radio.value === ''; });
-      });
-    });
-  })();
-</script>
 {% endblock %}

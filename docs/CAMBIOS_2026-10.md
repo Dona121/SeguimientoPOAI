@@ -1001,3 +1001,81 @@ mirandola.
 
 **Pruebas.** `regalias/tests/test_lista_proyectos.py`, nueva; en `regalias/tests/test_roles.py`
 el menu del rol Regalias trae Reportes. Suite completa: 778, todas pasan.
+
+## 33. Lista propia de proyectos de SIIFWEB (28 de noviembre)
+
+En la rama `siifweb-lista-de-proyectos`, desde `main`. Pedido del usuario: la lista de regalias,
+replicada en los proyectos de SIIFWEB.
+
+- **Lo comun a las dos listas** paso a `siifweb/lista_propia.py` (`ListaPropiaMixin`: datos de
+  cada fila, enlaces para ordenar y conteos) y a `siifweb/templates/siifweb/lista/` (tabla y
+  estilos, encabezados, conteos, fechas y programacion). La de regalias usa lo mismo y se ve igual.
+- **Columnas de SIIFWEB** (`siifweb/templates/siifweb/proyectos_lista.html`), ajustadas con el
+  usuario mirandola:
+  - Proyecto: BPIN, la carpeta del expediente con cuantos contratos de SIIFWEB tiene, nombre,
+    dependencia responsable y clasificaciones (en gris oscuro).
+  - Contratos: el que inicio primero (por su fecha de inicio) y el ultimo en terminar (por su
+    fecha final), con numero y fecha.
+  - Valores: programado, CDP, RP y obligado.
+  - Fechas: radicacion, registro, primer CDP, primer RP, primera obligacion, estudios previos,
+    radicado en contratacion y terminacion; solo las que tienen fecha, en una columna (con la
+    ficha PIIP, en dos no cabia sin desplazarse).
+  - Metas y programacion, a quien ve la programacion fisica: "MT - descripcion" y una linea
+    por vigencia, "vigencia - valor unidad".
+  - Ficha PIIP: los indicadores de la formulacion, "codigo - nombre" y una linea por vigencia
+    con su meta y la UMI.
+- **Sin conteos arriba** (los de los pasos del tramite se quitaron). **Orden**: los BPIN mas nuevos
+  primero y los sin BPIN al final; se ordena desde los encabezados por BPIN, valores y primeras
+  fechas.
+- **Lo programado** se escribe con hasta tres decimales y sin ceros de sobra (3,5 y no 3,500),
+  tambien en regalias.
+- Sin columna de avance: SIIFWEB no trae un avance fisico y financiero como GESPROY.
+- **Ficha de ejecucion:** sin "Ejecuta:" en el encabezado, como el PDF. En el panel Ficha PIIP, de
+  "Plan de desarrollo (homologado)" queda solo el codigo del indicador, en negrilla y sin el fondo
+  azul (ya no van sector, programa, producto, indicador ni la nota de como se homologo).
+- **Negrillas:** `static/css/admin_styles.css` fuerza peso 400 en div, td, th y span, asi que la
+  negrilla de esos elementos va con `!important`. Asi quedaron el codigo del plan, "Horizonte
+  vencido" y, en la pantalla de contratos de regalias, el numero y "Principal", que hasta ahora
+  no salian en negrilla.
+
+- **Excel sin formato** (pedido del usuario): los tres reportes de la pagina Reportes y los Excel
+  por tabla de la ficha salen como Tabla de Excel con su estilo de tabla y nada mas: encabezados
+  en la fila 1, sin la fila de grupos combinada, colores, bordes, alineaciones ni formatos de
+  numero (`reportes.a_excel(con_formato=False)`). En la ficha, la tabla, el BPIN, el periodo y el
+  centro de costo pasan al titulo del archivo (propiedades). La matriz de regalias no cambia.
+- **PDF sin formato** (pedido del usuario): los PDF por tabla de la ficha quedan en negro, sin el
+  fondo verde del encabezado, el gris del total ni textos grises; queda la tabla con sus lineas
+  (`siifweb/pdf_ficha.py`).
+- **Ficha:** los botones "Descargar Excel" y "Descargar PDF" ya no se ponen verdes al pasar el
+  mouse; se ponen grises.
+- **Pagina de cada reporte:** sin la seccion "Columnas del reporte"; quedan los filtros y la
+  descarga.
+- **Mas listas con la misma vista** (pedido del usuario), sobre `ListaPropiaMixin`:
+  - **Distribuciones por BPIN del CUIPO** (`cuipo/lista.py`, `cuipo/distribuciones_lista.html`):
+    BPIN con el enlace "Distribuir" y el nombre del proyecto; estado, regla y quien valido;
+    corte (vigencia, periodo y fecha); registros (filas, productos programados y lineas), y el
+    cuadre con SIIFWEB ("No cuadra" con cuantas filas). Arriba, cuantas hay en cada estado. La
+    columna de productos y lo distribuido se probo y se quito.
+  - **Metas** (`ListaDeMetas`, `siifweb/metas_lista.html`): la MT con la carpeta de su ficha y
+    cuantos proyectos la programan; plan de desarrollo (linea, sector, programa e indicador PDD); cadena
+    MGA (sector, programa, producto e indicador), y la meta del cuatrienio y de cada vigencia.
+    Sin la columna de proyectos programados ni el desplegable.
+  - **Programacion de proyectos** (`ListaDeProgramacion`, `siifweb/programacion_lista.html`):
+    BPIN con la carpeta del expediente de SIIFWEB si el BPIN esta alla, nombre, tipo de banco y
+    municipios; vigencias, metas, ultimo reporte de seguimiento y observaciones, y las metas
+    con su valor por vigencia ("sin meta" si la vigencia no tiene valor).
+- **Filtros de metas de seleccion multiple:** las dos jerarquias y la dependencia responsable
+  (`VariosFilter`, que paso de regalias a `siifweb/admin.py` y ahora usan los dos); la MT sigue
+  de texto y el estado, de si o no.
+- **Avance financiero:** sin los atajos de periodo (esta semana, este mes...), quedan Desde, Hasta
+  y los demas filtros; junto a Aplicar dice "Ultimo cargue realizado: ..." en vez de la leyenda
+  del periodo.
+- **Ficha de la meta, modal "Programar proyecto":** sin la seccion "Proyecto existente"; solo crea
+  un proyecto nuevo con su programacion, y el boton aparece a quien puede crear proyectos
+  programados. Un BPIN repetido avisa que se programe desde Programacion de proyectos.
+
+**Pruebas.** `siifweb/tests/test_lista_proyectos.py`, nueva; ajustadas las de la ficha
+(`test_ficha_proyecto.py`, `test_formulacion_piip.py`, `test_pdf_ficha.py`) y de los reportes
+(`test_reportes.py`, con la clase `SinFormato`), de metas y programacion
+(`test_plan_desarrollo.py`, `test_programacion_proyectos.py`), del tablero (`test_tablero.py`) y
+del CUIPO (`test_distribucion.py`). Suite completa: 793, todas pasan.

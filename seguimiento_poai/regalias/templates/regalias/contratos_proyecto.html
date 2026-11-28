@@ -80,10 +80,12 @@ formulario para agregar uno, por grupos. Vista en ProyectoRegaliasAdmin.contrato
   .ct .icono { font-size:18px; color:var(--color-base-400); }
   .ct .contrato:hover .icono { color:var(--color-primary-600); }
   .ct .corto { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
-  .ct .numero { font-weight:600; display:flex; gap:.4rem; align-items:center; min-width:0; }
+  /* Negrillas con !important: static/css/admin_styles.css fuerza peso 400 en span y div */
+  .ct .numero, .ct .numero .corto { font-weight:600 !important; }
+  .ct .numero { display:flex; gap:.4rem; align-items:center; min-width:0; }
   .ct .numero .corto { flex:0 1 auto; }
   .ct .cifra { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
-  .ct .principal { font-weight:700; flex:none; }
+  .ct .principal { font-weight:700 !important; flex:none; }
 
   /* Ventana de un contrato: como el detalle de la ficha de SIIFWEB (cada dato en su celda) */
   /* margin:auto la centra (los estilos de Unfold le quitan el margen); el desplazamiento va en .marco */

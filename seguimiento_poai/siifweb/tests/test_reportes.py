@@ -31,9 +31,29 @@ class Base(TestCase):
         self.assertEqual(respuesta.status_code, 200)
         self.assertIn("attachment;", respuesta["Content-Disposition"])
         hoja = load_workbook(BytesIO(respuesta.content)).active
-        encabezados = [c.value for c in hoja[2]]
-        filas = [dict(zip(encabezados, [c.value for c in f])) for f in hoja.iter_rows(min_row=3)]
+        # Sin formato (28/11/2026): los encabezados en la fila 1 y los datos desde la 2
+        encabezados = [c.value for c in hoja[1]]
+        filas = [dict(zip(encabezados, [c.value for c in f])) for f in hoja.iter_rows(min_row=2)]
         return hoja, encabezados, filas
+
+
+class SinFormato(Base):
+    """Los tres reportes salen como Tabla de Excel y nada mas (pedido del usuario, 28/11/2026)."""
+
+    def test_tabla_de_excel_sin_colores_bordes_ni_fila_de_grupos(self):
+        for nombre in ("reporte_financiero", "reporte_plan", "reporte_proyectos"):
+            with self.subTest(reporte=nombre):
+                hoja, encabezados, _ = self.excel(f"admin:siifweb_proyecto_{nombre}")
+                self.assertEqual(hoja.merged_cells.ranges, set())
+                tabla = next(iter(hoja.tables.values()))
+                self.assertTrue(tabla.ref.startswith("A1:"))
+                self.assertEqual(tabla.tableStyleInfo.name, "TableStyleMedium2")
+                for celda in (c for fila in hoja.iter_rows() for c in fila):
+                    self.assertIsNone(celda.fill.fgColor.rgb if celda.fill.fill_type else None)
+                    self.assertFalse(celda.font.bold)
+                    self.assertIsNone(celda.border.left.style)
+                    if not celda.is_date:
+                        self.assertEqual(celda.number_format, "General")
 
 
 class ElIndice(Base):
@@ -63,6 +83,8 @@ class ElIndice(Base):
                 respuesta = self.client.get(reverse(f"admin:siifweb_proyecto_{nombre}"))
                 self.assertEqual(respuesta.status_code, 200)
                 self.assertContains(respuesta, 'name="descargar" value="xlsx"')
+                # Sin la seccion de columnas (28/11/2026)
+                self.assertNotContains(respuesta, "Columnas del reporte")
                 self.assertContains(respuesta, reverse("admin:siifweb_proyecto_reportes"))
 
 

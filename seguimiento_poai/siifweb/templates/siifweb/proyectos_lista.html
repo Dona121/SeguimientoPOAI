@@ -1,0 +1,54 @@
+{% extends "siifweb/lista/base.html" %}
+{% comment %}
+Lista de proyectos de SIIFWEB (28/11/2026), como la de regalias, sin conteos arriba. La tabla y los
+estilos son los de siifweb/lista/; aqui van las columnas. Datos en
+siifweb.lista_propia.ListaDeProyectosSiifweb.datos_de_la_lista.
+{% endcomment %}
+
+{% block cabecera %}
+  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Proyecto" enlaces=orden.proyecto %}</th>
+  <th>Contratos</th>
+  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Valores" enlaces=orden.valores %}</th>
+  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Fechas" enlaces=orden.fechas %}</th>
+  {% if ver_metas %}<th>Metas y programación</th>{% endif %}
+  <th>Ficha PIIP</th>
+{% endblock %}
+
+{% block fila %}
+  <td class="proyecto">
+    <div class="linea">
+      <a href="{{ p.url }}" class="bpin">{{ p.bpin|default:"Sin BPIN" }}</a>
+      <a href="{{ p.url_expediente }}" class="carpeta" title="Expediente">
+        <span class="material-symbols-outlined">folder_open</span>
+        {% if p.n_contratos %}{{ p.n_contratos }} contrato{{ p.n_contratos|pluralize }}{% else %}Sin contratos{% endif %}
+      </a>
+    </div>
+    <a href="{{ p.url }}" class="nombre" title="{{ p.nombre|default:'' }}">{{ p.nombre|default:"" }}</a>
+    {% if p.dependencia_responsable %}<div class="gris">{{ p.dependencia_responsable }}</div>{% endif %}
+    {% if p.clasificaciones_texto %}<div class="gris oscuro">{{ p.clasificaciones_texto }}</div>{% endif %}
+  </td>
+  <td class="estado">
+    {# Solo los contratos: el que inicio primero y el ultimo en terminar (pedido del usuario, 28/11/2026) #}
+    {% if p.primer_inicio %}
+      <div class="gris" title="El contrato del proyecto que inició primero, por su fecha de inicio">Inició primero</div>
+      <div class="sin-cortar">Contrato {{ p.primer_inicio.contrato__nro_contrato }} - {{ p.primer_inicio.contrato__fecha_inicio|date:"d/m/Y" }}</div>
+    {% endif %}
+    {% if p.ultimo_fin %}
+      <div class="gris" title="El contrato del proyecto que termina de último, por su fecha final">Termina de último</div>
+      <div class="sin-cortar">Contrato {{ p.ultimo_fin.contrato__nro_contrato }} - {{ p.ultimo_fin.contrato__fecha_final|date:"d/m/Y" }}</div>
+    {% endif %}
+  </td>
+  <td class="valores">
+    <dl class="pares">
+      {% if p.programado_txt %}<dt>Programado</dt><dd>{{ p.programado_txt }}</dd>{% endif %}
+      {% if p.cdp_txt %}<dt title="Disponibilidad definitiva">CDP</dt><dd>{{ p.cdp_txt }}</dd>{% endif %}
+      {% if p.rp_txt %}<dt title="Compromiso definitivo">RP</dt><dd>{{ p.rp_txt }}</dd>{% endif %}
+      {% if p.obligado_txt %}<dt>Obligado</dt><dd>{{ p.obligado_txt }}</dd>{% endif %}
+    </dl>
+  </td>
+  <td>{% include "siifweb/lista/_fechas.html" with fechas=p.fechas %}</td>
+  {% if ver_metas %}
+    <td class="programacion">{% include "siifweb/lista/_programacion.html" with programacion=p.programacion %}</td>
+  {% endif %}
+  <td class="programacion">{% include "siifweb/lista/_programacion.html" with programacion=p.ficha_piip %}</td>
+{% endblock %}

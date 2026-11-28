@@ -386,7 +386,8 @@ con ReportLab, a partir de **las mismas consultas** que dibuja la pantalla
 - Hoja carta horizontal. Encabezado con el BPIN, el nombre, la **dependencia responsable
   (POAI)**, el periodo y la fecha de generacion; pie con "Pagina X de Y".
 - La tabla con las mismas columnas y totales de la pantalla, bordes en todas las celdas y
-  encabezados centrados. El encabezado se repite en cada pagina.
+  encabezados centrados. El encabezado se repite en cada pagina. Sin formato desde el 28/11,
+  como los Excel: todo en negro, sin el fondo verde del encabezado ni el gris del total.
 - Fuente **Carlito**, la version abierta de Calibri (mismas formas y medidas). Calibri es
   de Microsoft: no esta en el servidor Linux de Railway y su licencia no deja subir el
   archivo al repositorio. Carlito (licencia OFL) vive en `siifweb/fuentes/` y queda
@@ -396,9 +397,10 @@ con ReportLab, a partir de **las mismas consultas** que dibuja la pantalla
   en unos 3 segundos; con un mes de filtro, en menos de uno.
 - **Las columnas se definen una sola vez** (`pdf_ficha.COLUMNAS`: clave, titulo, ancho en
   el PDF y tipo), y de ahi salen el PDF y el Excel, asi que no pueden diferir. El Excel
-  (`generar_excel`, con `reportes.a_excel`) trae en la primera fila la tabla, el BPIN y el
-  periodo; los valores, vigencias y numeros de documento van como numeros y las fechas
-  como fechas, dentro de una Tabla de Excel con filtros.
+  (`generar_excel`, con `reportes.a_excel`) sale sin formato desde el 28/11: solo una Tabla
+  de Excel con filtros y su estilo, sin colores, bordes ni fila de grupo. La tabla, el BPIN, el
+  periodo y el centro de costo quedan en el titulo del archivo (propiedades); los valores,
+  vigencias y numeros de documento van como numeros y las fechas como fechas.
 
 ## Avance financiero
 
@@ -424,16 +426,17 @@ cancelados.
 ### Por que una fila puede salir en cero
 
 Casi siempre porque el periodo elegido es posterior a lo cargado: los reportes entran por
-tandas y a fin de agosto la ultima carga puede llegar a julio. La pagina lo dice sola —la
-leyenda muestra "datos cargados hasta el ...", y un periodo sin movimientos sale con un
+tandas y a fin de agosto la ultima carga puede llegar a julio. La pagina lo dice sola —junto
+al boton Aplicar dice "Ultimo cargue realizado: ...", y un periodo sin movimientos sale con un
 aviso en lugar de una tabla de ceros mudos—. Lo mismo pasa hacia atras: los proyectos con
 dependencia responsable no registran nada en 2022 ni 2023, casi nada en 2024-2025 y
 concentran su ejecucion en 2026.
 
 ### Los slicers
 
-Atajos de periodo (esta semana, este mes, este trimestre, este ano), rango libre
-desde/hasta, chips de vigencia, y filtros por dependencia y por clasificacion.
+Rango desde/hasta, chips de vigencia, y filtros por dependencia y por clasificacion. Los
+atajos de periodo (esta semana, este mes, este trimestre, este ano) se quitaron de la pantalla
+el 28/11; `?preset=` sigue sirviendo en enlaces viejos.
 
 Los atajos se calculan con la fecha de Bogota (`timezone.localdate()`), no con la del
 servidor: Railway corre en UTC y desde las 7 p. m. `date.today()` ya da el dia siguiente.
@@ -511,18 +514,20 @@ programa, producto e indicador); los ODS; y las **436 metas** con sus **1.744 vi
   estan en el de 2025 y quedan sin estos datos. Seis productos no traen descripcion en el
   propio catalogo.
 
-**El listado de Metas** va de menor a mayor (MT001, MT002...), con el programa PDD, el
-producto y el indicador MGA, la meta del cuatrienio
-y la de cada vigencia (2024 a 2027, anotadas en la consulta y ordenables) en el formato de
-la ficha (1.500, no 1500,000). El estado ya no es columna; sigue como filtro. El orden esta en el admin
-y no en el `Meta` del modelo, para no tocar la `0011`. Cada meta tiene a la izquierda una
-flecha que despliega sus **proyectos programados** (BPIN, proyecto, vigencia, meta de la
-vigencia y tipo de banco), como el subformulario del Access; es un `TableSection` de
-unfold (`list_sections`), con los proyectos de toda la pagina traidos en una consulta.
+**El listado de Metas** va de menor a mayor (MT001, MT002...). Desde el 28/11 usa una tabla
+propia, como la de proyectos (`siifweb/lista_propia.py`, `ListaDeMetas`): la MT con la carpeta
+de su ficha y cuantos proyectos la programan, su descripcion y dependencias; el plan de
+desarrollo (linea estrategica, sector, programa e indicador PDD); la cadena MGA (sector, programa,
+producto e indicador), y la meta del cuatrienio y la de cada vigencia (2024 a 2027, anotadas
+en la consulta y ordenables) en el formato de la ficha (1.500, no 1500,000). El estado ya no es
+columna; sigue como filtro. El orden esta en el admin y no en el `Meta` del modelo, para no
+tocar la `0011`. Los proyectos de cada meta se ven en su ficha; el desplegable de unfold
+(`list_sections`) solo queda en las ventanas emergentes.
 
 Filtros, en el orden de las dos jerarquias: la **MT** (texto: "MT323", o "MT32" para
 varias), linea estrategica, sector, programa e indicador PDD; sector, programa, producto
-e indicador MGA; dependencia responsable y estado.
+e indicador MGA; dependencia responsable y estado. Desde el 28/11 los de las jerarquias y la
+dependencia son de seleccion multiple (`VariosFilter`): las opciones elegidas se suman.
 
 ### Ficha de la meta
 
@@ -553,10 +558,11 @@ Desde el icono de carpeta del listado o el boton del detalle. Una vista propia
   observacion** con la fecha del dia, que se guarda sin recargar la pagina
   (`ProgramacionProyectosAdmin.agregar_observacion`, por POST con su token CSRF); solo lo
   ve quien puede crear observaciones.
-- **Programar proyecto** (boton del encabezado): un modal que programa en la meta un
-  proyecto **existente** (buscador por BPIN o nombre, con el BPIN exacto primero y la marca
-  de los que ya estan en la meta) o uno **nuevo** (BPIN, nombre, tipo de banco y
-  municipios). Lleva filas de meta, vigencia y meta de la vigencia: la primera es la de la
+- **Programar proyecto** (boton del encabezado, a quien puede crear proyectos programados): un
+  modal que crea un proyecto **nuevo** (BPIN, nombre, tipo de banco y municipios) y lo programa
+  en la meta. Desde el 28/11 no tiene la seccion "Proyecto existente": un proyecto que ya existe
+  se programa desde Programacion de proyectos (la ruta `buscar-proyectos/` y el modo
+  "existente" del POST siguen, sin pantalla). Lleva filas de meta, vigencia y meta de la vigencia: la primera es la de la
   ficha y se pueden agregar otras metas; y una observacion opcional con la fecha del dia.
   Todo o nada: si una fila falla no se guarda ninguna. Para no duplicar, un proyecto nuevo
   no puede repetir un BPIN ni un nombre (comparado sin mayusculas, tildes ni signos), y un
@@ -694,7 +700,7 @@ edita, que pasa solo) esta en `../docs/CATALOGO_PIIP.md`. En resumen:
 ## Reportes
 
 `Seguimiento -> Reportes` abre un indice con tres reportes. Cada uno tiene su pagina, con
-sus filtros, el boton **Descargar Excel** y la lista de sus columnas:
+sus filtros y el boton **Descargar Excel** (la lista de columnas se quito el 28/11):
 
 | Reporte | Una fila por... | Filtros |
 |---|---|---|
@@ -711,8 +717,10 @@ Ejecucion por ano, que `tblProyectos` ya no tenia.
 Cada reporte se define en `ProyectoAdmin._reportes` (filtros, columnas, constructor y
 permiso) y comparte la plantilla `reporte.html`; los constructores estan en
 `siifweb/reportes.py` (`construir`, `construir_plan`, `construir_proyectos`) y el Excel sale
-de `a_excel`, que sirve para cualquier juego de columnas. Las metas van con formato
-General: 15 y no 15,00000; 3,0976 completo. El indice solo muestra los reportes que el
+de `a_excel`, que sirve para cualquier juego de columnas. Desde el 28/11 sale sin formato
+(`con_formato=False`): una Tabla de Excel con su estilo, encabezados en la fila 1 y sin
+colores, bordes, fila de grupos ni formatos de numero. Las metas salen completas: 15 y no
+15,00000; 3,0976. El indice solo muestra los reportes que el
 usuario puede abrir: el Plan indicativo pide el permiso de metas y Proyectos programados el
 de programacion, que los roles del equipo todavia no tienen.
 
@@ -743,6 +751,20 @@ trae las tablas relacionadas como pestanas:
 
 El **proyecto** es la excepcion: su detalle no lleva inlines, porque toda su ejecucion se
 revisa en la ficha.
+
+**La lista de proyectos** usa una tabla propia desde el 28/11, como la de regalias. Lo comun a las
+dos esta en `siifweb/lista_propia.py` y `siifweb/templates/siifweb/lista/`; las columnas de SIIFWEB,
+en `siifweb/templates/siifweb/proyectos_lista.html`. Conserva la busqueda, los filtros, las
+paginas y las acciones de Unfold. Por proyecto:
+- BPIN, la carpeta del expediente con cuantos contratos de SIIFWEB tiene, nombre, dependencia
+  responsable y clasificaciones;
+- contratos: el que inicio primero y el ultimo en terminar;
+- valores: programado, CDP, RP y obligado;
+- hasta ocho fechas en una columna: radicacion, registro, primer CDP, primer RP, primera
+  obligacion, estudios previos, radicado en contratacion y terminacion;
+- metas con su programacion fisica, a quien la puede ver;
+- ficha PIIP: los indicadores de la formulacion con su meta por vigencia.
+Los BPIN mas nuevos primero, los sin BPIN al final.
 
 Ejemplo verificado (CDP 425 de 2024, energia solar rural): en una sola pagina se ve el
 certificado por $1.256.674.257, el RP 2420 que lo comprometio, el saldo sin obligar de

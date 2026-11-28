@@ -1,0 +1,39 @@
+{% extends "siifweb/lista/base.html" %}
+{% comment %}
+Lista de los proyectos programados (28/11/2026), como las de proyectos. La tabla y los estilos son
+los de siifweb/lista/; aqui van las columnas. Datos en
+siifweb.lista_propia.ListaDeProgramacion.datos_de_la_lista.
+{% endcomment %}
+
+{% block cabecera %}
+  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Proyecto" enlaces=orden.proyecto %}</th>
+  <th>Vigencias y seguimiento</th>
+  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Metas y programación" enlaces=orden.metas %}</th>
+{% endblock %}
+
+{% block fila %}
+  <td class="proyecto">
+    <div class="linea">
+      <a href="{{ p.url }}" class="bpin">{{ p.bpin|default:"Sin BPIN" }}</a>
+      {% if p.url_expediente %}
+        <a href="{{ p.url_expediente }}" class="carpeta" title="Expediente del proyecto en SIIFWEB">
+          <span class="material-symbols-outlined">folder_open</span> Expediente
+        </a>
+      {% endif %}
+    </div>
+    <a href="{{ p.url }}" class="nombre" title="{{ p.nombre }}">{{ p.nombre }}</a>
+    {% if p.tipo_banco %}<div class="gris">{{ p.tipo_banco }}</div>{% endif %}
+    {% if p.municipios_texto %}<div class="gris">{{ p.municipios_texto }}</div>{% endif %}
+  </td>
+  <td>
+    <dl class="pares">
+      {% if p.vigencias %}<dt>Vigencias</dt><dd>{{ p.vigencias }}</dd>{% endif %}
+      <dt>Metas</dt><dd>{{ p.n }}</dd>
+      {% if p.ultimo_reporte %}<dt>Último reporte</dt><dd>{{ p.ultimo_reporte }}</dd>{% endif %}
+      {% if p.n_observaciones %}
+        <dt>Observaciones</dt><dd>{{ p.n_observaciones }}{% if p.ultima_observacion %}, la última {{ p.ultima_observacion|date:"d/m/Y" }}{% endif %}</dd>
+      {% endif %}
+    </dl>
+  </td>
+  <td class="programacion">{% include "siifweb/lista/_programacion.html" with programacion=p.metas_programadas %}</td>
+{% endblock %}

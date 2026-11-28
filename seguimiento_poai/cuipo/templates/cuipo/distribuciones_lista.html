@@ -1,0 +1,55 @@
+{% extends "siifweb/lista/base.html" %}
+{% comment %}
+Lista de las distribuciones por BPIN del CUIPO (28/11/2026), como las de proyectos. La tabla, los
+estilos y los conteos de arriba son los de siifweb/lista/; aqui van las columnas. Datos en
+cuipo.lista.ListaDeDistribuciones.datos_de_la_lista.
+{% endcomment %}
+
+{% block cabecera %}
+  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Proyecto" enlaces=orden.proyecto %}</th>
+  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Estado y regla" enlaces=orden.estado %}</th>
+  <th>Corte</th>
+  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Registros" enlaces=orden.registros %}</th>
+  <th>Cuadre con SIIFWEB</th>
+{% endblock %}
+
+{% block fila %}
+  <td class="proyecto">
+    <div class="linea">
+      <a href="{{ p.url }}" class="bpin">{{ p.bpin }}</a>
+      <a href="{{ p.url_distribuir }}" class="carpeta" title="Pantalla de distribución">
+        <span class="material-symbols-outlined">call_split</span> Distribuir
+      </a>
+    </div>
+    {% if p.nombre %}<a href="{{ p.url }}" class="nombre" title="{{ p.nombre }}">{{ p.nombre }}</a>{% endif %}
+  </td>
+  <td class="estado">
+    <div>{{ p.get_estado_display }}</div>
+    <div class="gris">{{ p.regla_corta }}</div>
+    {% if p.validado_por %}
+      <div class="gris">Validó {{ p.validado_por.get_full_name|default:p.validado_por.username }}{% if p.fecha_validacion %}, {{ p.fecha_validacion|date:"d/m/Y" }}{% endif %}</div>
+    {% endif %}
+  </td>
+  <td>
+    <dl class="pares">
+      <dt>Vigencia</dt><dd>{{ p.corte.vigencia }}</dd>
+      <dt>Periodo</dt><dd>{{ p.periodo_texto }}</dd>
+      <dt>Corte</dt><dd>{{ p.corte.fecha_fin|date:"d/m/Y" }}</dd>
+    </dl>
+  </td>
+  <td class="avance">
+    <dl class="pares">
+      <dt>Filas</dt><dd>{{ p.filas_n }}</dd>
+      <dt>Productos programados</dt><dd>{% if p.bpin == "0" %}-{% else %}{{ p.programados_n }}{% endif %}</dd>
+      <dt>Líneas</dt><dd>{{ p.n_lineas }}</dd>
+    </dl>
+  </td>
+  <td>
+    {% if p.filas_sin_cuadrar %}
+      <div class="resalto">No cuadra</div>
+      <div class="gris">{{ p.filas_sin_cuadrar }} fila{{ p.filas_sin_cuadrar|pluralize }} sin cuadrar</div>
+    {% else %}
+      <div>Cuadra</div>
+    {% endif %}
+  </td>
+{% endblock %}
