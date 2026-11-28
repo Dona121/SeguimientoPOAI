@@ -219,7 +219,7 @@
     <div class="border-b px-4 py-3 dark:border-base-800">
       <h2 class="font-semibold text-base text-base-900 dark:text-base-100">Datos generales
         {% include "siifweb/_ayuda.html" with etiqueta="De donde sale la formulacion" texto="De la ficha del proyecto en PIIP, consolidada en la tabla InfoGeneral. El sector y el programa son los del PIIP; la región y el departamento salen de los municipios." %}</h2>
-      <p class="text-sm text-base-500 mt-1">{{ formulacion.archivo_ficha|default:"" }}{% if formulacion.reporte %} · cargada el {{ formulacion.reporte.fecha_descarga|date:"DATE_FORMAT" }}{% endif %}</p>
+      <p class="text-sm text-base-500 mt-1">{{ formulacion.archivo_ficha|default:"" }}{% if formulacion.reporte %} - cargada el {{ formulacion.reporte.fecha_descarga|date:"DATE_FORMAT" }}{% endif %}</p>
     </div>
     {# Campo y valor, uno por fila #}
     <div class="overflow-x-auto">

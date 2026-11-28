@@ -1083,8 +1083,8 @@ basta con que la suite este en verde.
 
 ```
 CATALOGOS     Proyecto (bpin, nombre, dependencia)   <- el eje del seguimiento
-              Rubro · Fuente · CentroCosto · Tercero · OrdenGasto
-              DependenciaResponsable · Clasificacion  (POAI, las mantiene el equipo)
+              Rubro - Fuente - CentroCosto - Tercero - OrdenGasto
+              DependenciaResponsable - Clasificacion  (POAI, las mantiene el equipo)
 
 CADENA        Cdp ───────── CdpImputacion ─────────┐
               Compromiso ── CompromisoImputacion ──┤ FK a Proyecto
@@ -1098,13 +1098,13 @@ CONTRACTUAL   Contrato ──┬─ ContratoActa (fecha y valor de cada pago)
 SECOP II      ProcesoSecop ── ContratoSecop ── BpinProceso (por BPIN al Proyecto)
 
 PLAN (SUTEC)  PlanDesarrollo <- LineaEstrategica <- SectorPDD <- ProgramaPDD
-              IndicadorPDD (varios programas) · ODS · MetaODS
+              IndicadorPDD (varios programas) - ODS - MetaODS
               SectorMGA <- ProgramaMGA <- ProductoMGA <- IndicadorMGA
               MetaIndicador (programa, indicador MGA) ── VigenciaMeta
 
 PROGRAMACION  ProgramacionProyectos ──┬─ ProgramacionMeta (meta x vigencia)
 (Access)                              └─ ObservacionProyecto
-              TipoBanco · Municipio
+              TipoBanco - Municipio
 
 OPERACION     CargaReporte
 ```

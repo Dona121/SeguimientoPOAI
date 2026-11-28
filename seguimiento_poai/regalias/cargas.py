@@ -80,8 +80,8 @@ class Resumen:
             self.listas[lista].append(valor)
 
     def texto(self):
-        partes = [f"{self.titulo} · {self.filas} filas"] + [f"{n} {clave}" for clave, n in self.conteos.items() if n]
-        lineas = [" · ".join(partes)]
+        partes = [f"{self.titulo} - {self.filas} filas"] + [f"{n} {clave}" for clave, n in self.conteos.items() if n]
+        lineas = [" - ".join(partes)]
         for lista, valores in self.listas.items():
             muestra = ", ".join(str(v) for v in valores[:40])
             resto = f" y {len(valores) - 40} más" if len(valores) > 40 else ""

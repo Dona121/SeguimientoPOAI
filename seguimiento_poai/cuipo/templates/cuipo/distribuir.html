@@ -113,11 +113,11 @@ actualizan fuera de banda. Vistas en DistribucionBPINAdmin; logica en cuipo/dist
 
   <section class="caja">
     <div class="cab">
-      <h2>{{ dist.bpin }} · {{ nombre|default:"(sin nombre)" }}</h2>
+      <h2>{{ dist.bpin }} - {{ nombre|default:"(sin nombre)" }}</h2>
       <span class="dato">Corte <b>{{ dist.corte.vigencia }} al {{ dist.corte.fecha_fin|date:"d/m/Y" }}</b></span>
       <span class="dato">Periodo <b>{{ dist.periodo }}</b></span>
       <span class="dato">Regla <b>{{ dist.get_regla_display }}</b></span>
-      <span class="dato">Estado <b>{{ dist.get_estado_display }}</b>{% include "siifweb/_ayuda.html" with etiqueta="Estados de la distribución" texto="Borrador: se edita. Validada: no tiene errores; queda registrado quién la validó y cuándo; ya no se edita, pero puede volver a borrador para corregirla. Enviada: es lo que quedó en CHIP; ya no cambia." %}{% if dist.validado_por %} · validada por {{ dist.validado_por }} el {{ dist.fecha_validacion|date:"d/m/Y H:i" }}{% endif %}</span>
+      <span class="dato">Estado <b>{{ dist.get_estado_display }}</b>{% include "siifweb/_ayuda.html" with etiqueta="Estados de la distribución" texto="Borrador: se edita. Validada: no tiene errores; queda registrado quién la validó y cuándo; ya no se edita, pero puede volver a borrador para corregirla. Enviada: es lo que quedó en CHIP; ya no cambia." %}{% if dist.validado_por %} - validada por {{ dist.validado_por }} el {{ dist.fecha_validacion|date:"d/m/Y H:i" }}{% endif %}</span>
       {% if puede_cambiar_estado %}
       <form method="post" action="{% url 'admin:cuipo_distribuir_estado' dist.pk %}" style="display:flex;gap:.5rem;margin-left:auto">{% csrf_token %}
         {% if dist.estado == "borrador" %}<button class="boton" name="estado" value="validado">Validar</button>{% endif %}
@@ -142,7 +142,7 @@ actualizan fuera de banda. Vistas en DistribucionBPINAdmin; logica en cuipo/dist
       {% for r in recursos %}
       <li><a href="{% url 'admin:cuipo_recurso' r.pk %}" target="_blank" rel="noopener">
         <span class="material-symbols-outlined">description</span>{{ r.descripcion }}</a>
-        <span class="dato">{{ r.nombre_archivo }} · {{ r.fecha_actualizacion|date:"d/m/Y" }}</span></li>
+        <span class="dato">{{ r.nombre_archivo }} - {{ r.fecha_actualizacion|date:"d/m/Y" }}</span></li>
       {% endfor %}
     </ul>
   </section>

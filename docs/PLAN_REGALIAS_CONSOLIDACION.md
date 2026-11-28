@@ -504,8 +504,8 @@ Actualiza `avance_fisico`, `avance_financiero` y `fecha_aprobacion` de los BPIN 
 
 ### 5.6 Mensaje
 
-Por ejemplo: "CG-proy · 103 filas · N proyectos nuevos · N actualizados · N cambiaron de
-estado · N sectores no reconocidos".
+Por ejemplo: "CG-proy - 103 filas - N proyectos nuevos - N actualizados - N cambiaron de
+estado - N sectores no reconocidos".
 
 El mensaje lleva además:
 - las listas de BPIN no encontrados y de valores no leídos;

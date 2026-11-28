@@ -935,6 +935,10 @@ En la rama `regalias-busqueda-con-cerrados`, desde `main`.
     `cargas.actualizar_desde_contratos`, como el admin de contratos;
   - en el departamento avisa que la proxima carga de CG-cttos reemplaza los contratos del BPIN si
     viene en el reporte.
+- **Separadores (siifweb, cuipo y regalias):** el punto medio se cambio por guion en todo lo que se
+  ve: plantillas, el PDF de la ficha, los mensajes de las cargas y de la validacion del CUIPO, los
+  nombres de los registros en el admin y el README. Pedido del usuario el 28/11; desde ahora se
+  separa siempre con " - ".
 - **Formulario del proyecto:** las fechas y los dias calculados van de a dos por fila. Con tres,
   las casillas de fecha se montaban sobre las etiquetas vecinas.
 - **Comparacion con el Streamlit** (fase 8; plan, §16):

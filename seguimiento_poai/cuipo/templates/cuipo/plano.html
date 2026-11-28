@@ -42,9 +42,9 @@ El plano CHIP de un corte. Vista: CorteEjecucionGastosAdmin.plano_chip; logica: 
 
 <div class="pl">
   <section class="caja">
-    <h2>{{ corte }} · periodo {{ periodo|default:"sin periodo" }}</h2>
+    <h2>{{ corte }} - periodo {{ periodo|default:"sin periodo" }}</h2>
     <p class="nota">Distribuciones:
-      {% for etiqueta, n in estados %}{{ etiqueta }} {{ n }}{% if not forloop.last %} · {% endif %}{% endfor %}
+      {% for etiqueta, n in estados %}{{ etiqueta }} {{ n }}{% if not forloop.last %} - {% endif %}{% endfor %}
     </p>
     {% if problemas %}
     <p class="mal">No se puede generar el plano: {{ problemas|length }} problemas.</p>

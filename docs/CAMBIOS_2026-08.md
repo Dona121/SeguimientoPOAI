@@ -245,7 +245,7 @@ hubo que corregirlas** — que la suite este en verde no basta.
 |---|---|
 | Supabase (produccion) | migraciones `0006`, `0007` y `0008` aplicadas; obligaciones 2022-2025 recargadas con objeto y beneficiario al 100%. **SECOP II todavia no esta cargado** y 2026 lo actualiza el equipo |
 | sqlite local (`db.sqlite3`) | todo lo anterior mas el consolidado de SECOP II y las obligaciones 2026 |
-| Migraciones | `0006` SECOP + tipo de reporte · `0007` `objeto_oblig` · `0008` `beneficiario` |
+| Migraciones | `0006` SECOP + tipo de reporte - `0007` `objeto_oblig` - `0008` `beneficiario` |
 
 Pendientes anotados:
 

@@ -9,8 +9,8 @@
         <div><span class="dato">Centro de costo</span> <b>{{ d.fila.centro_costo }}</b> {{ d.fila.nombre_centro_costo }}</div>
         <div class="cuipo"><span class="dato">En el CUIPO</span>
           {% if d.derivacion.concepto %}concepto <b>{{ d.derivacion.concepto.codigo }}</b>{% else %}<span class="mal">sin concepto</span>{% endif %}
-          · {% if d.derivacion.fuente %}fuente <b>{{ d.derivacion.fuente.codigo }}</b> {{ d.derivacion.fuente.descripcion }}{% else %}<span class="mal">fuente sin homologar</span>{% endif %}
-          · {% if d.derivacion.seccion %}sección <b>{{ d.derivacion.seccion.codigo }}</b>{% endif %}
+          - {% if d.derivacion.fuente %}fuente <b>{{ d.derivacion.fuente.codigo }}</b> {{ d.derivacion.fuente.descripcion }}{% else %}<span class="mal">fuente sin homologar</span>{% endif %}
+          - {% if d.derivacion.seccion %}sección <b>{{ d.derivacion.seccion.codigo }}</b>{% endif %}
         </div>
       </div>
       <div style="margin-top:.3rem">

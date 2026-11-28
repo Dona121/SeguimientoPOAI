@@ -49,7 +49,7 @@ class CasoDelPlan(TestCase):
                 distribucion.guardar_valor(d, f.pk, producto, v1, campo, valor)
         r = validacion.validar_distribucion(d)
         self.assertEqual([p.mensaje for p in r.errores if "falta el CPC" in p.mensaje],
-                         [f"2.3.2.02.02.009 · recurso 3 · CC 2 · producto {c} · vigencia 1: falta el CPC"
+                         [f"2.3.2.02.02.009 - recurso 3 - CC 2 - producto {c} - vigencia 1: falta el CPC"
                           for c in ("2201006", "2201048")])      # el concepto exige CPC
         for linea in d.lineas.all():
             distribucion.cambiar_cualitativo(d, linea.pk, "cpc", "85999")

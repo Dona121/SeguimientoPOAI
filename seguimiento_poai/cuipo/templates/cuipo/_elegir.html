@@ -9,7 +9,7 @@ lista con la descripcion completa. Clic en una opcion la guarda y cierra; clic f
     <div class="cab">
       <div>
         <b>{% if accion == "agregar" %}Repartir en otra {{ titulo }}{% else %}Elegir {{ titulo }}{% endif %}</b>
-        <span class="dato">· {{ fila.rubro }} · recurso {{ fila.recurso }} · producto {{ producto.codigo }}</span>
+        <span class="dato">- {{ fila.rubro }} - recurso {{ fila.recurso }} - producto {{ producto.codigo }}</span>
       </div>
       <button type="button" class="boton gris" onclick="document.getElementById('elegir').innerHTML = ''">Cerrar</button>
     </div>

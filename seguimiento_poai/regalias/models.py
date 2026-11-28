@@ -280,7 +280,7 @@ class CargaRegalias(Fechas):
         ordering = ("-fecha_creacion", "-pk")
 
     def __str__(self):
-        return f"{self.get_tipo_display()} · {self.fecha_descarga:%d/%m/%Y}"
+        return f"{self.get_tipo_display()} - {self.fecha_descarga:%d/%m/%Y}"
 
 
 def _valor_contrato(nombre):
@@ -397,7 +397,7 @@ class CambioProyectoRegalias(Fechas):
         ordering = ("-fecha_creacion", "-pk")
 
     def __str__(self):
-        return f"{self.proyecto.bpin} · {self.campo}"
+        return f"{self.proyecto.bpin} - {self.campo}"
 
 
 # ---------- Programacion (fase 6) ----------
@@ -454,7 +454,7 @@ class ProgramacionFinancieraRegalias(Fechas):
 
     def __str__(self):
         entidad = self.entidad_aportante or "sin entidad aportante"
-        return f"{self.proyecto.bpin} · {self.vigencia} · {entidad} · {self.fuente} · {self.producto.codigo}: {self.valor}"
+        return f"{self.proyecto.bpin} - {self.vigencia} - {entidad} - {self.fuente} - {self.producto.codigo}: {self.valor}"
 
 
 class ProgramacionFisicaRegalias(Fechas):
@@ -474,4 +474,4 @@ class ProgramacionFisicaRegalias(Fechas):
                                                name="programacion_fisica_regalias_unica")]
 
     def __str__(self):
-        return f"{self.proyecto.bpin} · {self.vigencia} · {self.indicador.codigo}: {self.valor}"
+        return f"{self.proyecto.bpin} - {self.vigencia} - {self.indicador.codigo}: {self.valor}"

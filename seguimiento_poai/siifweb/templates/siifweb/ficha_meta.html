@@ -25,7 +25,7 @@
     <div class="flex items-start justify-between gap-4 flex-wrap">
       <div style="min-width:0;flex:1">
         <div class="font-mono text-xs text-base-500 uppercase tracking-wider">
-          Meta {{ meta.codigo }} · Indicador MGA {{ meta.indicador_mga.codigo }}</div>
+          Meta {{ meta.codigo }} - Indicador MGA {{ meta.indicador_mga.codigo }}</div>
         <h1 class="font-semibold text-xl mt-1 text-base-900 dark:text-base-100">
           {{ meta.indicador_mga.descripcion|striptags }}</h1>
         {# La linea jerarquica: el plan y la cadena MGA; la grilla va en estilo propio (.jerarquia) #}
@@ -840,8 +840,8 @@
         b.type = "button";
         b.dataset.id = p.id;
         b.setAttribute("aria-pressed", "false");
-        b.textContent = (p.bpin ? p.bpin + " · " : "") + p.nombre +
-                        (p.vigencias ? " (" + p.vigencias + ")" : "") + (p.en_la_meta ? " · ya está en esta meta" : "");
+        b.textContent = (p.bpin ? p.bpin + " - " : "") + p.nombre +
+                        (p.vigencias ? " (" + p.vigencias + ")" : "") + (p.en_la_meta ? " - ya está en esta meta" : "");
         li.appendChild(b);
         resultados.appendChild(li);
       });

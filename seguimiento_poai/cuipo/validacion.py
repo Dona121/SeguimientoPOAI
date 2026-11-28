@@ -46,7 +46,7 @@ class Resultado:
 
 
 def etiqueta(fila):
-    return f"{fila.rubro} · recurso {fila.recurso} · CC {fila.centro_costo}"
+    return f"{fila.rubro} - recurso {fila.recurso} - CC {fila.centro_costo}"
 
 
 def pesos(valor):
@@ -80,7 +80,7 @@ def validar_distribucion(distribucion, derivador=None):
                 r.errores.append(Problema(f"{nombre}: {texto} distribuidos {pesos(distribuido)} y en SIIFWEB "
                                           f"{pesos(de_siifweb)} (diferencia {pesos(de_siifweb - distribuido)})", fila))
         for linea in lineas:
-            donde = f"{nombre} · producto {linea.producto.codigo} · vigencia {linea.vigencia_gasto.codigo}"
+            donde = f"{nombre} - producto {linea.producto.codigo} - vigencia {linea.vigencia_gasto.codigo}"
             if min(linea.compromisos, linea.obligaciones, linea.pagos) < 0:
                 r.errores.append(Problema(f"{donde}: hay valores negativos", fila, linea))
             if linea.obligaciones > linea.compromisos:

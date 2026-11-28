@@ -114,7 +114,7 @@ class FilaEjecucionGastos(Fechas):
         ]
 
     def __str__(self):
-        return f"{self.rubro} · {self.recurso} · CC {self.centro_costo} · {self.proyecto}"
+        return f"{self.rubro} - {self.recurso} - CC {self.centro_costo} - {self.proyecto}"
 
 
 # ---------------------------------------------------------------------------
@@ -460,7 +460,7 @@ class DistribucionBPIN(Fechas):
         return filas_cuipo(self.corte).filter(proyecto=self.bpin)
 
     def __str__(self):
-        return f"{self.bpin} · {self.corte}"
+        return f"{self.bpin} - {self.corte}"
 
 
 class AsociacionFuenteProducto(Fechas):

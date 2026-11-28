@@ -42,7 +42,7 @@ class Validar(Base):
 
     def test_la_fila_debe_cuadrar_en_c_o_y_p(self):
         LineaCUIPO.objects.filter(pk=self.linea.pk).update(compromisos=999)
-        self.assertIn("2.3.2.02.02.009 · recurso 3 · CC 2: compromisos distribuidos 999,00 y en SIIFWEB 1.000,00 "
+        self.assertIn("2.3.2.02.02.009 - recurso 3 - CC 2: compromisos distribuidos 999,00 y en SIIFWEB 1.000,00 "
                       "(diferencia 1,00)", self.errores())
 
     def test_obligaciones_mayores_que_compromisos_en_una_celda(self):

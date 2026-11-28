@@ -250,9 +250,9 @@ def generar_excel(proyecto, desde, hasta, documentos, tabla):
     from .reportes import a_excel
 
     titulo, criterio, filas_de, _, _ = TABLAS[tabla]
-    grupo = f"{titulo} · BPIN {proyecto.bpin} · {periodo(desde, hasta)}, por {criterio}"
+    grupo = f"{titulo} - BPIN {proyecto.bpin} - {periodo(desde, hasta)}, por {criterio}"
     if documentos.get("centro_costo"):
-        grupo += f" · Centro de costo: {documentos['centro_costo'].nombre}"
+        grupo += f" - Centro de costo: {documentos['centro_costo'].nombre}"
     columnas = [(clave, titulo_col, tipo, grupo) for clave, titulo_col, _, tipo in COLUMNAS[tabla]]
 
     def valor(v, tipo):
@@ -278,7 +278,7 @@ def generar(proyecto, desde, hasta, documentos, tabla):
     titulo, criterio, _, _, _ = TABLAS[tabla]
     historia = [
         Paragraph(f"Reporte de {titulo}", TITULO),
-        Paragraph(f"<b>BPIN {_texto(proyecto.bpin)}</b> · {_texto(proyecto.nombre)}", SUBTITULO),
+        Paragraph(f"<b>BPIN {_texto(proyecto.bpin)}</b> - {_texto(proyecto.nombre)}", SUBTITULO),
     ]
     # La dependencia que responde por el proyecto segun el POAI (DependenciaResponsable),
     # no el centro de costo que ejecuta el gasto en SIIFWEB
@@ -304,6 +304,6 @@ def generar(proyecto, desde, hasta, documentos, tabla):
                             topMargin=1.2 * cm, bottomMargin=1.5 * cm,
                             title=f"{titulo} BPIN {proyecto.bpin}",
                             author="Seguimiento POAI")
-    pie = f"{titulo} · BPIN {proyecto.bpin} · {periodo(desde, hasta)}"
+    pie = f"{titulo} - BPIN {proyecto.bpin} - {periodo(desde, hasta)}"
     doc.build(historia, canvasmaker=lambda *a, **k: _CanvasNumerado(*a, pie=pie, **k))
     return salida.getvalue()

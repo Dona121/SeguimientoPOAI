@@ -645,7 +645,7 @@ class ProyectoAdmin(ModelAdmin):
         if obj is None or not obj.pk:
             return "-"
         partes = (obj.programacion_financiera.values("vigencia").annotate(t=Sum("valor")).order_by("vigencia"))
-        detalle = " · ".join(f"{p['vigencia']}: {pesos(p['t'])}" for p in partes)
+        detalle = " - ".join(f"{p['vigencia']}: {pesos(p['t'])}" for p in partes)
         return pesos(obj.valor_programado) + (f"  ({detalle})" if detalle else "")
 
     AYUDA_BPIN = ("Si registras aqui un proyecto nuevo, la proxima carga buscara su BPIN y le "

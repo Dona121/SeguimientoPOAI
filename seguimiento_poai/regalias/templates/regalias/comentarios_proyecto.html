@@ -72,8 +72,8 @@ Vista en ProyectoRegaliasAdmin.comentarios.
   {% for c in comentarios %}
   <article class="caja">
     <div class="cabeza">
-      <span class="dato">{% if c.usuario %}<b>{{ c.usuario.get_full_name|default:c.usuario.get_username }}</b> · {% else %}<b>Importado de la matriz</b> · {% endif %}{{ c.fecha_creacion|date:"d/m/Y H:i" }}{% if c.fecha_actualizacion|date:"YmdHi" != c.fecha_creacion|date:"YmdHi" %} · editado el {{ c.fecha_actualizacion|date:"d/m/Y H:i" }}{% endif %}
-        {% if c.editable and c.mio %}{% if puede.change or puede.delete %} · se puede modificar hasta el {{ c.editable_hasta|date:"d/m/Y H:i" }}{% endif %}{% endif %}</span>
+      <span class="dato">{% if c.usuario %}<b>{{ c.usuario.get_full_name|default:c.usuario.get_username }}</b> - {% else %}<b>Importado de la matriz</b> - {% endif %}{{ c.fecha_creacion|date:"d/m/Y H:i" }}{% if c.fecha_actualizacion|date:"YmdHi" != c.fecha_creacion|date:"YmdHi" %} - editado el {{ c.fecha_actualizacion|date:"d/m/Y H:i" }}{% endif %}
+        {% if c.editable and c.mio %}{% if puede.change or puede.delete %} - se puede modificar hasta el {{ c.editable_hasta|date:"d/m/Y H:i" }}{% endif %}{% endif %}</span>
       {% if puede.delete and c.editable and c.mio %}
       <form method="post" onsubmit="return confirm('¿Borrar este comentario?');">{% csrf_token %}
         <input type="hidden" name="accion" value="borrar"><input type="hidden" name="id" value="{{ c.pk }}">

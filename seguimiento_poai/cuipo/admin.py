@@ -139,7 +139,7 @@ class CorteEjecucionGastosAdmin(ModelAdmin):
         estados = {e: corte.distribuciones.filter(estado=e).count() for e in DistribucionBPIN.Estado.values}
         contexto = {
             **self.admin_site.each_context(request),
-            "title": f"Plano CUIPO · {corte}",
+            "title": f"Plano CUIPO - {corte}",
             "corte": corte, "periodo": derivacion_periodo(corte), "problemas": problemas,
             "vista": [r.split("\t") for r in vista], "n_lineas": n_lineas,
             "estados": [(DistribucionBPIN.Estado(e).label, n) for e, n in estados.items()],
@@ -976,6 +976,6 @@ class DistribucionBPINAdmin(ModelAdmin):
         if not filas:
             return "Sin filas"
         return format_html_join(
-            mark_safe("<br>"), "{} · recurso {} · CC {}: SIIFWEB {} / {} / {} · diferencia {} / {} / {} {}",
+            mark_safe("<br>"), "{} - recurso {} - CC {}: SIIFWEB {} / {} / {} - diferencia {} / {} / {} {}",
             ((f["fila"].rubro, f["fila"].recurso, f["fila"].centro_costo, *map(cifra, f["siifweb"]),
               *map(cifra, f["diferencia"]), "✔" if f["cuadra"] else "✘") for f in filas))

@@ -1596,7 +1596,7 @@ class ProgramacionFinanciera(Fechas):
 
     def __str__(self):
         entidad = self.entidad_aportante or "sin entidad aportante"
-        return (f"{self.proyecto.bpin} · {self.vigencia} · {entidad} · {self.fuente.codigo} · "
+        return (f"{self.proyecto.bpin} - {self.vigencia} - {entidad} - {self.fuente.codigo} - "
                 f"{self.meta.codigo}: {self.valor}")
 
     def clean(self):
@@ -1626,7 +1626,7 @@ class ProgramacionFisica(Fechas):
                                                "proyecto, vigencia y meta.")]
 
     def __str__(self):
-        return f"{self.proyecto.bpin} · {self.vigencia} · {self.meta.codigo}: {self.valor}"
+        return f"{self.proyecto.bpin} - {self.vigencia} - {self.meta.codigo}: {self.valor}"
 
     def clean(self):
         if self.valor is not None and self.valor < 0:
