@@ -113,7 +113,9 @@ class LoQueAbre(TestCase):
         peticion.user = self.usuario
         enlaces = [str(item["link"]) for grupo in admin.site.get_sidebar_list(peticion)
                    for item in grupo["items"] if item["has_permission"]]
-        esperados = [reverse(f"admin:regalias_{modelo}_changelist") for modelo in LISTADOS]
+        # Reportes, en Seguimiento: ahi se descarga la matriz (28/11/2026)
+        esperados = [reverse("admin:siifweb_proyecto_reportes")]
+        esperados += [reverse(f"admin:regalias_{modelo}_changelist") for modelo in LISTADOS]
         # y, en Configuracion y parametrizacion, el catalogo de entidades aportantes de SIIFWEB
         esperados.append(reverse("admin:siifweb_entidadaportante_changelist"))
         self.assertEqual(enlaces, esperados)

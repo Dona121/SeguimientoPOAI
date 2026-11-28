@@ -4,9 +4,10 @@ from pathlib import PurePath
 from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin import helpers
+from django.contrib.admin.templatetags.admin_urls import add_preserved_filters
 from django.contrib.admin.views.main import SEARCH_VAR
 from django.core.exceptions import PermissionDenied
-from django.db.models import Q
+from django.db.models import Count, Q, prefetch_related_objects
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseRedirect
 from django.shortcuts import redirect
 from django.template.loader import render_to_string
@@ -19,6 +20,7 @@ from unfold.admin import ModelAdmin
 from unfold.contrib.filters.admin import (ChoicesDropdownFilter, MultipleDropdownFilter,
                                           MultipleRelatedDropdownFilter, RelatedDropdownFilter)
 from unfold.decorators import action, display
+from unfold.templatetags.unfold_list import result_headers
 
 from siifweb.admin import SoloLectura, hash_archivo, pesos
 from siifweb.models import EntidadAportante
@@ -150,7 +152,7 @@ SECCIONES_DEL_CONTRATO = (
 )
 
 
-def _pesos_del_contrato(valor):
+def _pesos_enteros(valor):
     """$ 19.692.001.937: sin decimales y con punto de miles, como las fichas de SIIFWEB."""
     if valor is None:
         return ""
@@ -160,7 +162,7 @@ def _pesos_del_contrato(valor):
 def _texto_del_campo(contrato, nombre):
     valor = getattr(contrato, nombre)
     if nombre in VALORES_DEL_CONTRATO:
-        return _pesos_del_contrato(valor)
+        return _pesos_enteros(valor)
     if isinstance(valor, bool):
         return "Sí" if valor else "No"
     if nombre in FECHAS_DEL_CONTRATO:
@@ -173,9 +175,9 @@ def _preparar_contrato(contrato):
     contrato.suscripcion = _texto_del_campo(contrato, "fecha_suscripcion")
     contrato.plazo_texto = (f"{contrato.plazo.normalize():f} {contrato.unidad_plazo}".strip()
                             if contrato.plazo is not None else "")
-    contrato.en_proyecto = _pesos_del_contrato(contrato.valor_en_proyecto)
-    contrato.sgr = _pesos_del_contrato(contrato.valor_fuentes_sgr)
-    contrato.pagado = _pesos_del_contrato(contrato.pago_ejecutado)
+    contrato.en_proyecto = _pesos_enteros(contrato.valor_en_proyecto)
+    contrato.sgr = _pesos_enteros(contrato.valor_fuentes_sgr)
+    contrato.pagado = _pesos_enteros(contrato.pago_ejecutado)
     # Solo los campos con valor, y las secciones que tienen alguno. "Ejecuta varios proyectos" se
     # muestra solo cuando es Si: el No es lo comun y no dice nada
     contrato.secciones = []
@@ -211,7 +213,8 @@ class ProyectoRegaliasAdmin(ModelAdmin):
     list_filter_sheet = True
     list_per_page = 50
     search_fields = ("bpin", "nombre")
-    ordering = ("bpin",)
+    # Los BPIN mas nuevos primero (decision del usuario, 28/11/2026)
+    ordering = ("-bpin",)
     autocomplete_fields = ("sector", "dependencia", "entidad_ejecutora", "municipios", "responsables_cargue")
     actions_detail = ("programacion", "contratos", "comentarios", "historial")
     readonly_fields = DE_LA_PROGRAMACION + CALCULADOS
@@ -245,11 +248,111 @@ class ProyectoRegaliasAdmin(ModelAdmin):
             ("columna_apoyo_2", "cal_ejecucion"), "ejecucion_revisar")}),
     )
 
+    # -- Lista propia (28/11/2026, a prueba): la tabla de Unfold mostraba pocos datos de cada proyecto.
+    # Se conserva lo del admin (busqueda, filtros, paginas, acciones y permisos) y cambian la tabla
+    # (regalias/proyectos_lista.html) y el resumen de lo filtrado, arriba (_proyectos_resumen.html).
+    # list_display ya no dibuja la tabla: da el orden de los encabezados y la lista de las ventanas
+    # emergentes, que es la de Unfold.
+    change_list_template = "regalias/proyectos_lista.html"
+    list_before_template = "regalias/_proyectos_resumen.html"
+    # Por que campos se ordena desde cada columna de la tabla
+    ORDEN_POR_COLUMNA = {
+        "proyecto": (("bpin", "BPIN"),),
+        "estado": (("estado", "Estado"),),
+        "valores": (("valor_total", "Total"), ("valor_sgr", "SGR")),
+        "avance": (("avance_fisico", "Físico"), ("avance_financiero", "Financiero")),
+        "fechas": (("fecha_aprobacion", "Aprobación"), ("horizonte", "Horizonte"), ("fecha_corte", "Corte")),
+    }
+    # Las fechas de cada proyecto, en el orden en que ocurren y en dos columnas de cuatro
+    FECHAS_DE_LA_LISTA = (
+        ("fecha_aprobacion", "Aprobación"), ("fecha_apertura_primer_proceso", "Apertura"),
+        ("fecha_suscripcion_primer_contrato", "Firma"), ("fecha_acta_inicio", "Acta de inicio"),
+        ("fecha_ultimo_pago", "Último pago"), ("fecha_finalizacion", "Finalización"),
+        ("horizonte", "Horizonte"), ("fecha_corte", "Corte"),
+    )
+    # Con el horizonte ya pasado, estos estados salen como vencidos; los demas ya terminaron
+    SIN_TERMINAR = (EstadoProyectoRegalias.SIN_CONTRATAR, EstadoProyectoRegalias.EN_PROCESO_CONTRATACION,
+                    EstadoProyectoRegalias.CONTRATADO_SIN_ACTA, EstadoProyectoRegalias.CONTRATADO_EN_EJECUCION)
+
     def get_list_display(self, request):
         # La carpeta abre los contratos del proyecto, a quien los puede ver
         carpeta = ("contratos_link",) if self.has_ver_contratos_permission(request) else ()
-        return ("bpin", *carpeta, "nombre_corto", self.columna_entidad, "estado", "avance_fisico",
-                "avance_financiero", "fecha_corte", "cal_ejecucion")
+        return ("bpin", *carpeta, "nombre_corto", self.columna_entidad, "estado", "valor_total", "valor_sgr",
+                "avance_fisico", "avance_financiero", "fecha_aprobacion", "horizonte", "fecha_corte")
+
+    def changelist_view(self, request, extra_context=None):
+        respuesta = super().changelist_view(request, extra_context)
+        contexto = getattr(respuesta, "context_data", None) or {}
+        cl = contexto.get("cl")
+        # Las acciones responden con una redireccion y las ventanas emergentes usan la tabla de Unfold
+        if cl is not None and not contexto.get("is_popup"):
+            contexto.update(self._datos_de_la_lista(request, cl))
+        return respuesta
+
+    def _datos_de_la_lista(self, request, cl):
+        proyectos = list(cl.result_list)
+        ids = [p.pk for p in proyectos]
+        ver_contratos = self.has_ver_contratos_permission(request)
+        cuantos = dict(ContratoRegalias.objects.filter(proyecto_id__in=ids).values("proyecto_id")
+                       .annotate(n=Count("pk")).values_list("proyecto_id", "n"))
+        principales = {c.proyecto_id: c for c in ContratoRegalias.objects.filter(proyecto_id__in=ids, es_principal=True)}
+        # Los indicadores con lo programado en cada vigencia, a quien puede ver la programacion fisica
+        ver_indicadores = request.user.has_perm("regalias.view_programacionfisicaregalias")
+        programado = {}
+        if ver_indicadores:
+            for f in (ProgramacionFisicaRegalias.objects.filter(proyecto_id__in=ids)
+                      .select_related("indicador__unidad_medida").order_by("indicador__codigo", "vigencia")):
+                programado.setdefault(f.proyecto_id, {}).setdefault(f.indicador, []).append((f.vigencia, f.valor))
+        if self.columna_entidad == "entidad_ejecutora":
+            prefetch_related_objects(proyectos, "municipios")
+        hoy = timezone.localdate()
+        info = (self.model._meta.app_label, self.model._meta.model_name)
+        filtros = {"preserved_filters": cl.preserved_filters, "opts": cl.opts}
+        for p in proyectos:
+            p.url = add_preserved_filters(filtros, cl.url_for_result(p))
+            p.casilla = self.action_checkbox(p) if "action_checkbox" in cl.list_display else ""
+            p.entidad = getattr(p, self.columna_entidad)
+            p.n_contratos = cuantos.get(p.pk, 0)
+            p.url_contratos = reverse("admin:%s_%s_contratos" % info, args=(p.pk,)) if ver_contratos else ""
+            p.principal = principales.get(p.pk)
+            if self.columna_entidad == "entidad_ejecutora":
+                nombres = [m.nombre for m in p.municipios.all()]
+                p.municipios_texto = (", ".join(nombres) if len(nombres) <= 3
+                                      else f"{', '.join(nombres[:3])} y {len(nombres) - 3} más")
+            p.total, p.sgr = _pesos_enteros(p.valor_total), _pesos_enteros(p.valor_sgr)
+            p.vencido = bool(p.horizonte and p.horizonte < hoy
+                             and (p.estado is None or p.estado.codigo in self.SIN_TERMINAR))
+            # (nombre corto, nombre del campo, fecha), solo las que tienen fecha
+            fechas = [[(corto, self.model._meta.get_field(campo).verbose_name, getattr(p, campo))
+                       for campo, corto in mitad if getattr(p, campo)]
+                      for mitad in (self.FECHAS_DE_LA_LISTA[:4], self.FECHAS_DE_LA_LISTA[4:])]
+            p.fechas = [mitad for mitad in fechas if mitad]
+            p.indicadores = list(programado.get(p.pk, {}).items())
+        return {"proyectos": proyectos, "orden": self._orden_por_columna(cl), "resumen": self._resumen(cl.queryset),
+                "ver_indicadores": ver_indicadores}
+
+    def _orden_por_columna(self, cl):
+        """Los enlaces para ordenar de cada columna, con los de Unfold (los mismos parametros "o")."""
+        encabezados = dict(zip(cl.list_display, result_headers(cl)))
+        orden = {"casilla_todas": encabezados.get("action_checkbox", {}).get("text", "")}
+        for columna, campos in self.ORDEN_POR_COLUMNA.items():
+            orden[columna] = []
+            for campo, nombre in campos:
+                e = encabezados.get(campo)
+                if e and e.get("sortable"):
+                    # La flecha, solo en el orden principal: los demas quedan de desempate
+                    principal = e["sorted"] and e.get("sort_priority") == 1
+                    sentido = ("asc" if e["ascending"] else "desc") if principal else ""
+                    orden[columna].append({"nombre": nombre, "sentido": sentido,
+                                           "url": e["url_toggle"] if principal else e["url_primary"]})
+        return orden
+
+    def _resumen(self, filtrados):
+        """Cuantos proyectos hay por estado con la busqueda y los filtros puestos, en el orden de los
+        estados y los sin estado al final. (Las tarjetas de valores se quitaron el 28/11/2026.)"""
+        estados = sorted(filtrados.order_by().values("estado__nombre", "estado__orden").annotate(n=Count("pk")),
+                         key=lambda e: (e["estado__orden"] is None, e["estado__orden"] or 0))
+        return {"estados": [(e["estado__nombre"] or "Sin estado", e["n"]) for e in estados]}
 
     @display(description="")
     def contratos_link(self, obj):
@@ -283,12 +386,13 @@ class ProyectoRegaliasAdmin(ModelAdmin):
         super().save_model(request, obj, form, change)
 
     actions = ["recalcular", "asignar_fecha_corte"]
-    actions_list = ["descargar_matriz"]
 
-    @action(description="Descargar matriz", url_path="descargar-matriz", icon="download", permissions=["view"])
     def descargar_matriz(self, request):
         """La matriz de seguimiento de las tres hojas, con la estructura y las formulas de la de hoy
-        (regalias/excel.py). Sale igual desde cualquiera de las tres listas."""
+        (regalias/excel.py). Se descarga desde Reportes (antes era un boton de las listas; se movio
+        el 28/11/2026) y sale igual desde la direccion de cualquiera de las tres hojas."""
+        if not self.has_view_permission(request):
+            raise PermissionDenied
         nombre = f"MatrizSeguimientoEvaluacion_{timezone.localtime():%Y%m%d_%H%M}.xlsx"
         respuesta = HttpResponse(excel.matriz(),
                                  content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
@@ -345,6 +449,8 @@ class ProyectoRegaliasAdmin(ModelAdmin):
                  name="%s_%s_pf_guardar" % info),
             path("<int:pk>/programacion/elegir/", self.admin_site.admin_view(self.pf_elegir),
                  name="%s_%s_pf_elegir" % info),
+            path("descargar-matriz/", self.admin_site.admin_view(self.descargar_matriz),
+                 name="%s_%s_descargar_matriz" % info),
         ]
         return propias + super().get_urls()
 
@@ -574,6 +680,18 @@ class ProyectoDescentralizadaAdmin(ProyectoRegaliasAdmin):
 @admin.register(ProyectoMunicipio)
 class ProyectoMunicipioAdmin(ProyectoRegaliasAdmin):
     columna_entidad = "entidad_ejecutora"
+
+
+def descarga_de_la_matriz(request):
+    """La tarjeta de la matriz en la pagina de Reportes (siifweb.admin.ProyectoAdmin.reportes_indice).
+
+    Apunta a la descarga de la primera hoja que el usuario puede ver; None si no ve ninguna."""
+    for modelo in (ProyectoDepartamento, ProyectoDescentralizada, ProyectoMunicipio):
+        nombre = modelo._meta.model_name
+        if request.user.has_perm(f"regalias.view_{nombre}") or request.user.has_perm(f"regalias.change_{nombre}"):
+            return {"titulo": "Matriz de seguimiento de regalías", "detalle": "Tres hojas con fórmulas - Excel",
+                    "url": reverse(f"admin:regalias_{nombre}_descargar_matriz"), "icono": "download"}
+    return None
 
 
 @admin.register(CambioProyectoRegalias)

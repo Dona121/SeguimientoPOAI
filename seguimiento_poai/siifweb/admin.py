@@ -1177,15 +1177,20 @@ class ProyectoAdmin(ModelAdmin):
         return [r for r in todos if r["permiso"]]
 
     def reportes_indice(self, request):
-        """La pagina de Reportes: los reportes que el usuario puede abrir."""
+        """La pagina de Reportes: los reportes que el usuario puede abrir y, a quien ve los proyectos
+        de regalias, la descarga de su matriz (estaba en las listas de regalias hasta el 28/11/2026)."""
+        from regalias.admin import descarga_de_la_matriz
+
         disponibles = self._reportes(request)
-        if not disponibles:
+        matriz = descarga_de_la_matriz(request)
+        if not disponibles and matriz is None:
             raise PermissionDenied
+        tarjetas = [{"titulo": r["titulo"], "url": reverse(r["url"]), "icono": "table_view",
+                     "detalle": f"{len(r['columnas']())} columnas - Excel"} for r in disponibles]
         contexto = {
             **self.admin_site.each_context(request),
             "title": "Reportes",
-            "reportes": [{**r, "url": reverse(r["url"]), "n_columnas": len(r["columnas"]())}
-                         for r in disponibles],
+            "reportes": tarjetas + ([matriz] if matriz else []),
         }
         return TemplateResponse(request, "siifweb/reportes.html", contexto)
 

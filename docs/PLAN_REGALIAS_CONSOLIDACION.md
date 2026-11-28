@@ -699,8 +699,23 @@ en SIIFWEB, y quedan en el historial con origen "programación".
 - **Proyectos:** tres entradas del menú, Departamento, Descentralizadas y Municipios (modelos
   proxy filtrados por `clasificacion.codigo`).
   - Crear desde una de ellas fija la clasificación.
-  - **Columnas de la lista:** BPIN, la carpeta de los contratos (a quien los puede ver), nombre,
-    dependencia o entidad, estado, avances, fecha de corte y calificación de ejecución.
+  - **La lista** es una tabla propia desde el 28/11, a prueba (`regalias/proyectos_lista.html`,
+    datos en `ProyectoRegaliasAdmin._datos_de_la_lista`). Conserva la búsqueda, los filtros, las
+    páginas, las acciones y los permisos de Unfold. Una fila por proyecto, en seis columnas:
+    - Proyecto: BPIN, la carpeta de los contratos con su número (a quien los puede ver; el número
+      está a prueba), nombre, dependencia o entidad y sector; en municipios, los municipios.
+    - Estado y contrato: el estado, "Horizonte vencido" si el horizonte pasó sin terminar, y el
+      contrato principal con su contratista.
+    - Valores: total y SGR. Avance: físico y financiero, en porcentaje.
+    - Fechas: aprobación, apertura, firma del primer contrato, acta de inicio, último pago,
+      finalización, horizonte y corte, solo las que tienen fecha, en dos columnas.
+    - Indicadores y programación (a quien ve la programación física): "código - nombre" y una
+      línea por vigencia, "vigencia - valor unidad".
+    - Arriba, cuántos proyectos hay por estado con lo filtrado. Se ordena desde los encabezados
+      (BPIN, estado, total, SGR, avances, aprobación, horizonte y corte); al entrar, los BPIN más
+      nuevos primero.
+    - Se quitaron, a pedido del usuario: lo pagado, las barras de avance, la calificación de
+      ejecución y las tarjetas de totales.
   - **Al entrar** la lista no trae los CERRADO ni los DESAPROBADO (decisión del 27/11): el filtro
     de estado abre en "Sin cerrados ni desaprobados" y tiene "Todos". Siguen existiendo: se
     abren, se editan y salen en la matriz.
@@ -737,8 +752,9 @@ en SIIFWEB, y quedan en el historial con origen "programación".
 - **Acciones de la lista:**
   - **Asignar fecha de corte** a los seleccionados (y recalcular).
   - **Recalcular**.
-  - **Descargar matriz** (`regalias/excel.py`): botón arriba de la lista, en las tres
-    clasificaciones, sin seleccionar filas. Da el mismo Excel desde cualquiera de ellas.
+  - **Descargar matriz** (`regalias/excel.py`): desde el 28/11 es una tarjeta de Reportes; antes
+    era un botón arriba de las tres listas. Da el mismo Excel desde la dirección de cualquiera de
+    las tres clasificaciones.
     - **Estructura:** la de la matriz de octubre (`MatrizSeguimientoEvaluacion_corte_oct2026.xlsx`).
       - Las 3 hojas, con una tabla de Excel del mismo nombre desde la fila 2.
       - Las secciones combinadas en la fila 1.
@@ -793,7 +809,8 @@ migración le asigna los permisos sobre los catálogos de SIIFWEB, sin cambiar n
 
 No tiene ningún otro permiso de SIIFWEB ni de CUIPO.
 
-**Menú:** sección **Regalías** en `UNFOLD["SIDEBAR"]` con:
+**Menú:** Reportes, en la sección Seguimiento, también le aparece: ahí descarga la matriz
+(28/11). Y la sección **Regalías** en `UNFOLD["SIDEBAR"]` con:
 - Departamento, Descentralizadas y Municipios;
 - Cargas;
 - Contratos;

@@ -27,9 +27,9 @@
   {% for r in reportes %}
   <a href="{{ r.url }}" class="tarjeta-reporte bg-white border rounded-default shadow-xs p-5
      dark:bg-base-900 dark:border-base-800">
-    <span class="material-symbols-outlined">table_view</span>
+    <span class="material-symbols-outlined">{{ r.icono }}</span>
     <span class="font-semibold text-base text-base-900 dark:text-base-100">{{ r.titulo }}</span>
-    <span class="text-xs text-base-400">{{ r.n_columnas }} columnas - Excel</span>
+    <span class="text-xs text-base-400">{{ r.detalle }}</span>
   </a>
   {% endfor %}
 </div>

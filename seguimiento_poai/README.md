@@ -877,13 +877,19 @@ en `docs/PLAN_REGALIAS_CONSOLIDACION.md`. Desde el 27/11/2026 esta en la rama `r
   estado en "Todos" o en su estado, y al buscar por BPIN o nombre. Siguen existiendo y salen en
   la matriz.
   Estado, sector y dependencia o entidad se filtran con varias opciones a la vez.
+  La tabla es propia (28/11, a prueba; `regalias/templates/regalias/proyectos_lista.html`), con
+  la busqueda, los filtros, las paginas y las acciones de Unfold. Cada proyecto muestra BPIN,
+  numero de contratos (la carpeta), nombre, entidad y sector; estado y contrato principal; valor
+  total y SGR; avances; hasta ocho fechas; e indicadores con lo programado por vigencia. Arriba,
+  cuantos proyectos hay por estado. Los BPIN mas nuevos van primero.
 - **Edicion:** todo lo que no se calcula se edita en las tres clasificaciones.
 - **Calculados:** los dias y las formulas de la matriz son de solo lectura. Los pone al dia
   `regalias/calculos.py` cada vez que se guarda un proyecto: en el formulario, en las cargas y en
   las acciones Recalcular y Asignar fecha de corte de las listas.
   - Siguen las formulas de Excel del Streamlit, con cuatro correcciones acordadas (plan, §7.6).
   - Sin estado no se calcula nada.
-- **Descargar matriz:** boton arriba de las tres listas de proyectos (`regalias/excel.py`).
+- **Descargar matriz:** en Reportes (menu Seguimiento) desde el 28/11; antes era un boton arriba
+  de las tres listas de proyectos (`regalias/excel.py`).
   - Da el libro de 3 hojas con la estructura de la matriz de octubre: tablas de Excel, secciones,
     colores, formatos y columnas de apoyo ocultas.
   - Las columnas de formula van como formulas de Excel, con las cuatro correcciones, y el libro

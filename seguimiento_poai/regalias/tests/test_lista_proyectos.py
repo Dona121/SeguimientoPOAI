@@ -1,0 +1,218 @@
+"""La lista propia de los proyectos de regalias (28/11/2026, a prueba).
+
+Es la de Unfold (busqueda, filtros, paginas, acciones) con una tabla que agrupa los datos de cada
+proyecto y, arriba, el resumen de lo filtrado. Ver ProyectoRegaliasAdmin._datos_de_la_lista.
+"""
+from datetime import date, timedelta
+from decimal import Decimal
+
+from django.contrib.admin.views.main import ORDER_VAR, SEARCH_VAR
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
+from django.test import TestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from regalias.models import ContratoRegalias, EstadoProyectoRegalias, ProgramacionFisicaRegalias, ProyectoRegalias
+from siifweb.models import IndicadorCatalogo, ProductoCatalogo, UnidadMedida
+
+from .fabricas import DEPARTAMENTO, MUNICIPIO, catalogos, estado, proyecto, usuario_de
+
+LISTA = reverse("admin:regalias_proyectodepartamento_changelist")
+MUNICIPIOS = reverse("admin:regalias_proyectomunicipio_changelist")
+
+
+def con_valores(p, **valores):
+    ProyectoRegalias.objects.filter(pk=p.pk).update(**valores)
+
+
+class LaTabla(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = usuario_de("Regalías", "regalias")
+        cat = catalogos()
+        cls.via = proyecto("2025000050001", DEPARTAMENTO, nombre="Construcción de la vía Sincelejo - Corozal",
+                           estado=estado(EstadoProyectoRegalias.CONTRATADO_EN_EJECUCION), sector=cat["sector"],
+                           dependencia=cat["dependencia"], avance_fisico=Decimal("78.5"),
+                           avance_financiero=Decimal("63"), fecha_aprobacion=date(2025, 1, 12),
+                           fecha_acta_inicio=date(2025, 4, 9), horizonte=timezone.localdate() - timedelta(days=10), fecha_corte=date(2026, 10, 31))
+        con_valores(cls.via, valor_total=Decimal("19692001937"), valor_sgr=Decimal("18100000000"),
+                    valor_pagos=Decimal("12400000000"))
+        ContratoRegalias.objects.create(proyecto=cls.via, numero="LP-002-2025", nombre_contratista="Consorcio Vías",
+                                        es_principal=True)
+        ContratoRegalias.objects.create(proyecto=cls.via, numero="CPS-001-2025")
+        cls.terminado = proyecto("2025000050002", DEPARTAMENTO, estado=estado(EstadoProyectoRegalias.TERMINADO),
+                                 horizonte=date(2024, 6, 30))
+        producto = ProductoCatalogo.objects.create(codigo="9999901", nombre="Producto de prueba")
+        kilometros = UnidadMedida.objects.get_or_create(nombre="Kilómetros")[0]
+        via_urbana = IndicadorCatalogo.objects.create(codigo="999990100", producto=producto, nombre="Vía urbana mejorada",
+                                                      unidad_medida=kilometros)
+        for vigencia, valor in ((2026, "3.0976"), (2025, "1")):
+            ProgramacionFisicaRegalias.objects.create(proyecto=cls.via, vigencia=vigencia, indicador=via_urbana,
+                                                      valor=Decimal(valor))
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+
+    def test_cada_proyecto_muestra_sus_datos_agrupados(self):
+        respuesta = self.client.get(LISTA)
+        self.assertContains(respuesta, '<table class="lp result-list">')
+        for texto in ("Construcción de la vía Sincelejo - Corozal", "Secretaría de Infraestructura - Transporte",
+                      "CONTRATADO EN EJECUCIÓN", "Contrato LP-002-2025", "Consorcio Vías", "2 contratos",
+                      "$ 19.692.001.937", "$ 18.100.000.000", "78,50 %", "63,00 %", "Sin contratos",
+                      '<dt title="Fecha del acta de inicio">Acta de inicio</dt>', "09/04/2025", "31/10/2026"):
+            self.assertContains(respuesta, texto)
+        # Sin lo pagado ni la calificacion (decision del usuario, 28/11/2026)
+        self.assertNotContains(respuesta, "$ 12.400.000.000")
+        self.assertNotContains(respuesta, "Pagado")
+        self.assertNotContains(respuesta, "Calificación")
+
+    def test_las_fechas_van_en_dos_columnas_y_solo_las_que_hay(self):
+        respuesta = self.client.get(LISTA)
+        via = next(p for p in respuesta.context["proyectos"] if p.pk == self.via.pk)
+        self.assertEqual([[corto for corto, *_ in mitad] for mitad in via.fechas],
+                         [["Aprobación", "Acta de inicio"], ["Horizonte", "Corte"]])
+
+    def test_los_indicadores_con_lo_programado_por_vigencia(self):
+        respuesta = self.client.get(LISTA)
+        self.assertContains(respuesta, "Indicadores y programación")
+        self.assertContains(respuesta, 'title="999990100 - Vía urbana mejorada"')
+        self.assertContains(respuesta, "999990100 - Vía urbana mejorada</div>")
+        self.assertContains(respuesta, "<div>2025 - 1 Kilómetros</div><div>2026 - 3,098 Kilómetros</div>")
+
+    def test_sin_ver_la_programacion_fisica_no_hay_indicadores(self):
+        consulta = get_user_model().objects.create_user("consulta", "consulta@sucre.gov.co", "clave", is_staff=True)
+        consulta.user_permissions.add(Permission.objects.get(content_type__app_label="regalias",
+                                                             codename="view_proyectodepartamento"))
+        self.client.force_login(consulta)
+        respuesta = self.client.get(LISTA)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertNotContains(respuesta, "Indicadores y programación")
+        self.assertNotContains(respuesta, "Vía urbana mejorada")
+
+    def test_el_horizonte_pasado_es_vencido_solo_sin_terminar(self):
+        respuesta = self.client.get(LISTA)
+        filas = {p.bpin: p for p in respuesta.context["proyectos"]}
+        self.assertTrue(filas["2025000050001"].vencido)
+        self.assertFalse(filas["2025000050002"].vencido)
+        self.assertContains(respuesta, "Horizonte vencido", count=1)
+
+    def test_el_enlace_al_proyecto_conserva_los_filtros(self):
+        respuesta = self.client.get(LISTA, {SEARCH_VAR: "2025000050001"})
+        cambio = reverse("admin:regalias_proyectodepartamento_change", args=[self.via.pk])
+        self.assertContains(respuesta, f'href="{cambio}?_changelist_filters=q%3D2025000050001"', count=2)
+
+    def test_las_acciones_siguen_con_su_casilla(self):
+        respuesta = self.client.get(LISTA)
+        self.assertContains(respuesta, f'name="_selected_action" value="{self.via.pk}"')
+        self.assertContains(respuesta, 'id="action-toggle"')
+
+    def test_ordena_desde_los_encabezados(self):
+        respuesta = self.client.get(LISTA)
+        columnas = respuesta.context["cl"].list_display
+        total = columnas.index("valor_total")
+        enlaces = {e["nombre"]: e for e in respuesta.context["orden"]["valores"]}
+        self.assertIn(f"{ORDER_VAR}={total}", enlaces["Total"]["url"])
+        # Al entrar, los BPIN mas nuevos primero
+        self.assertEqual(respuesta.context["orden"]["proyecto"][0]["sentido"], "desc")
+        self.assertEqual([p.bpin for p in self.client.get(LISTA, {"estado": "todos"}).context["proyectos"]],
+                         ["2025000050002", "2025000050001"])
+        bajando = self.client.get(LISTA, {ORDER_VAR: f"-{total}", "estado": "todos"})
+        self.assertEqual([p.bpin for p in bajando.context["proyectos"]], ["2025000050001", "2025000050002"])
+        self.assertEqual(bajando.context["orden"]["valores"][0]["sentido"], "desc")
+        # El BPIN queda de desempate: sin flecha, y su enlace lo vuelve el orden principal
+        self.assertEqual(bajando.context["orden"]["proyecto"][0]["sentido"], "")
+        self.assertIn(f"{ORDER_VAR}=1.-{total}", bajando.context["orden"]["proyecto"][0]["url"])
+
+    def test_la_ventana_emergente_usa_la_tabla_de_unfold(self):
+        respuesta = self.client.get(LISTA, {"_popup": "1"})
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertNotContains(respuesta, '<table class="lp result-list">')
+        self.assertNotContains(respuesta, "lp-estados")
+
+
+class LosConteosPorEstado(TestCase):
+    """Arriba de la lista solo van los conteos por estado: las tarjetas de proyectos, valor total y
+    valor SGR se quitaron (28/11/2026)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = usuario_de("Regalías", "regalias")
+        en_ejecucion = estado(EstadoProyectoRegalias.CONTRATADO_EN_EJECUCION)
+        cls.a = proyecto("2025000060001", DEPARTAMENTO, nombre="Vía uno", estado=en_ejecucion)
+        cls.b = proyecto("2025000060002", DEPARTAMENTO, nombre="Vía dos", estado=en_ejecucion)
+        cls.c = proyecto("2025000060003", DEPARTAMENTO, nombre="Colegio")
+        cls.cerrado = proyecto("2025000060004", DEPARTAMENTO, nombre="Vía cerrada",
+                               estado=estado(EstadoProyectoRegalias.CERRADO))
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+
+    def test_cuenta_lo_que_queda_con_los_filtros(self):
+        # Al entrar no cuentan los cerrados, como la lista
+        respuesta = self.client.get(LISTA)
+        self.assertEqual(respuesta.context["resumen"]["estados"], [("SIN CONTRATAR", 1), ("CONTRATADO EN EJECUCIÓN", 2)])
+        self.assertContains(respuesta, "<span>CONTRATADO EN EJECUCIÓN<b>2</b></span>")
+        self.assertNotContains(respuesta, "Valor total")
+
+    def test_con_una_busqueda_cuenta_solo_lo_encontrado(self):
+        resumen = self.client.get(LISTA, {SEARCH_VAR: "vía"}).context["resumen"]
+        self.assertEqual(resumen["estados"], [("CONTRATADO EN EJECUCIÓN", 2), ("CERRADO", 1)])
+
+    def test_sin_estado_va_al_final(self):
+        ProyectoRegalias.objects.filter(pk=self.c.pk).update(estado=None)
+        resumen = self.client.get(LISTA).context["resumen"]
+        self.assertEqual(resumen["estados"][-1], ("Sin estado", 1))
+
+
+class HojaDeMunicipios(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = usuario_de("Regalías", "regalias")
+        cls.proyecto = proyecto("2025000070001", MUNICIPIO)
+        cat = catalogos()
+        cls.proyecto.municipios.add(cat["sincelejo"], cat["corozal"])
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+
+    def test_muestra_los_municipios(self):
+        respuesta = self.client.get(MUNICIPIOS)
+        # En el orden del catalogo de municipios, alfabetico
+        self.assertEqual(respuesta.context["proyectos"][0].municipios_texto, "Corozal, Sincelejo")
+        self.assertContains(respuesta, "Corozal, Sincelejo")
+
+    def test_con_mas_de_tres_dice_cuantos_faltan(self):
+        from siifweb.models import Municipio
+        for nombre in ("Tolú", "Sampués", "Morroa"):
+            self.proyecto.municipios.add(Municipio.objects.get_or_create(nombre=nombre)[0])
+        texto = self.client.get(MUNICIPIOS).context["proyectos"][0].municipios_texto
+        self.assertTrue(texto.endswith(" y 2 más"), texto)
+
+
+class LaMatrizEnReportes(TestCase):
+    """La descarga de la matriz paso de las listas de proyectos a Reportes (28/11/2026)."""
+    REPORTES = reverse("admin:siifweb_proyecto_reportes")
+    DESCARGA = reverse("admin:regalias_proyectodepartamento_descargar_matriz")
+
+    def entrar_como(self, rol):
+        self.client.force_login(usuario_de(rol, f"u_{rol}"))
+
+    def test_las_listas_ya_no_tienen_el_boton(self):
+        self.entrar_como("Regalías")
+        self.assertNotContains(self.client.get(LISTA), "Descargar matriz")
+
+    def test_el_rol_regalias_la_descarga_desde_reportes(self):
+        self.entrar_como("Regalías")
+        respuesta = self.client.get(self.REPORTES)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, "Matriz de seguimiento de regalías")
+        self.assertContains(respuesta, f'href="{self.DESCARGA}"')
+        descarga = self.client.get(self.DESCARGA)
+        self.assertEqual(descarga.status_code, 200)
+        self.assertIn("attachment;", descarga["Content-Disposition"])
+
+    def test_sin_ver_los_proyectos_de_regalias_no_hay_matriz(self):
+        self.entrar_como("Seguimiento")
+        self.assertNotContains(self.client.get(self.REPORTES), "Matriz de seguimiento de regalías")
+        self.assertEqual(self.client.get(self.DESCARGA).status_code, 403)

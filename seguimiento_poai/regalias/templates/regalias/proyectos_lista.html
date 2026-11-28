@@ -1,0 +1,153 @@
+{% extends "admin/change_list.html" %}
+{% comment %}
+Lista de proyectos de regalias (28/11/2026, a prueba). Es la de Unfold, con su busqueda, filtros,
+paginas y acciones, pero con una tabla propia que agrupa los datos de cada proyecto por tema.
+Los datos salen de ProyectoRegaliasAdmin._datos_de_la_lista. Las ventanas emergentes usan la
+tabla de Unfold. El resumen de arriba es _proyectos_resumen.html.
+{% endcomment %}
+
+{% block result_list %}
+{% if is_popup or proyectos is None %}
+  {{ block.super }}
+{% else %}
+  {% include "unfold/helpers/change_list_actions.html" %}
+  <style>
+    .lp { width:100%; border-collapse:collapse; font-size:.8125rem; color:var(--color-base-700); }
+    .dark .lp { color:var(--color-base-200); }
+    .lp th { text-align:left; vertical-align:bottom; padding:.65rem .5rem; border-bottom:1px solid var(--color-base-200);
+             font-weight:600; white-space:nowrap; color:var(--color-base-900); }
+    .dark .lp th { color:var(--color-base-100); border-color:var(--color-base-800); }
+    /* La linea entre proyectos, mas marcada que la del encabezado de Unfold para separar las filas altas */
+    .lp td { vertical-align:top; padding:.75rem .5rem; border-bottom:1px solid var(--color-base-300); }
+    .dark .lp td { border-color:var(--color-base-700); }
+    .lp tbody tr:last-child td { border-bottom:0; }
+    .lp tbody tr:hover td { background:var(--color-base-50); }
+    .dark .lp tbody tr:hover td { background:rgba(255,255,255,.02); }
+    .lp .casilla { width:2.75rem; padding-right:0; }
+    .lp td.casilla { padding-top:.65rem; }
+    .lp .proyecto { min-width:15.5rem; max-width:26rem; }
+    .lp .linea { display:flex; gap:.75rem; align-items:center; justify-content:space-between; }
+    /* El BPIN y la carpeta, sin verde (decision del usuario, 28/11/2026): el BPIN va en negrilla */
+    .lp .bpin { font-weight:700; color:var(--color-base-900); font-variant-numeric:tabular-nums; }
+    .dark .lp .bpin { color:var(--color-base-100); }
+    .lp .nombre { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+                  margin-top:.2rem; line-height:1.45; color:inherit; }
+    .lp .gris { color:var(--color-base-500); font-size:.75rem; margin-top:.2rem; line-height:1.4; }
+    .lp .contratos { display:inline-flex; align-items:center; gap:.2rem; flex:none; font-size:.75rem; color:var(--color-base-500); }
+    .lp .contratos:hover { color:var(--color-base-800); }
+    .dark .lp .contratos:hover { color:var(--color-base-100); }
+    /* El icono de la carpeta si va en verde (decision del usuario, 28/11/2026); el texto, gris */
+    .lp .contratos .material-symbols-outlined { font-size:18px; color:var(--color-primary-600); }
+    .lp .estado { min-width:9.5rem; max-width:12rem; }
+    .lp .vencido { font-weight:600; font-size:.75rem; margin-top:.2rem; }
+    .lp .corto { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .lp .pares { display:grid; grid-template-columns:auto auto; gap:.2rem .6rem; margin:0; justify-content:start; }
+    .lp .pares dt { color:var(--color-base-500); font-size:.75rem; line-height:1.5rem; white-space:nowrap; }
+    .lp .pares dd { margin:0; line-height:1.5rem; white-space:nowrap; font-variant-numeric:tabular-nums; }
+    .lp .valores .pares dd, .lp .avance .pares dd { text-align:right; }
+    .lp .fechas { display:flex; gap:.75rem; align-items:flex-start; }
+    .lp .fechas .pares { column-gap:.45rem; }
+    .lp .indicadores { min-width:11rem; max-width:18rem; }
+    .lp .indicador + .indicador { margin-top:.6rem; }
+    .lp .indicador .texto { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; line-height:1.45; }
+    .lp .programado { margin-top:.15rem; font-size:.75rem; line-height:1.5; color:var(--color-base-500); font-variant-numeric:tabular-nums; }
+    .lp .ordenar { display:flex; flex-wrap:wrap; gap:.15rem .6rem; margin-top:.15rem; font-weight:400; font-size:.75rem; }
+    .lp .ordenar a { display:inline-flex; align-items:center; color:var(--color-base-500); }
+    /* Sin verde: el orden activo se marca en negrilla y gris oscuro (decision del usuario, 28/11/2026) */
+    .lp .ordenar a:hover, .lp .ordenar a.activo { color:var(--color-base-800); }
+    .dark .lp .ordenar a:hover, .dark .lp .ordenar a.activo { color:var(--color-base-100); }
+    .lp .ordenar a.activo { font-weight:600; }
+    .lp .ordenar .material-symbols-outlined { font-size:14px; }
+  </style>
+
+  {% if proyectos %}
+    {# result-list: el actions.js de Unfold cuenta los seleccionados en esa tabla #}
+    <div class="lg:rounded-b-default -mx-1 px-1 overflow-x-auto scrollbar-default lg:border lg:border-base-200 lg:mx-0 lg:px-0 lg:shadow-xs lg:dark:border-base-800 lg:bg-white lg:dark:bg-base-900">
+      <table class="lp result-list">
+        <thead>
+          <tr>
+            {% if orden.casilla_todas %}<th class="casilla">{{ orden.casilla_todas }}</th>{% endif %}
+            <th>{% include "regalias/_orden_de_columna.html" with titulo="Proyecto" enlaces=orden.proyecto %}</th>
+            <th>{% include "regalias/_orden_de_columna.html" with titulo="Estado y contrato" enlaces=orden.estado %}</th>
+            <th>{% include "regalias/_orden_de_columna.html" with titulo="Valores" enlaces=orden.valores %}</th>
+            <th>{% include "regalias/_orden_de_columna.html" with titulo="Avance" enlaces=orden.avance %}</th>
+            <th>{% include "regalias/_orden_de_columna.html" with titulo="Fechas" enlaces=orden.fechas %}</th>
+            {% if ver_indicadores %}<th>Indicadores y programación</th>{% endif %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in proyectos %}
+            <tr>
+              {% if orden.casilla_todas %}<td class="casilla">{{ p.casilla }}</td>{% endif %}
+              <td class="proyecto">
+                <div class="linea">
+                  <a href="{{ p.url }}" class="bpin">{{ p.bpin }}</a>
+                  {% if p.url_contratos %}
+                    <a href="{{ p.url_contratos }}" class="contratos" title="Contratos">
+                      <span class="material-symbols-outlined">folder_open</span>
+                      {% if p.n_contratos %}{{ p.n_contratos }} contrato{{ p.n_contratos|pluralize }}{% else %}Sin contratos{% endif %}
+                    </a>
+                  {% endif %}
+                </div>
+                <a href="{{ p.url }}" class="nombre" title="{{ p.nombre }}">{{ p.nombre }}</a>
+                {% if p.entidad or p.sector %}
+                  <div class="gris">{{ p.entidad|default:"" }}{% if p.entidad and p.sector %} - {% endif %}{{ p.sector|default:"" }}</div>
+                {% endif %}
+                {% if p.municipios_texto %}<div class="gris">{{ p.municipios_texto }}</div>{% endif %}
+              </td>
+              <td class="estado">
+                <div>{{ p.estado.nombre|default:"Sin estado" }}</div>
+                {% if p.vencido %}<div class="vencido">Horizonte vencido</div>{% endif %}
+                {% if p.principal %}
+                  <div class="gris">Contrato {{ p.principal.numero }}</div>
+                  {% if p.principal.nombre_contratista %}
+                    <div class="gris corto" title="{{ p.principal.nombre_contratista }}">{{ p.principal.nombre_contratista }}</div>
+                  {% endif %}
+                {% endif %}
+              </td>
+              <td class="valores">
+                <dl class="pares">
+                  {% if p.total %}<dt>Total</dt><dd>{{ p.total }}</dd>{% endif %}
+                  {% if p.sgr %}<dt>SGR</dt><dd>{{ p.sgr }}</dd>{% endif %}
+                </dl>
+              </td>
+              <td class="avance">
+                <dl class="pares">
+                  {% if p.avance_fisico is not None %}<dt>Físico</dt><dd>{{ p.avance_fisico|floatformat:"2g" }} %</dd>{% endif %}
+                  {% if p.avance_financiero is not None %}<dt>Financiero</dt><dd>{{ p.avance_financiero|floatformat:"2g" }} %</dd>{% endif %}
+                </dl>
+              </td>
+              <td>
+                <div class="fechas">
+                  {% for mitad in p.fechas %}
+                    <dl class="pares">
+                      {% for corto, nombre, fecha in mitad %}
+                        <dt title="{{ nombre }}">{{ corto }}</dt>
+                        <dd>{{ fecha|date:"d/m/Y" }}</dd>
+                      {% endfor %}
+                    </dl>
+                  {% endfor %}
+                </div>
+              </td>
+              {% if ver_indicadores %}
+                <td class="indicadores">
+                  {% for indicador, valores in p.indicadores %}
+                    <div class="indicador">
+                      <div class="texto" title="{{ indicador.codigo }} - {{ indicador.nombre }}">{{ indicador.codigo }} - {{ indicador.nombre }}</div>
+                      <div class="programado">
+                        {% for vigencia, valor in valores %}<div>{{ vigencia }} - {{ valor|floatformat:"-3g" }}{% if indicador.unidad_medida %} {{ indicador.unidad_medida }}{% endif %}</div>{% endfor %}
+                      </div>
+                    </div>
+                  {% endfor %}
+                </td>
+              {% endif %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    {% include "unfold/helpers/empty_results.html" %}
+  {% endif %}
+{% endif %}
+{% endblock %}

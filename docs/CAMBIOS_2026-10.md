@@ -974,3 +974,30 @@ En la rama `programacion-sin-vigencia-por-defecto`, desde `main`. Pedido del usu
 **Pruebas.** Las que contaban con el anio en curso al abrir ahora agregan la vigencia primero
 (`siifweb/tests/test_programacion_financiera.py` y `regalias/tests/test_programacion.py`). Suite
 completa: 761, todas pasan.
+
+## 32. Lista propia de proyectos de regalias y matriz en Reportes (28 de noviembre)
+
+En la rama `regalias-lista-de-proyectos`, desde `main`. Pedido del usuario: la lista de Unfold
+mostraba pocos datos de cada proyecto. Esta a prueba: se ajusto varias veces con el usuario
+mirandola.
+
+- **La tabla de las tres listas es propia** (`regalias/templates/regalias/proyectos_lista.html`,
+  datos en `ProyectoRegaliasAdmin._datos_de_la_lista`). Conserva la busqueda, los filtros, las
+  paginas, las acciones con su casilla y los permisos de Unfold; en las ventanas emergentes queda
+  la tabla de Unfold.
+  - Proyecto: BPIN, la carpeta de los contratos con cuantos tiene (el numero, a prueba), nombre,
+    dependencia o entidad y sector; en municipios, los municipios.
+  - Estado y contrato: estado, "Horizonte vencido" si el horizonte paso sin terminar, y el
+    contrato principal con su contratista.
+  - Valores (total y SGR), avance fisico y financiero, y hasta ocho fechas en dos columnas.
+  - Indicadores y programacion, a quien ve la programacion fisica: "codigo - nombre" y una linea
+    por vigencia, "vigencia - valor unidad".
+  - Arriba, cuantos proyectos hay por estado con lo filtrado.
+  - Se ordena desde los encabezados; al entrar, los BPIN mas nuevos primero.
+  - Se quitaron, a pedido del usuario: lo pagado, las barras de avance, la calificacion de
+    ejecucion y las tarjetas de totales.
+- **La matriz se descarga desde Reportes** (menu Seguimiento) y ya no es un boton de las listas.
+  Reportes tambien le aparece al rol Regalias, que alli solo ve la matriz.
+
+**Pruebas.** `regalias/tests/test_lista_proyectos.py`, nueva; en `regalias/tests/test_roles.py`
+el menu del rol Regalias trae Reportes. Suite completa: 778, todas pasan.

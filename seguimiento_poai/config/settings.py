@@ -362,9 +362,12 @@ UNFOLD = {
                     {"title": "Avance financiero", "icon": "monitoring",
                      "link": reverse_lazy("admin:siifweb_proyecto_tablero"),
                      "permission": _con_permiso("siifweb.view_proyecto")},
+                    # Tambien para el rol Regalias: ahi se descarga la matriz de regalias
                     {"title": "Reportes", "icon": "table_view",
                      "link": reverse_lazy("admin:siifweb_proyecto_reportes"),
-                     "permission": _con_permiso("siifweb.view_proyecto")},
+                     "permission": _con_permiso("siifweb.view_proyecto", "regalias.view_proyectodepartamento",
+                                                "regalias.view_proyectodescentralizada",
+                                                "regalias.view_proyectomunicipio")},
                     # Con el permiso de su propio modelo: los roles del equipo todavia no
                     # lo tienen, y un enlace visible les responderia 403
                     {"title": "Metas", "icon": "track_changes",
