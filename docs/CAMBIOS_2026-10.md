@@ -910,3 +910,48 @@ Pedidos del usuario mientras se hacia la programacion de regalias, en la misma r
 **Pruebas.** `siifweb/tests/test_programacion_financiera.py` suma las de vigencias
 independientes y la clase `PorEntidadAportante`. Suite completa: 734, todas pasan.
 
+## 30. Regalias: busqueda, filtros, contratos del proyecto y comparacion con el Streamlit (28 de noviembre)
+
+En la rama `regalias-busqueda-con-cerrados`, desde `main`.
+
+- **Busqueda en las listas de proyectos** (`regalias/admin.py`, `EstadoFilter`): al buscar por
+  BPIN o nombre salen tambien los CERRADO y DESAPROBADO. Con una busqueda y sin estado elegido,
+  el filtro de estado queda en "Todos"; si se elige un estado, se busca dentro de ese estado. Al
+  entrar sin buscar, la lista sigue sin cerrados ni desaprobados.
+- **Filtros de varias opciones:** estado, sector y dependencia o entidad (`EstadoFilter` sobre
+  `MultipleDropdownFilter` y `VariosFilter` sobre `MultipleRelatedDropdownFilter`).
+  - En el estado, las opciones se suman; sin nada elegido, la casilla muestra "Sin cerrados ni
+    desaprobados" (o "Todos" al buscar).
+  - La opcion "Todos" de sector y entidad no filtra, aunque se elija junto con otras.
+- **Pantalla Contratos del proyecto** (`ProyectoRegaliasAdmin.contratos`,
+  `regalias/contratos_proyecto.html`):
+  - boton "Contratos" en el formulario del proyecto y una carpeta en la columna siguiente al
+    BPIN de las tres listas, para quien puede ver los contratos;
+  - una tabla a todo el ancho con los contratos del proyecto, el principal primero y en negrilla,
+    sin colores; cada fila abre una ventana (`<dialog>`) con todos sus datos por grupos, como el
+    detalle de la ficha de SIIFWEB, sin los campos vacíos; los valores con punto de miles;
+  - "Agregar contrato", para quien tiene el permiso (el rol Regalias lo tiene), con el formulario
+    por grupos. El contrato nuevo pone al dia los datos de contrato del proyecto con
+    `cargas.actualizar_desde_contratos`, como el admin de contratos;
+  - en el departamento avisa que la proxima carga de CG-cttos reemplaza los contratos del BPIN si
+    viene en el reporte.
+- **Formulario del proyecto:** las fechas y los dias calculados van de a dos por fila. Con tres,
+  las casillas de fecha se montaban sobre las etiquetas vecinas.
+- **Comparacion con el Streamlit** (fase 8; plan, §16):
+  - matriz de octubre y reportes del 20/11 en el Streamlit, contra la descarga del sistema con
+    los datos de produccion (solo lectura);
+  - los mismos proyectos en las tres hojas, y todas las diferencias tienen explicacion;
+  - la mayor: fuentes, valores e indicadores salen vacios, porque vienen de la programacion y
+    en produccion esta vacia.
+- **Produccion, revisada en solo lectura:** ya estan la entidad aportante "Sucre", los 2 valores
+  de SIIFWEB con su entidad y el nombre de la fundacion de Barranquilla corregido.
+- **Produccion, a pedido del usuario:** la fecha de asignacion de recursos de 5 proyectos de
+  municipios (29/12/1899, una celda vacia mal guardada en la matriz de octubre) quedo vacia, con
+  `servicios.guardar_proyecto` y origen "Accion masiva" en el historial.
+- **Pendiente:** EN PROCESO DE CONTRATACION en los calculos (el usuario lo esta consultando), los
+  municipios de fuera de Sucre (55 nombres en 35 proyectos) y la programacion antes de apagar el
+  Streamlit.
+
+**Pruebas.** En `regalias/tests/test_roles.py`, 5 nuevas en `LaListaAlEntrar` y la clase
+`FiltrosDeVarios`; `regalias/tests/test_pantalla_contratos.py`, nueva. Suite completa: 761, todas
+pasan.

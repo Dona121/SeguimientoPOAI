@@ -55,7 +55,7 @@ El trabajo se hizo desde una sesión abierta en el repo del Streamlit
   | 5. Cargas de GESPROY | Hecha (en producción, los reportes del 20/11) |
   | 6. Programación | Hecha (con la entidad aportante, migraciones 0012 y 0013) |
   | 7. Descarga de la matriz | Hecha |
-  | 8. Producción | En curso: desplegado y con datos; falta el ciclo en paralelo con el Streamlit |
+  | 8. Producción | En curso: desplegado y con datos. Comparación con el Streamlit hecha el 28/11 (§16); falta apagarlo |
 
 - **Pruebas:** `manage.py test regalias` da 109; la suite completa, 740. Todas pasan.
 - **Datos en la sqlite local:** los mismos proyectos y contratos que producción, más el historial
@@ -72,18 +72,24 @@ El trabajo se hizo desde una sesión abierta en el repo del Streamlit
   DEBUG=True ../.venv/Scripts/python.exe manage.py runserver   # para revisar el admin
   ```
 
+- **Resuelto el 28/11:**
+  - en producción ya están la entidad aportante "Sucre" y los 2 valores de SIIFWEB con su entidad
+    (proyecto pk 815, 2027), y el nombre "Fundación Botánica y Zoológica de Barranquilla"
+    corregido;
+  - al buscar en las listas de proyectos salen también los cerrados y desaprobados (§8);
+  - el Streamlit no se corrige: la idea es dejar de usarlo, así que las diferencias del contrato
+    principal (§14) quedan como esperadas;
+  - la comparación de las dos matrices (§16);
+  - las 5 fechas de asignación de 1899 de proyectos de municipios quedaron vacías en producción,
+    con historial (§16);
+  - filtros de varias opciones y la pantalla Contratos del proyecto (§8).
 - **Pendiente:**
-  1. Crear las entidades aportantes en producción, porque el catálogo está vacío, y asignar la
-     entidad a los 2 valores de SIIFWEB que no la tienen (proyecto pk 815, vigencia 2027).
-  2. Un ciclo de reportes en paralelo con el Streamlit, y comparar las dos matrices (§10, fase 8).
-  3. Decidir si la búsqueda en las listas de proyectos debe encontrar también los cerrados (hoy
-     respeta el filtro de estado).
-  4. Preguntas 8 y 9 de §12: municipios de fuera de Sucre y EN PROCESO DE CONTRATACIÓN en los
-     cálculos.
-  5. Si se corrige en el Streamlit el error del contrato principal (§14), mientras corran en
-     paralelo.
-  6. Revisar el nombre "FundaciónBotánica yZoológica deBarranquilla", que viene así, sin
-     espacios, de la matriz.
+  1. Pregunta 9 de §12, EN PROCESO DE CONTRATACIÓN en los cálculos: el usuario la está
+     consultando.
+  2. Pregunta 8 de §12, municipios de fuera de Sucre: el usuario tiene la lista (55 nombres en
+     35 proyectos de municipios).
+  3. Apagar el Streamlit. Antes, el equipo diligencia la programación de los proyectos: sin ella,
+     la matriz del sistema sale sin fuentes, valores ni indicadores (§16).
 
 ---
 
@@ -693,13 +699,19 @@ en SIIFWEB, y quedan en el historial con origen "programación".
 - **Proyectos:** tres entradas del menú, Departamento, Descentralizadas y Municipios (modelos
   proxy filtrados por `clasificacion.codigo`).
   - Crear desde una de ellas fija la clasificación.
-  - **Columnas de la lista:** BPIN, nombre, dependencia o entidad, estado, avances, fecha de corte
-    y calificación de ejecución.
+  - **Columnas de la lista:** BPIN, la carpeta de los contratos (a quien los puede ver), nombre,
+    dependencia o entidad, estado, avances, fecha de corte y calificación de ejecución.
   - **Al entrar** la lista no trae los CERRADO ni los DESAPROBADO (decisión del 27/11): el filtro
     de estado abre en "Sin cerrados ni desaprobados" y tiene "Todos". Siguen existiendo: se
     abren, se editan y salen en la matriz.
+  - **Al buscar** (BPIN o nombre) salen también los cerrados y desaprobados (decisión del 28/11):
+    con una búsqueda y sin estado elegido, el filtro de estado queda en "Todos". Si se elige un
+    estado, la búsqueda se hace dentro de ese estado.
   - **Filtros:** estado (con las opciones "Todos" y "Sin estado"), sector, dependencia o entidad, fecha de
     corte y "Revisar".
+    - Estado, sector y dependencia o entidad aceptan varias opciones a la vez (28/11).
+    - En el estado, las opciones elegidas se suman: "Sin cerrados ni desaprobados" más CERRADO
+      trae los dos grupos. Sin nada elegido, la casilla muestra la opción por defecto.
   - **Búsqueda:** BPIN y nombre.
 - **Formulario del proyecto:** grupos Identificación, Estado y contrato, Valores (solo lectura,
   con enlace a la programación), Avance, Fechas, Seguimiento, Calificaciones y Calculados (solo
@@ -708,7 +720,18 @@ en SIIFWEB, y quedan en el historial con origen "programación".
   en sus admins, así que no hay que tocarlos.
 - **Pantallas del proyecto:** botones en el formulario, como en SIIFWEB.
   - Programación (§3.3).
-  - Contratos.
+  - Contratos (28/11): también con la carpeta de la lista.
+    - Una tabla a todo el ancho con los contratos del proyecto, el principal primero (en
+      negrilla): número, tipo, estado, contratista, suscripción, plazo, valor en el proyecto,
+      valor de fuentes SGR y pago ejecutado. Cada fila abre una ventana con todos sus datos, como
+      el detalle de la ficha de SIIFWEB: objeto, contratista, valores, proceso y fechas y plazo,
+      sin los campos vacíos.
+    - "Agregar contrato" (permiso de agregar contratos): el formulario por grupos (contrato,
+      contratista, valores, fechas y plazo), con fechas con calendario y decimales con punto.
+    - Un contrato nuevo pone al día los datos de contrato del proyecto, como el admin de
+      contratos, y queda en el historial.
+    - En el departamento avisa que la próxima carga de CG-cttos reemplaza los contratos del
+      BPIN si viene en el reporte.
   - Comentarios.
   - Historial (solo lectura).
 - **Acciones de la lista:**
@@ -794,7 +817,7 @@ Cada fase en una rama desde `main`, con sus pruebas, y revisada antes de fusiona
 | 5. Cargas de GESPROY | Tipos `proyectos`, `contratos`, `cargue`; regla general; contrato principal; mensaje; Volver a procesar | **Hecha el 27/11** (§14), con el comando `cargar_regalias` para cargar archivos locales. El principal difiere del de la consolidación en 23 BPIN por un error del Streamlit |
 | 6. Programación | `FuenteSGR`, programación financiera y física, pantalla, valores calculados | Sumas por clasificación, concatenaciones y avisos de descuadre. **Hecha el 27/11** (migraciones 0010 y 0011, `regalias/programacion.py`, `regalias/tests/test_programacion.py`). Los valores del proyecto se recalculan al guardar la pantalla, en el mismo `servicios.guardar_proyecto`, y no con señales: así el historial queda con el usuario y no con un registro por casilla. Las listas de programación del admin son de consulta |
 | 7. Descarga de la matriz | Acción Descargar matriz, con fórmulas | Mismas hojas, columnas y formato que el Excel de hoy. Al abrirlo en Excel, las fórmulas dan los mismos valores que el sistema. **Hecha el 27/11** (`regalias/excel.py`, `regalias/tests/test_excel.py`). Hojas, tablas, encabezados, secciones, colores, columnas ocultas y columnas de fórmula iguales a la matriz de octubre. Las fórmulas del archivo se evaluaron con pycel y dan lo mismo que el sistema: 502 con los datos locales y 564 con casos de las cuatro correcciones, sin diferencias. pycel no corre en Python 3.14 y por eso esa evaluación no está en la suite. La prueba de estructura contra la matriz de octubre se salta si el archivo no está (`REGALIAS_MATRIZ_OCTUBRE`) |
-| 8. Producción | Migraciones por Railway; importación única de la matriz con el comando (§6; hecha el 27/11 con los reportes del 20/11); después, los reportes más recientes desde el admin; un ciclo de reportes en paralelo con el Streamlit | Las dos matrices coinciden proyecto por proyecto, salvo las diferencias de §7.6. Después se apaga el Streamlit y se quita el enlace del menú |
+| 8. Producción | Migraciones por Railway; importación única de la matriz con el comando (§6; hecha el 27/11 con los reportes del 20/11); después, los reportes más recientes desde el admin; un ciclo de reportes en paralelo con el Streamlit | Las dos matrices coinciden proyecto por proyecto, salvo las diferencias de §7.6. Después se apaga el Streamlit y se quita el enlace del menú. **Comparación del 28/11** con los reportes del 20/11 (§16): los mismos proyectos en las tres hojas y todas las diferencias con explicación |
 
 ---
 
@@ -866,14 +889,15 @@ Cada fase en una rama desde `main`, con sus pruebas, y revisada antes de fusiona
    - la carga puede dejarlos sin estado y los lista;
    - el formulario exige el estado, así que el equipo lo asigna después de la carga;
    - mientras no lo tengan, no se calculan sus días ni sus calificaciones.
-8. **Municipios de fuera de Sucre.** La matriz de octubre trae 57 que no están en
-   `siifweb.Municipio` (Barranquilla, Bogotá, Medellín…), casi todos en proyectos de municipios.
+8. **Municipios de fuera de Sucre.** La matriz de octubre trae 55 nombres que no están en
+   `siifweb.Municipio` de producción (Bogotá, Cartagena de Indias, Medellín…), en 35 proyectos,
+   todos de municipios. En la sqlite local son 57, porque le faltan Barranquilla y San Andrés.
    No se crearon: quedan en el comentario "Datos de la matriz anterior" de cada proyecto.
    ¿Se agregan al catálogo de municipios de SIIFWEB?
 9. **EN PROCESO DE CONTRATACIÓN en los cálculos.** Es un estado nuevo (4 proyectos en octubre).
    Las fórmulas solo miran SIN CONTRATAR, CONTRATADO SIN ACTA DE INICIO y CONTRATADO EN
    EJECUCIÓN, así que hoy no tiene días ni calificación. ¿Cuenta como SIN CONTRATAR para los
-   días (hitos 0 y 2)?
+   días (hitos 0 y 2)? El 28/11 el usuario lo está consultando.
 10. **Importación de la matriz en producción.** Resuelta el 27/11. A pedido del usuario,
     Claude corrió el comando contra Supabase después de la copia de seguridad: la matriz de
     octubre y después los reportes del 20/11 (CAMBIOS §28).
@@ -924,14 +948,15 @@ Lo que salió de los datos reales:
   - los saltos de línea cortan nombres, así que se unen;
   - se separa por coma y por " y ";
   - Toluviejo, Sincé, Betulia y San Antonio de Palmito se homologan;
-  - los 57 de fuera de Sucre quedan en el comentario (pregunta abierta 8).
+  - los de fuera de Sucre (55 en producción) quedan en el comentario (pregunta abierta 8).
 - **Error del Streamlit de consolidación: el contrato principal.**
   - `preparar_contratos` lee VALOR TOTAL FUENTES SGR como texto y lo ordena alfabéticamente.
   - Ejemplo, BPIN 2023002700175: elige CPS-820-2024 ($9.000.000) en lugar de LP-002-2024
     ($19.692 millones), porque "9000000" va después de "19692001937".
   - Pasa en 23 de 92 BPIN con contratos: 15 activos en la matriz y 8 cerrados.
-  - El sistema nuevo elige por valor numérico, así que en el ciclo en paralelo esas diferencias
-    son esperadas, salvo que se corrija también el Streamlit.
+  - El sistema nuevo elige por valor numérico, así que en la comparación esas diferencias son
+    esperadas. El Streamlit no se corrige (28/11): se va a dejar de usar. En la comparación del
+    28/11 se ven en 8 proyectos del departamento (§16).
 - **Archivos en local:** el almacenamiento por defecto es el bucket de producción, y el `.env`
   de la carpeta trae sus llaves. Por eso en local se carga con el comando, que no sube el
   archivo. Subir una carga desde el admin local la mandaría al bucket.
@@ -978,3 +1003,54 @@ Lo que muestra:
   - En descentralizadas y municipios, que no vienen en los reportes, la matriz de octubre
     actualizó lo de junio: estados, avances, fechas de asignación, información solicitada y
     recibida, calificaciones.
+
+---
+
+## 16. Comparación con el Streamlit (fase 8, 28 de noviembre de 2026)
+
+**Cómo se hizo:**
+- **Streamlit:** el paquete `consolidacion/` de `Consolidacion Regalias`, tal como está en la
+  copia de trabajo (con sus cambios sin commit). Se corrió sin la interfaz, con los mismos pasos
+  de `app_matriz_seguimiento.py`:
+  - versión anterior: la matriz de octubre;
+  - reportes: CG-proy, CG-cttos y CG-carga del 20/11;
+  - fecha de corte: la de omisión, 15/11/2026;
+  - entorno aparte con las versiones de su `uv.lock`.
+- **Sistema nuevo:** la descarga de la matriz (`excel.matriz()`) con los datos de producción,
+  leídos en una transacción de solo lectura.
+- **Cruce:** por BPIN y por columna. Las columnas de fórmula se calcularon con pycel en los dos
+  archivos.
+- **Archivos:** los scripts, las dos matrices y el resultado quedaron en
+  `respaldo_claude/comparacion_streamlit_20261128/`, fuera del repositorio.
+
+**Proyectos:** 58 del departamento, 16 descentralizadas y 104 de municipios en las dos, con los
+mismos BPIN.
+
+**Iguales en todos los proyectos:**
+- nombre, alcance, estado del proyecto, valor de pagos, avances, CPI y SPI;
+- las fechas de aprobación, suscripción del primer contrato, horizonte, finalización, paso a
+  para cierre y corte;
+- información solicitada y recibida, los tres días, las calificaciones digitadas, el índice de
+  eficiencia en la terminación, los comentarios y los responsables del cargue;
+- las fórmulas de desempeño en el cronograma y en el costo, las dos columnas de apoyo y la
+  calificación de información a tiempo.
+
+**Diferencias, todas con explicación:**
+
+| Qué | Dónde | Por qué |
+|---|---|---|
+| Fuentes, valores (SGR, Nación, otros, otras no SUIFP y total) e indicadores MGA | Todos los proyectos: vacíos en el sistema | Decisión de §0: salen de la programación, que en producción está vacía. Los de la matriz anterior quedaron en el comentario "Datos de la matriz anterior" |
+| Datos del contrato principal: estado y tipo de contrato, apertura, suscripción del principal, acta de inicio y último pago | 8 proyectos del departamento: 2017000100029, 2017000100035, 2020000020058, 2022000020011, 2023002700082, 2023002700175, 2024002700177 y 2024002700183 | El Streamlit ordena el valor SGR como texto (§14) |
+| Brecha físico-financiera | 8 proyectos TERMINADO o PARA CIERRE, 7 del departamento y 1 descentralizada: 100 en el Streamlit, vacía en el sistema | Corrección 4 de §7.6 |
+| Calificación de ejecución | 2025002700034 (descentralizada, CONTRATADO SIN ACTA DE INICIO y sin fechas): 0 en el Streamlit, vacía en el sistema | Corrección 2 de §7.6 |
+| Entidad o secretaría | Los 7 nombres cortos de la matriz salen con el del catálogo: "Planeación" → "Secretaría de Planeación" | Catálogo `DependenciaResponsable` |
+| Ejecutor de descentralizadas | Aguas de Sucre, el Fondo Mixto e Indersucre salen con el nombre del catálogo | Homologación de §6 |
+| Ejecutor de municipios | MUNICIPIO DE SINCE → SINCÉ (5 proyectos) y el nombre de la fundación de Barranquilla, corregido | `homologar_entidades_ejecutoras` y la corrección del 28/11 |
+| Sector | Mayúsculas: "CULTURA" → "Cultura" | Nombre de `SectorMGA` |
+| Municipios | Orden alfabético y nombres del catálogo (Toluviejo → San José de Toluviejo; "Todo el departamento de sucre", en minúscula en el catálogo). En 35 proyectos de municipios faltan los de fuera de Sucre | Catálogo `siifweb.Municipio` y pregunta 8 de §12 |
+| Fecha de asignación de recursos | 5 proyectos de municipios (2020000100036, 2020000100116, 2020000100345, 2021002700357 y 2021002700388): 1899 en las dos, con un día de diferencia | La celda de la matriz de octubre es una fecha vacía mal guardada, y cada lector la interpreta distinto. El 28/11, a pedido del usuario, quedaron vacías en producción, con historial (origen "Acción masiva") |
+
+**Conclusión:** con los reportes del 20/11, el sistema da la misma matriz que el Streamlit, salvo
+las decisiones de este plan y el error del contrato principal. Para apagar el Streamlit falta que
+el equipo diligencie la programación de los proyectos; sin ella, la matriz del sistema sale sin
+fuentes, valores ni indicadores.

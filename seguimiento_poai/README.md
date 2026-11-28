@@ -866,11 +866,17 @@ en `docs/PLAN_REGALIAS_CONSOLIDACION.md`. Desde el 27/11/2026 esta en la rama `r
   - Al guardar, el proyecto toma sus fuentes, los valores por clasificacion (SGR, Nacion,
     otros, otras no SUIFP), el total y el indicador MGA. Lo registra en el historial.
   - Las fuentes SGR las mantiene el equipo en Regalias -> Fuentes SGR.
+- **Contratos:** el boton "Contratos" del formulario del proyecto, o la carpeta junto al BPIN en
+  las listas, abre los contratos del proyecto (el principal primero) y deja agregar uno. Un
+  contrato nuevo pone al dia los datos de contrato del proyecto. En el departamento, la
+  proxima carga de CG-cttos reemplaza los contratos del BPIN si viene en el reporte.
 - **Comentarios:** el boton "Comentarios" del formulario del proyecto abre su pantalla. Tiene las
   mismas reglas que las observaciones de SIIFWEB: solo el autor modifica o borra, durante 5 dias.
   Los que dejo la importacion de la matriz no tienen autor.
 - **Listas:** al entrar no traen los proyectos CERRADO ni DESAPROBADO; se ven con el filtro de
-  estado en "Todos" o en su estado. Siguen existiendo y salen en la matriz.
+  estado en "Todos" o en su estado, y al buscar por BPIN o nombre. Siguen existiendo y salen en
+  la matriz.
+  Estado, sector y dependencia o entidad se filtran con varias opciones a la vez.
 - **Edicion:** todo lo que no se calcula se edita en las tres clasificaciones.
 - **Calculados:** los dias y las formulas de la matriz son de solo lectura. Los pone al dia
   `regalias/calculos.py` cada vez que se guarda un proyecto: en el formulario, en las cargas y en

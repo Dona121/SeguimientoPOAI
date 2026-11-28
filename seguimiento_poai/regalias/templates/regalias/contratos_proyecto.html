@@ -1,0 +1,222 @@
+{% extends "admin/base_site.html" %}
+{% comment %}
+Contratos de un proyecto de regalias: una tabla a todo el ancho (el principal primero) en la que
+cada fila abre una ventana con todos sus datos, como el detalle de la ficha de SIIFWEB, y arriba el
+formulario para agregar uno, por grupos. Vista en ProyectoRegaliasAdmin.contratos.
+{% endcomment %}
+{% load admin_urls %}
+
+{% block title %}Contratos {{ proyecto.bpin }} | POAI{% endblock %}
+
+{% block breadcrumbs %}
+<div class="px-4">
+  <div class="container mb-6 mx-auto -my-3 lg:mb-12">
+    <ul class="flex flex-wrap text-sm">
+      <li><a href="{% url 'admin:index' %}" class="font-medium text-primary-600">Inicio</a></li>
+      <li class="mx-2">/</li>
+      <li><a href="{% url opts|admin_urlname:'changelist' %}" class="font-medium text-primary-600">{{ opts.verbose_name_plural|capfirst }}</a></li>
+      <li class="mx-2">/</li>
+      <li><a href="{% url opts|admin_urlname:'change' proyecto.pk %}" class="font-medium text-primary-600">{{ proyecto.bpin }}</a></li>
+      <li class="mx-2">/</li>
+      <li>Contratos</li>
+    </ul>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+<style>
+  .ct { display:flex; flex-direction:column; gap:1rem; width:100%; }
+  .ct *, .ct *::before, .ct *::after { box-sizing:border-box; }
+  .ct .caja { background:#fff; border:1px solid var(--color-base-200); border-radius:6px; }
+  .dark .ct .caja { background:var(--color-base-900); border-color:var(--color-base-800); }
+  .ct .cabecera { display:flex; flex-wrap:wrap; gap:.75rem 1.5rem; align-items:center; padding:1rem 1.25rem; }
+  .ct .cabecera h2 { font-size:1.05rem; font-weight:600; line-height:1.4; flex:1 1 32rem; }
+  .ct .cabecera .botones { display:flex; gap:.5rem; align-items:center; }
+  .ct .dato { font-size:.8rem; color:var(--color-base-500); }
+  .ct .boton { display:inline-flex; align-items:center; gap:.3rem; background:var(--color-primary-600); color:#fff; white-space:nowrap;
+               border:1px solid var(--color-primary-600); border-radius:6px; padding:.45rem .9rem; font-size:.85rem; font-weight:500; cursor:pointer; }
+  .ct .boton:hover { background:var(--color-primary-700); }
+  .ct .boton.gris { background:#fff; color:var(--color-base-700); border-color:var(--color-base-200); }
+  .ct .boton.gris:hover { background:var(--color-base-50); }
+  .dark .ct .boton.gris { background:var(--color-base-900); color:var(--color-base-200); border-color:var(--color-base-700); }
+
+  /* Formulario para agregar */
+  .ct .nuevo { border-top:1px solid var(--color-base-200); padding:1rem 1.25rem; }
+  .dark .ct .nuevo { border-color:var(--color-base-800); }
+  .ct .grupo + .grupo { margin-top:1rem; }
+  .ct .grupo h3 { font-size:.85rem; font-weight:600; color:var(--color-base-700); margin-bottom:.5rem; }
+  .dark .ct .grupo h3 { color:var(--color-base-200); }
+  .ct .rejilla { display:grid; grid-template-columns:repeat(auto-fill, minmax(12.5rem, 1fr)); gap:.75rem 1rem; }
+  .ct .campo { min-width:0; }
+  .ct .campo.ancho { grid-column:1 / -1; }
+  .ct .campo label { display:block; font-size:.8rem; color:var(--color-base-500); margin-bottom:.25rem; }
+  .ct .campo input:not([type=checkbox]), .ct .campo textarea {
+    display:block; width:100%; min-width:0; max-width:100%; height:2.4rem; border:1px solid var(--color-base-200); border-radius:6px;
+    padding:0 .6rem; font-size:.875rem; background:#fff; color:var(--color-base-800); }
+  .ct .campo textarea { height:auto; min-height:4.5rem; padding:.45rem .6rem; resize:vertical; }
+  .dark .ct .campo input:not([type=checkbox]), .dark .ct .campo textarea {
+    background:var(--color-base-900); border-color:var(--color-base-700); color:var(--color-base-100); color-scheme:dark; }
+  .ct .campo input:focus, .ct .campo textarea:focus { outline:2px solid var(--color-primary-600); outline-offset:-1px; border-color:transparent; }
+  .ct .campo.casilla label { display:flex; gap:.45rem; align-items:center; height:2.4rem; margin:1.3rem 0 0; font-size:.875rem; color:inherit; }
+  .ct .campo.con-error input, .ct .campo.con-error textarea { border-color:#b42318; }
+  .ct .error, .ct .errorlist { color:#b42318; font-size:.8rem; margin-top:.25rem; }
+  .ct .acciones { display:flex; gap:.5rem; justify-content:flex-end; align-items:center; margin-top:1rem; }
+  .ct .aviso { margin-bottom:.9rem; }
+
+  /* Tabla de contratos: cada fila es un boton que abre su ventana; encabezado y filas comparten las columnas */
+  .ct .tabla { overflow-x:auto; }
+  .ct .encabezado, .ct .contrato { min-width:min-content; }
+  .ct .fila { display:grid; align-items:center; gap:0 .75rem; padding:.6rem 1rem;
+              grid-template-columns:1rem minmax(10rem,1.1fr) minmax(7rem,1fr) 7.5rem minmax(9rem,1.4fr) 5.5rem 5.75rem 8rem 8rem 8rem; }
+  .ct .encabezado { font-size:.75rem; font-weight:600; color:var(--color-base-500); border-bottom:1px solid var(--color-base-200); }
+  .dark .ct .encabezado { border-color:var(--color-base-800); }
+  .ct .contrato { width:100%; border:0; border-bottom:1px solid var(--color-base-100); background:none; text-align:left;
+                  cursor:pointer; font:inherit; font-size:.85rem; color:var(--color-base-700); }
+  .dark .ct .contrato { border-color:var(--color-base-800); color:var(--color-base-200); }
+  .ct .contrato:last-of-type { border-bottom:0; }
+  .ct .contrato:hover, .ct .contrato:focus-visible { background:var(--color-base-50); outline:none; }
+  .dark .ct .contrato:hover, .dark .ct .contrato:focus-visible { background:var(--color-base-800); }
+  .ct .icono { font-size:18px; color:var(--color-base-400); }
+  .ct .contrato:hover .icono { color:var(--color-primary-600); }
+  .ct .corto { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+  .ct .numero { font-weight:600; display:flex; gap:.4rem; align-items:center; min-width:0; }
+  .ct .numero .corto { flex:0 1 auto; }
+  .ct .cifra { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .ct .principal { font-weight:700; flex:none; }
+
+  /* Ventana de un contrato: como el detalle de la ficha de SIIFWEB (cada dato en su celda) */
+  /* margin:auto la centra (los estilos de Unfold le quitan el margen); el desplazamiento va en .marco */
+  .ct-modal { margin:auto; overflow:hidden; width:calc(100% - 2rem); max-width:52rem; max-height:85vh; padding:0; border:1px solid var(--color-base-200);
+              border-radius:8px; background:#fff; color:var(--color-base-900); box-shadow:0 10px 30px rgba(0,0,0,.2); }
+  .dark .ct-modal { background:var(--color-base-900); border-color:var(--color-base-800); color:var(--color-base-100); }
+  .ct-modal::backdrop { background:rgba(0,0,0,.5); }
+  .ct-modal .marco { max-height:85vh; overflow-y:auto; }
+  .ct-modal .cabeza { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; padding:1.25rem 1.5rem;
+                      border-bottom:1px solid var(--color-base-200); }
+  .dark .ct-modal .cabeza { border-color:var(--color-base-800); }
+  .ct-modal .fuente, .ct-modal .seccion { font-size:.75rem; color:var(--color-base-500); text-transform:uppercase; letter-spacing:.05em; }
+  .ct-modal h2 { font-size:1.125rem; font-weight:600; margin-top:.25rem; overflow-wrap:anywhere; }
+  .ct-modal .sub { font-size:.875rem; color:var(--color-base-500); margin-top:.25rem; }
+  .ct-modal .cerrar { color:var(--color-base-500); background:none; border:0; cursor:pointer; flex:none; }
+  .ct-modal .cerrar:hover { color:var(--color-base-700); }
+  .ct-modal .cuerpo { display:flex; flex-direction:column; gap:1.5rem; padding:1.5rem; }
+  .ct-modal .seccion { margin-bottom:.75rem; }
+  .ct-modal .campos { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:.5rem; }
+  .ct-modal .tiempos { display:flex; flex-wrap:wrap; gap:.5rem; }
+  .ct-modal .celda { border:1px solid rgba(0,0,0,.16); border-radius:.5rem; padding:.75rem 1rem; min-width:0; }
+  .dark .ct-modal .celda { border-color:rgba(255,255,255,.14); }
+  .ct-modal .etiqueta { font-size:.6875rem; text-transform:uppercase; letter-spacing:.05em; color:var(--color-base-500); }
+  .ct-modal .dato { font-size:.875rem; margin-top:.25rem; overflow-wrap:anywhere; line-height:1.5; }
+  .ct-modal .dato.cifra { text-align:left; }
+  .ct-modal .dato.fecha { white-space:nowrap; font-variant-numeric:tabular-nums; }
+  @media (max-width:640px) { .ct-modal .campos { grid-template-columns:1fr; } }
+  .ct .vacio { font-size:.875rem; color:var(--color-base-500); padding:1rem 1.25rem; }
+</style>
+
+<div class="ct">
+  <section class="caja">
+    <div class="cabecera">
+      <h2>{{ proyecto.bpin }} - {{ proyecto.nombre }}</h2>
+      <div class="botones">
+        {% if form %}
+        <button type="button" class="boton" onclick="var n = document.getElementById('ct-nuevo'); n.hidden = !n.hidden; if (!n.hidden) n.querySelector('input').focus();">
+          <span class="material-symbols-outlined" style="font-size:18px">add</span>Agregar contrato</button>
+        {% endif %}
+        <a href="{% url opts|admin_urlname:'change' proyecto.pk %}" class="boton gris">Volver al proyecto</a>
+      </div>
+    </div>
+    {% if form %}
+    <form id="ct-nuevo" class="nuevo" method="post" novalidate{% if not form.errors %} hidden{% endif %}>{% csrf_token %}
+      {% if se_reemplazan %}<p class="dato aviso">Si el BPIN viene en la próxima carga de CG-cttos, sus contratos se reemplazan por los del reporte.</p>{% endif %}
+      {% if form.non_field_errors %}<div class="error">{{ form.non_field_errors }}</div>{% endif %}
+      {% for titulo, campos in grupos %}
+      <div class="grupo">
+        <h3>{{ titulo }}</h3>
+        <div class="rejilla">
+          {% for campo in campos %}
+          <div class="campo{% if campo.name == 'objeto' %} ancho{% endif %}{% if campo.widget_type == 'checkbox' %} casilla{% endif %}{% if campo.errors %} con-error{% endif %}">
+            {% if campo.widget_type == "checkbox" %}
+            <label>{{ campo }} {{ campo.label }}</label>
+            {% else %}
+            <label for="{{ campo.id_for_label }}">{{ campo.label }}{% if campo.field.required %} *{% endif %}</label>
+            {{ campo }}
+            {% endif %}
+            {% if campo.errors %}<div class="error">{{ campo.errors|join:" " }}</div>{% endif %}
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+      <div class="acciones">
+        <button class="boton gris" type="button" onclick="document.getElementById('ct-nuevo').hidden = true">Cancelar</button>
+        <button class="boton" type="submit">Guardar</button>
+      </div>
+    </form>
+    {% endif %}
+  </section>
+
+  <section class="caja">
+    {% if contratos %}
+    <div class="tabla">
+      <div class="fila encabezado">
+        <span></span><span>Contrato ({{ contratos|length }})</span><span>Tipo</span><span>Estado</span><span>Contratista</span>
+        <span>Suscripción</span><span>Plazo</span><span class="cifra">En el proyecto</span><span class="cifra">Fuentes SGR</span>
+        <span class="cifra">Pago ejecutado</span>
+      </div>
+      {% for c in contratos %}
+      <button type="button" class="fila contrato" onclick="document.getElementById('ct-{{ c.pk }}').showModal()"
+              title="Ver el contrato {{ c.numero }}">
+        <span class="material-symbols-outlined icono">folder_open</span>
+        <span class="numero"><span class="corto">{{ c.numero }}</span>{% if c.es_principal %}<span class="principal">Principal</span>{% endif %}</span>
+        <span class="corto">{{ c.tipo|default:"-" }}</span>
+        <span class="corto">{{ c.estado|default:"-" }}</span>
+        <span class="corto">{{ c.nombre_contratista|default:"-" }}</span>
+        <span>{{ c.suscripcion|default:"-" }}</span>
+        <span class="corto">{{ c.plazo_texto|default:"-" }}</span>
+        <span class="cifra">{{ c.en_proyecto|default:"-" }}</span>
+        <span class="cifra">{{ c.sgr|default:"-" }}</span>
+        <span class="cifra">{{ c.pagado|default:"-" }}</span>
+      </button>
+      {% endfor %}
+    </div>
+    {% for c in contratos %}
+    <dialog class="ct-modal" id="ct-{{ c.pk }}" aria-labelledby="ct-{{ c.pk }}-titulo">
+      <div class="marco">
+        <div class="cabeza">
+          <div style="min-width:0">
+            <div class="fuente">{% if c.es_principal %}Contrato principal{% else %}Contrato{% endif %}</div>
+            <h2 id="ct-{{ c.pk }}-titulo">{{ c.numero }}</h2>
+            <div class="sub">{{ c.tipo|default:"Sin tipo" }} - {{ c.estado|default:"Sin estado" }}</div>
+          </div>
+          <button type="button" class="cerrar" aria-label="Cerrar" onclick="this.closest('dialog').close()">
+            <i class="material-symbols-outlined">close</i></button>
+        </div>
+        <div class="cuerpo">
+          {% if c.objeto %}<div class="celda"><div class="etiqueta">Objeto</div><div class="dato">{{ c.objeto|linebreaksbr }}</div></div>{% endif %}
+          {% for titulo, campos, en_fila in c.secciones %}
+          <section>
+            <div class="seccion">{{ titulo }}</div>
+            <div class="{% if en_fila %}tiempos{% else %}campos{% endif %}">
+              {% for etiqueta, texto, clase in campos %}
+              <div class="celda"><div class="etiqueta">{{ etiqueta }}</div><div class="dato {{ clase }}">{{ texto }}</div></div>
+              {% endfor %}
+            </div>
+          </section>
+          {% endfor %}
+        </div>
+      </div>
+    </dialog>
+    {% endfor %}
+    <script>
+      // Un clic fuera de la ventana (en el fondo oscuro) la cierra; Esc la cierra el navegador
+      document.querySelectorAll(".ct-modal").forEach(function (ventana) {
+        ventana.addEventListener("click", function (evento) { if (evento.target === ventana) ventana.close(); });
+      });
+    </script>
+    {% else %}
+    <p class="vacio">Sin contratos.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

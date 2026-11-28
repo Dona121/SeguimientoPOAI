@@ -11,7 +11,8 @@ from django.contrib.auth.models import Group
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
 
-from regalias.models import EstadoProyectoRegalias, ProyectoRegalias
+from regalias.models import EntidadEjecutora, EstadoProyectoRegalias, ProyectoRegalias
+from siifweb.models import DependenciaResponsable, SectorMGA
 
 from .fabricas import DEPARTAMENTO, MUNICIPIO, catalogos, estado, proyecto, usuario_de
 
@@ -119,7 +120,7 @@ class LoQueAbre(TestCase):
 
 
 class LaListaAlEntrar(TestCase):
-    """Al entrar, la lista no trae los cerrados ni los desaprobados; siguen existiendo."""
+    """Al entrar, la lista no trae los cerrados ni los desaprobados; siguen existiendo y al buscar salen."""
 
     @classmethod
     def setUpTestData(cls):
@@ -147,6 +148,85 @@ class LaListaAlEntrar(TestCase):
         self.assertEqual(self.lista(estado=str(self.cerrado.estado_id)), [self.cerrado.bpin])
         self.assertEqual(self.lista(estado="sin"), [self.sin_estado.bpin])
 
+    def test_al_buscar_salen_tambien_los_cerrados_y_desaprobados(self):
+        self.assertEqual(self.lista(q=self.cerrado.bpin), [self.cerrado.bpin])
+        self.assertEqual(len(self.lista(q="202500002001")), 4)
+        respuesta = self.client.get(reverse("admin:regalias_proyectodepartamento_changelist"), {"q": "2025"})
+        self.assertNotContains(respuesta, "Sin cerrados ni desaprobados")
+
+    def test_al_buscar_se_puede_elegir_el_estado(self):
+        self.assertEqual(self.lista(q="202500002001", estado=str(self.activo.estado_id)), [self.activo.bpin])
+        self.assertEqual(self.lista(q="202500002001", estado="todos"), sorted(
+            [self.activo.bpin, self.sin_estado.bpin, self.cerrado.bpin, self.desaprobado.bpin]))
+
+    def test_se_eligen_varios_estados(self):
+        self.assertEqual(self.lista(estado=[str(self.activo.estado_id), str(self.cerrado.estado_id)]),
+                         sorted([self.activo.bpin, self.cerrado.bpin]))
+
+    def test_las_opciones_elegidas_se_suman(self):
+        self.assertEqual(self.lista(estado=["", str(self.cerrado.estado_id)]),
+                         sorted([self.activo.bpin, self.sin_estado.bpin, self.cerrado.bpin]))
+        self.assertEqual(self.lista(estado=["sin", str(self.desaprobado.estado_id)]),
+                         sorted([self.sin_estado.bpin, self.desaprobado.bpin]))
+
+    def test_sin_nada_elegido_se_ve_la_opcion_por_defecto(self):
+        respuesta = self.client.get(reverse("admin:regalias_proyectodepartamento_changelist"))
+        self.assertContains(respuesta, '<option value="" selected>Sin cerrados ni desaprobados</option>', html=True)
+
     def test_un_proyecto_cerrado_se_sigue_abriendo(self):
         url = reverse("admin:regalias_proyectodepartamento_change", args=[self.cerrado.pk])
         self.assertEqual(self.client.get(url).status_code, 200)
+
+
+class FiltrosDeVarios(TestCase):
+    """Sector y dependencia (o entidad) se filtran con varias opciones a la vez."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = usuario_de(ROL, "regalias")
+        cat = catalogos()
+        cls.transporte = cat["sector"]
+        cls.salud = SectorMGA.objects.get_or_create(codigo="19", defaults={"descripcion": "Salud"})[0]
+        cls.educacion = SectorMGA.objects.get_or_create(codigo="22", defaults={"descripcion": "Educación"})[0]
+        cls.infraestructura = cat["dependencia"]
+        cls.planeacion = DependenciaResponsable.objects.get_or_create(nombre="Secretaría de Planeación")[0]
+        cls.uno = proyecto("2025000030001", DEPARTAMENTO, sector=cls.transporte, dependencia=cls.infraestructura)
+        cls.dos = proyecto("2025000030002", DEPARTAMENTO, sector=cls.salud, dependencia=cls.planeacion)
+        cls.tres = proyecto("2025000030003", DEPARTAMENTO, sector=cls.educacion, dependencia=cls.planeacion)
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+
+    def lista(self, **filtros):
+        respuesta = self.client.get(reverse("admin:regalias_proyectodepartamento_changelist"), filtros)
+        self.assertEqual(respuesta.status_code, 200)
+        return sorted(p.bpin for p in respuesta.context["cl"].result_list)
+
+    def test_varios_sectores(self):
+        self.assertEqual(self.lista(sector__id__exact=[self.transporte.pk, self.salud.pk]),
+                         [self.uno.bpin, self.dos.bpin])
+        self.assertEqual(self.lista(sector__id__exact=[self.educacion.pk]), [self.tres.bpin])
+
+    def test_varias_dependencias(self):
+        self.assertEqual(self.lista(dependencia__id__exact=[self.infraestructura.pk, self.planeacion.pk]),
+                         [self.uno.bpin, self.dos.bpin, self.tres.bpin])
+        self.assertEqual(self.lista(dependencia__id__exact=[self.planeacion.pk]), [self.dos.bpin, self.tres.bpin])
+
+    def test_todos_junto_con_otras_opciones_no_filtra(self):
+        self.assertEqual(self.lista(sector__id__exact=["", self.salud.pk]), [self.dos.bpin])
+        self.assertEqual(len(self.lista(sector__id__exact=[""])), 3)
+
+    def test_los_filtros_se_combinan(self):
+        self.assertEqual(self.lista(sector__id__exact=[self.salud.pk, self.educacion.pk],
+                                    dependencia__id__exact=[self.planeacion.pk], q="2025000030003"),
+                         [self.tres.bpin])
+
+    def test_municipios_filtra_por_varias_entidades(self):
+        sincelejo = EntidadEjecutora.objects.create(nombre="MUNICIPIO DE SINCELEJO")
+        corozal = EntidadEjecutora.objects.create(nombre="MUNICIPIO DE COROZAL")
+        morroa = EntidadEjecutora.objects.create(nombre="MUNICIPIO DE MORROA")
+        for bpin, entidad in (("2025000030011", sincelejo), ("2025000030012", corozal), ("2025000030013", morroa)):
+            proyecto(bpin, MUNICIPIO, entidad_ejecutora=entidad)
+        respuesta = self.client.get(reverse("admin:regalias_proyectomunicipio_changelist"),
+                                    {"entidad_ejecutora__id__exact": [sincelejo.pk, morroa.pk]})
+        self.assertEqual(sorted(p.bpin for p in respuesta.context["cl"].result_list), ["2025000030011", "2025000030013"])

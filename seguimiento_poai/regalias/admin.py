@@ -1,8 +1,10 @@
+from decimal import Decimal
 from pathlib import PurePath
 
 from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin import helpers
+from django.contrib.admin.views.main import SEARCH_VAR
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseRedirect
@@ -10,12 +12,15 @@ from django.shortcuts import redirect
 from django.template.loader import render_to_string
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
+from django.utils.formats import number_format
 from django.utils.html import format_html
+from django.utils.translation import gettext as _
 from unfold.admin import ModelAdmin
-from unfold.contrib.filters.admin import ChoicesDropdownFilter, DropdownFilter, RelatedDropdownFilter
+from unfold.contrib.filters.admin import (ChoicesDropdownFilter, MultipleDropdownFilter,
+                                          MultipleRelatedDropdownFilter, RelatedDropdownFilter)
 from unfold.decorators import action, display
 
-from siifweb.admin import SoloLectura, hash_archivo
+from siifweb.admin import SoloLectura, hash_archivo, pesos
 from siifweb.models import EntidadAportante
 
 from django.utils import timezone
@@ -34,36 +39,157 @@ PROXY_DE = {
 }
 
 
-class EstadoFilter(DropdownFilter):
-    """El estado, con la opcion de ver los que quedaron sin estado despues de una carga.
+class EstadoFilter(MultipleDropdownFilter):
+    """El estado, con varias opciones a la vez y la de los que quedaron sin estado despues de una carga.
 
     Al entrar, la lista no trae los CERRADO ni los DESAPROBADO (decision del usuario, 27/11/2026):
     siguen existiendo y se ven con "Todos" o eligiendo su estado. Es solo la lista: el proyecto se
-    abre, se edita y sale en la matriz igual."""
+    abre, se edita y sale en la matriz igual. Al buscar salen tambien (decision del usuario,
+    28/11/2026): con una busqueda y sin estado elegido, la opcion por defecto es "Todos".
+
+    Las opciones elegidas se suman (28/11/2026): "Sin cerrados ni desaprobados" mas CERRADO trae
+    los dos grupos. Sin nada elegido, la casilla muestra la opcion por defecto."""
     title = "Estado del proyecto"
     parameter_name = "estado"
+    POR_DEFECTO = ""
     SIN_ESTADO = "sin"
     TODOS = "todos"
     OCULTOS_AL_ENTRAR = (EstadoProyectoRegalias.CERRADO, EstadoProyectoRegalias.DESAPROBADO)
     all_option = ["", "Sin cerrados ni desaprobados"]
 
+    def __init__(self, request, params, model, model_admin):
+        self.buscando = bool(request.GET.get(SEARCH_VAR, "").strip())
+        if self.buscando:
+            self.all_option = ["", "Todos"]
+        super().__init__(request, params, model, model_admin)
+
     def lookups(self, request, model_admin):
-        return [(self.TODOS, "Todos")] + [(str(e.pk), e.nombre) for e in EstadoProyectoRegalias.objects.all()] + [
+        todos = [] if self.buscando else [(self.TODOS, "Todos")]
+        return todos + [(str(e.pk), e.nombre) for e in EstadoProyectoRegalias.objects.all()] + [
             (self.SIN_ESTADO, "Sin estado")]
 
-    def queryset(self, request, queryset):
+    def valores(self):
         valor = self.value()
-        if valor == self.TODOS:
+        if valor is None:
+            return []
+        return [valor] if isinstance(valor, str) else list(valor)
+
+    def queryset(self, request, queryset):
+        valores = self.valores() or [self.POR_DEFECTO]
+        if self.TODOS in valores or (self.POR_DEFECTO in valores and self.buscando):
             return queryset
-        if valor == self.SIN_ESTADO:
-            return queryset.filter(estado__isnull=True)
-        if valor:
-            return queryset.filter(estado_id=valor)
-        return queryset.filter(Q(estado__isnull=True) | ~Q(estado__codigo__in=self.OCULTOS_AL_ENTRAR))
+        condicion = Q(estado_id__in=[v for v in valores if v.isdigit()])
+        if self.SIN_ESTADO in valores:
+            condicion |= Q(estado__isnull=True)
+        if self.POR_DEFECTO in valores:
+            condicion |= Q(estado__isnull=True) | ~Q(estado__codigo__in=self.OCULTOS_AL_ENTRAR)
+        return queryset.filter(condicion)
+
+    def choices(self, changelist):
+        # Como MultipleDropdownFilter, pero sin nada elegido marca la opcion por defecto
+        yield {"form": self.form_class(
+            label=_(" By %(filter_title)s ") % {"filter_title": self.title}, name=self.parameter_name,
+            choices=[self.all_option, *self.lookup_choices],
+            data={self.parameter_name: self.valores() or [self.POR_DEFECTO]}, multiple=True)}
+
+
+class VariosFilter(MultipleRelatedDropdownFilter):
+    """Una relacion con varias opciones a la vez (28/11/2026). La opcion "Todos" (valor vacio) no
+    filtra, aunque venga junto con otras."""
+
+    def __init__(self, field, request, params, model, model_admin, field_path):
+        super().__init__(field, request, params, model, model_admin, field_path)
+        if isinstance(self.lookup_val, list):
+            self.lookup_val = [v for v in self.lookup_val if v] or None
+        for clave, valor in list(self.used_parameters.items()):
+            if isinstance(valor, list):
+                valor = [v for v in valor if v]
+                if valor:
+                    self.used_parameters[clave] = valor
+                else:
+                    del self.used_parameters[clave]
 
 
 class FechaDeCorteForm(forms.Form):
     fecha_corte = forms.DateField(label="Fecha de corte")
+
+
+FECHAS_DEL_CONTRATO = ("fecha_acto_apertura", "fecha_suscripcion", "fecha_inicial", "fecha_final", "fecha_final_real",
+                       "fecha_primer_pago", "fecha_ultimo_pago")
+VALORES_DEL_CONTRATO = ("valor_total", "valor_en_proyecto", "valor_fuentes_sgr", "pago_ejecutado")
+
+
+class ContratoDelProyectoForm(forms.ModelForm):
+    """Un contrato nuevo desde la pantalla Contratos del proyecto: fechas con calendario y
+    decimales con punto y sin miles, como el resto del sistema."""
+
+    class Meta:
+        model = ContratoRegalias
+        exclude = ("proyecto", "es_principal")
+        widgets = {
+            **{c: forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d") for c in FECHAS_DEL_CONTRATO},
+            **{c: forms.TextInput(attrs={"inputmode": "decimal"}) for c in (*VALORES_DEL_CONTRATO, "plazo")},
+            "objeto": forms.Textarea(attrs={"rows": 3}),
+        }
+
+
+# El formulario para agregar un contrato, por grupos como el admin de contratos
+GRUPOS_DEL_FORMULARIO = (
+    ("Contrato", ("numero", "numero_proceso", "modalidad", "tipo", "estado", "objeto")),
+    ("Contratista", ("nit_contratista", "nombre_contratista")),
+    ("Valores", VALORES_DEL_CONTRATO),
+    ("Fechas y plazo", (*FECHAS_DEL_CONTRATO, "plazo", "unidad_plazo", "ejecuta_varios_proyectos")),
+)
+# La ventana de cada contrato: (titulo, campos, en_fila). Las fechas van en fila y en el orden en
+# que ocurren, como en el detalle de la ficha de SIIFWEB
+SECCIONES_DEL_CONTRATO = (
+    ("Contratista", ("nit_contratista", "nombre_contratista"), False),
+    ("Valores", VALORES_DEL_CONTRATO, False),
+    ("Proceso", ("numero_proceso", "modalidad", "ejecuta_varios_proyectos"), False),
+    ("Fechas y plazo", (*FECHAS_DEL_CONTRATO, "plazo"), True),
+)
+
+
+def _pesos_del_contrato(valor):
+    """$ 19.692.001.937: sin decimales y con punto de miles, como las fichas de SIIFWEB."""
+    if valor is None:
+        return ""
+    return "$ " + number_format(valor.quantize(Decimal(1)), use_l10n=True, force_grouping=True)
+
+
+def _texto_del_campo(contrato, nombre):
+    valor = getattr(contrato, nombre)
+    if nombre in VALORES_DEL_CONTRATO:
+        return _pesos_del_contrato(valor)
+    if isinstance(valor, bool):
+        return "Sí" if valor else "No"
+    if nombre in FECHAS_DEL_CONTRATO:
+        return valor.strftime("%d/%m/%Y") if valor else ""
+    return valor or ""
+
+
+def _preparar_contrato(contrato):
+    """Lo que la pantalla Contratos del proyecto muestra de un contrato: la fila y el detalle."""
+    contrato.suscripcion = _texto_del_campo(contrato, "fecha_suscripcion")
+    contrato.plazo_texto = (f"{contrato.plazo.normalize():f} {contrato.unidad_plazo}".strip()
+                            if contrato.plazo is not None else "")
+    contrato.en_proyecto = _pesos_del_contrato(contrato.valor_en_proyecto)
+    contrato.sgr = _pesos_del_contrato(contrato.valor_fuentes_sgr)
+    contrato.pagado = _pesos_del_contrato(contrato.pago_ejecutado)
+    # Solo los campos con valor, y las secciones que tienen alguno. "Ejecuta varios proyectos" se
+    # muestra solo cuando es Si: el No es lo comun y no dice nada
+    contrato.secciones = []
+    for titulo, nombres, en_fila in SECCIONES_DEL_CONTRATO:
+        campos = []
+        for n in nombres:
+            texto = contrato.plazo_texto if n == "plazo" else _texto_del_campo(contrato, n)
+            if not texto or (n == "ejecuta_varios_proyectos" and not contrato.ejecuta_varios_proyectos):
+                continue
+            clase = "cifra" if n in VALORES_DEL_CONTRATO else "fecha" if n in FECHAS_DEL_CONTRATO else ""
+            campos.append((ContratoRegalias._meta.get_field(n).verbose_name, texto, clase))
+        if campos:
+            contrato.secciones.append((titulo, campos, en_fila))
+    return contrato
 
 
 CALCULADOS = ("dias_aprobacion_a_apertura", "dias_apertura_a_firma", "dias_suscripcion_a_acta",
@@ -87,7 +213,7 @@ class ProyectoRegaliasAdmin(ModelAdmin):
     search_fields = ("bpin", "nombre")
     ordering = ("bpin",)
     autocomplete_fields = ("sector", "dependencia", "entidad_ejecutora", "municipios", "responsables_cargue")
-    actions_detail = ("programacion", "comentarios", "historial")
+    actions_detail = ("programacion", "contratos", "comentarios", "historial")
     readonly_fields = DE_LA_PROGRAMACION + CALCULADOS
     columna_entidad = "dependencia"
     fieldsets = (
@@ -100,29 +226,39 @@ class ProyectoRegaliasAdmin(ModelAdmin):
             ("valor_total", "valor_pagos"), "indicadores_mga")}),
         ("Avance", {"fields": (("avance_fisico", "avance_financiero"), ("cpi", "spi"),
                                "indice_eficiencia_terminacion")}),
+        # De a dos por fila: con tres, las casillas de fecha se montan unas sobre otras (28/11/2026)
         ("Fechas", {"fields": (
-            ("fecha_migracion_gesproy", "fecha_asignacion_recursos", "fecha_incorporacion_recursos"),
-            ("fecha_aprobacion", "fecha_apertura_primer_proceso"),
-            ("fecha_suscripcion_principal", "fecha_suscripcion_primer_contrato"),
-            ("fecha_acta_inicio", "fecha_ultimo_pago"),
-            ("horizonte", "fecha_finalizacion", "fecha_para_cierre"),
+            ("fecha_migracion_gesproy", "fecha_asignacion_recursos"),
+            ("fecha_incorporacion_recursos", "fecha_aprobacion"),
+            ("fecha_apertura_primer_proceso", "fecha_suscripcion_primer_contrato"),
+            ("fecha_suscripcion_principal", "fecha_acta_inicio"),
+            ("fecha_ultimo_pago", "horizonte"),
+            ("fecha_finalizacion", "fecha_para_cierre"),
             "fecha_corte")}),
         ("Seguimiento", {"fields": ("informacion_solicitada", "informacion_recibida",
                                     ("fecha_recibo_informacion", "control_externalidades"))}),
         ("Calificaciones", {"fields": (("cal_desempeno_contratacion", "cal_calidad_informacion"),
                                        "cal_informacion_a_tiempo")}),
         ("Calculados", {"fields": (
-            ("dias_aprobacion_a_apertura", "dias_apertura_a_firma", "dias_suscripcion_a_acta"),
+            ("dias_aprobacion_a_apertura", "dias_apertura_a_firma"), "dias_suscripcion_a_acta",
             ("desempeno_cronograma", "desempeno_costo"), ("columna_apoyo", "brecha_fisico_financiera"),
             ("columna_apoyo_2", "cal_ejecucion"), "ejecucion_revisar")}),
     )
 
     def get_list_display(self, request):
-        return ("bpin", "nombre_corto", self.columna_entidad, "estado", "avance_fisico", "avance_financiero",
-                "fecha_corte", "cal_ejecucion")
+        # La carpeta abre los contratos del proyecto, a quien los puede ver
+        carpeta = ("contratos_link",) if self.has_ver_contratos_permission(request) else ()
+        return ("bpin", *carpeta, "nombre_corto", self.columna_entidad, "estado", "avance_fisico",
+                "avance_financiero", "fecha_corte", "cal_ejecucion")
+
+    @display(description="")
+    def contratos_link(self, obj):
+        url = reverse(f"admin:{self.model._meta.app_label}_{self.model._meta.model_name}_contratos", args=(obj.pk,))
+        return format_html('<a href="{}" class="text-primary-600" title="Contratos">'
+                           '<i class="material-symbols-outlined">folder_open</i></a>', url)
 
     def get_list_filter(self, request):
-        return (EstadoFilter, ("sector", RelatedDropdownFilter), (self.columna_entidad, RelatedDropdownFilter),
+        return (EstadoFilter, ("sector", VariosFilter), (self.columna_entidad, VariosFilter),
                 "fecha_corte", "ejecucion_revisar")
 
     @display(description="Nombre del proyecto")
@@ -379,6 +515,41 @@ class ProyectoRegaliasAdmin(ModelAdmin):
         return TemplateResponse(request, "regalias/comentarios_proyecto.html", {
             **self.admin_site.each_context(request), "title": f"Comentarios {proyecto.bpin}",
             "opts": self.model._meta, "proyecto": proyecto, "comentarios": comentarios, "puede": puede})
+
+    def has_ver_contratos_permission(self, request, object_id=None):
+        return request.user.has_perm("regalias.view_contratoregalias")
+
+    @action(description="Contratos", url_path="contratos", icon="folder_open", permissions=["ver_contratos"])
+    def contratos(self, request, object_id):
+        """Los contratos del proyecto, el principal primero, y el formulario para agregar uno. Un
+        contrato nuevo pone al dia los datos de contrato del proyecto, como el admin de contratos."""
+        if not self.has_ver_contratos_permission(request):
+            raise PermissionDenied
+        proyecto = self.get_object(request, str(object_id))
+        if proyecto is None:
+            raise Http404("No hay proyecto con ese id en esta lista.")
+        puede_agregar = request.user.has_perm("regalias.add_contratoregalias")
+        form = ContratoDelProyectoForm() if puede_agregar else None
+        if request.method == "POST":
+            if not puede_agregar:
+                raise PermissionDenied
+            form = ContratoDelProyectoForm(request.POST)
+            if form.is_valid():
+                contrato = form.save(commit=False)
+                contrato.proyecto = proyecto
+                contrato.save()
+                cargas.actualizar_desde_contratos(proyecto, usuario=request.user,
+                                                  origen=CambioProyectoRegalias.Origen.EDICION)
+                self.message_user(request, f"Contrato {contrato.numero} agregado.", messages.SUCCESS)
+                return HttpResponseRedirect(request.path)
+        contratos = [_preparar_contrato(c) for c in proyecto.contratos.order_by("-es_principal", "fecha_suscripcion",
+                                                                                 "numero")]
+        grupos = [(titulo, [form[n] for n in nombres]) for titulo, nombres in GRUPOS_DEL_FORMULARIO] if form else []
+        return TemplateResponse(request, "regalias/contratos_proyecto.html", {
+            **self.admin_site.each_context(request), "title": f"Contratos {proyecto.bpin}",
+            "opts": self.model._meta, "proyecto": proyecto, "contratos": contratos, "form": form, "grupos": grupos,
+            # La carga de CG-cttos reemplaza los contratos de los BPIN que trae (cargas.cargar_contratos)
+            "se_reemplazan": proyecto.clasificacion.codigo == ClasificacionRegalias.DEPARTAMENTO})
 
     def has_ver_historial_permission(self, request, object_id=None):
         return request.user.has_perm("regalias.view_cambioproyectoregalias")
