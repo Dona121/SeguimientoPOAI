@@ -959,3 +959,18 @@ En la rama `regalias-busqueda-con-cerrados`, desde `main`.
 **Pruebas.** En `regalias/tests/test_roles.py`, 5 nuevas en `LaListaAlEntrar` y la clase
 `FiltrosDeVarios`; `regalias/tests/test_pantalla_contratos.py`, nueva. Suite completa: 761, todas
 pasan.
+
+## 31. Programacion sin vigencia por defecto (28 de noviembre)
+
+En la rama `programacion-sin-vigencia-por-defecto`, desde `main`. Pedido del usuario.
+
+- **Al abrir la programacion de un proyecto sin nada guardado** ya no aparece el anio en curso
+  como vigencia: la pestana dice "Sin vigencias" y el usuario agrega la que necesita con
+  "+ Vigencia". Vale para la financiera y la fisica, en SIIFWEB (`estado_guardado` de
+  `siifweb/programacion_financiera.py`) y en regalias (`regalias/programacion.py`).
+- **Lo demas no cambia:** una vigencia nueva sigue trayendo las metas (o los productos) que la
+  otra pestana tiene guardadas, y el aviso de descuadre sale igual, aunque no haya vigencias.
+
+**Pruebas.** Las que contaban con el anio en curso al abrir ahora agregan la vigencia primero
+(`siifweb/tests/test_programacion_financiera.py` y `regalias/tests/test_programacion.py`). Suite
+completa: 761, todas pasan.

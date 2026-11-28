@@ -36,7 +36,6 @@ from decimal import Decimal
 
 from django.db import transaction
 from django.db.models import Case, IntegerField, Q, Sum, Value, When
-from django.utils import timezone
 
 from siifweb.models import EntidadAportante, IndicadorCatalogo, ProductoCatalogo
 from siifweb.programacion_financiera import en_casilla, leer_valor, vigencias_validas
@@ -102,8 +101,8 @@ def _bloque_nuevo(proyecto, fisica):
 
 
 def estado_guardado(proyecto, fisica=False):
-    """Lo que se ve al abrir: lo guardado en la pestana, con sus propias vigencias. Sin nada, el
-    anio en curso como vigencia nueva."""
+    """Lo que se ve al abrir: lo guardado en la pestana, con sus propias vigencias. Sin nada,
+    ninguna vigencia: el usuario agrega la que necesita (28/11/2026)."""
     estado = {}
     if fisica:
         for v, i in proyecto.programacion_fisica.values_list("vigencia", "indicador_id"):
@@ -122,7 +121,7 @@ def estado_guardado(proyecto, fisica=False):
                 fuentes.append(f)
             if p not in bloque["productos"]:
                 bloque["productos"].append(p)
-    return estado or {timezone.localdate().year: _bloque_nuevo(proyecto, fisica)}
+    return estado
 
 
 def estado_de(datos, fisica=False):

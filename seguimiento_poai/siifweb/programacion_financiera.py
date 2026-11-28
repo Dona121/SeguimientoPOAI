@@ -45,7 +45,6 @@ from decimal import Decimal
 
 from django.db import transaction
 from django.db.models import Case, IntegerField, Q, Sum, Value, When
-from django.utils import timezone
 
 from .models import (EntidadAportante, Fuente, MetaIndicador, ProgramacionFinanciera, ProgramacionFisica,
                      ProgramacionMeta, listado_vigencias_metas)
@@ -143,8 +142,8 @@ def _bloque_nuevo(proyecto, fisica):
 
 def estado_guardado(proyecto, fisica=False):
     """Lo que se ve al abrir: las vigencias y metas de lo guardado en la pestana; en la
-    financiera, ademas, sus entidades y las fuentes de cada una. Sin nada, el anio en curso como
-    vigencia nueva."""
+    financiera, ademas, sus entidades y las fuentes de cada una. Sin nada, ninguna vigencia: el
+    usuario agrega la que necesita (28/11/2026, antes se abria con el anio en curso)."""
     estado = {}
     if fisica:
         filas = ((v, None, None, m) for v, m in proyecto.programacion_fisica.values_list("vigencia", "meta_id"))
@@ -161,7 +160,7 @@ def estado_guardado(proyecto, fisica=False):
                 fuentes.append(f)
         if m not in bloque["metas"]:
             bloque["metas"].append(m)
-    return estado or {timezone.localdate().year: _bloque_nuevo(proyecto, fisica)}
+    return estado
 
 
 def estado_de(datos):

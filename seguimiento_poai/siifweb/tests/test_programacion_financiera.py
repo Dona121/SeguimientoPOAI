@@ -139,12 +139,16 @@ class Pantalla(ConPantalla):
         self.assertContains(respuesta, "Valor programado")
         self.assertContains(respuesta, "$1,500,000")             # como las demas columnas del proyecto
 
-    def test_al_abrir_sin_nada_guardado_no_trae_metas_solas(self):
+    def test_al_abrir_sin_nada_guardado_no_trae_vigencias_ni_metas(self):
         respuesta = self.client.get(self.url)
         self.assertEqual(respuesta.status_code, 200)
-        self.assertContains(respuesta, f"Vigencia {ANIO}")               # la del anio en curso
-        self.assertContains(respuesta, "Sin entidades aportantes ni metas.")
+        self.assertContains(respuesta, "Sin vigencias.")                 # ya no abre con el anio en curso
+        self.assertNotContains(respuesta, f"Vigencia {ANIO}")
         self.assertNotContains(respuesta, "MT001")                       # la programada no se agrega sola
+        nueva = self.client.get(self.matriz, {"agregar_vigencia": ANIO})
+        self.assertContains(nueva, f"Vigencia {ANIO}")
+        self.assertContains(nueva, "Sin entidades aportantes ni metas.")
+        self.assertNotContains(nueva, "MT001")
         self.assertContains(respuesta, "Volver al detalle")
         self.assertContains(respuesta, reverse("admin:siifweb_proyecto_change", args=(self.proy.pk,)))
         self.assertNotContains(respuesta, "Cada vigencia tiene sus propias fuentes")
@@ -229,7 +233,7 @@ class Pantalla(ConPantalla):
         self.guardar({}, {ANIO: ([], [])})
         self.assertFalse(ProgramacionFinanciera.objects.exists())
         respuesta = self.client.get(self.url)
-        self.assertContains(respuesta, "Sin entidades aportantes ni metas.")
+        self.assertContains(respuesta, "Sin vigencias.")
         self.assertNotContains(respuesta, "MT001")
 
     def test_el_listado_busca_excluye_y_pasa_de_pagina(self):
@@ -368,7 +372,7 @@ class Fisica(Base):
         self.assertContains(respuesta, "Programación financiera")
         fisica = self.client.get(self.url, {"panel": "fisica"})
         self.assertContains(fisica, "Programación física")
-        self.assertContains(fisica, "Sin metas.")
+        self.assertContains(fisica, "Sin vigencias.")
         self.assertContains(fisica, 'name="panel" value="fisica"')
         self.assertNotContains(fisica, "Valor programado (guardado)")      # el total es de la financiera
 
@@ -424,15 +428,18 @@ class Coincidencia(Base):
     def test_la_fisica_trae_las_metas_de_la_financiera_y_avisa(self):
         self.programar("1000")
         respuesta = self.client.get(self.url, {"panel": "fisica"})
-        self.assertContains(respuesta, f'name="v-{ANIO}-{self.meta.pk}"')
+        self.assertContains(respuesta, "Sin vigencias.")
         self.assertContains(respuesta, "Las metas no coinciden con la programación financiera")
         self.assertContains(respuesta, "sin valor físico MT001")
+        nueva = self.client.get(self.matriz, {"panel": "fisica", "agregar_vigencia": ANIO})   # trae MT001
+        self.assertContains(nueva, f'name="v-{ANIO}-{self.meta.pk}"')
 
     def test_la_financiera_trae_las_de_la_fisica_y_avisa(self):
         self.fisica("5", meta=self.meta2)
         respuesta = self.client.get(self.url)
-        self.assertContains(respuesta, "<b>MT002</b>")
         self.assertContains(respuesta, "sin valor financiero MT002")
+        nueva = self.client.get(self.matriz, {"agregar_vigencia": ANIO})                     # trae MT002
+        self.assertContains(nueva, "<b>MT002</b>")
 
     def test_cuando_coinciden_no_avisa(self):
         self.programar("1000")

@@ -117,8 +117,11 @@ class PestanaFisicaYCoincidencia(Base):
         self.assertEqual(ProgramacionFisicaRegalias.objects.count(), 2)
 
     def test_la_financiera_trae_los_productos_de_la_fisica(self):
+        """Al agregar una vigencia: la pantalla ya no abre con el anio en curso."""
         self.guardar_fisica({self.km: "10"})
-        bloque = programacion.matriz(self.proy)["bloques"][0]
+        self.assertEqual(programacion.matriz(self.proy)["bloques"], [])
+        estado = programacion.cambiar_estado({}, {"agregar_vigencia": "2026"}, self.proy)
+        bloque = programacion.matriz(self.proy, estado)["bloques"][0]
         self.assertEqual(bloque["productos"], [self.via.pk])
         self.assertTrue(bloque["columnas"][0]["en_fisica"])
 
