@@ -20,12 +20,12 @@ convocatorias.lista.ListaDeConvocatorias.datos_de_la_lista.
     {% if p.enlace_convocatoria %}<div class="gris"><a href="{{ p.enlace_convocatoria }}" target="_blank" rel="noopener" class="corto">Enlace de la convocatoria</a></div>{% endif %}
   </td>
   <td>
-    <dl class="pares">
+    <div>{{ p.estado_texto }}</div>
+    {% if p.dias is not None %}<div class="gris">{% if p.dias == 0 %}Cierra hoy{% else %}{{ p.dias }} día{{ p.dias|pluralize }} para el cierre{% endif %}</div>{% endif %}
+    <dl class="pares compacta">
       <dt>Apertura</dt><dd>{{ p.fecha_apertura|date:"d/m/Y"|default:"-" }}</dd>
       <dt>Cierre</dt><dd>{{ p.fecha_cierre|date:"d/m/Y H:i"|default:"-" }}</dd>
     </dl>
-    <div class="resalto">{{ p.estado_texto }}</div>
-    {% if p.dias is not None %}<div class="gris">{% if p.dias == 0 %}Cierra hoy{% else %}{{ p.dias }} día{{ p.dias|pluralize }} para el cierre{% endif %}</div>{% endif %}
   </td>
   <td class="sin-cortar">
     {% if p.monto_texto %}<div>{{ p.monto_texto }}</div>{% else %}<div class="gris">No especifica</div>{% endif %}
@@ -34,7 +34,7 @@ convocatorias.lista.ListaDeConvocatorias.datos_de_la_lista.
   <td>
     {% if p.clasificacion %}
     <dl class="pares">
-      {% for nombre, texto in p.clasificacion %}<dt>{{ nombre }}</dt><dd>{{ texto }}</dd>{% endfor %}
+      {% for nombre, texto in p.clasificacion %}<dt>{{ nombre }}</dt><dd class="partir">{{ texto }}</dd>{% endfor %}
     </dl>
     {% endif %}
   </td>

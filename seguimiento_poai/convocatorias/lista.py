@@ -10,7 +10,7 @@ from django.db.models import prefetch_related_objects
 from django.urls import reverse
 from django.utils.formats import number_format
 
-from siifweb.lista_propia import ListaPropiaMixin, cantidad, fechas_en_columnas, nombres_cortos
+from siifweb.lista_propia import ListaPropiaMixin, cantidad, nombres_cortos
 
 from .models import Convocatoria, ProyectoConvocatoria
 
@@ -77,7 +77,9 @@ class ListaDeProyectosConvocatoria(ListaPropiaMixin):
                                  "fuentes__fuente")
         for p in proyectos:
             p.url_convocatoria = reverse("admin:convocatorias_convocatoria_change", args=(p.convocatoria_id,))
-            p.fechas = fechas_en_columnas(p, self.FECHAS, por_columna=len(self.FECHAS))
+            # Debajo de la etapa, solo los pasos con fecha: (nombre corto, nombre completo, fecha)
+            p.fechas = [(corto, completo, getattr(p, campo)) for campo, corto, completo in self.FECHAS
+                        if getattr(p, campo)]
             p.beneficiarios_texto = [(b.tipo.nombre, number_format(b.numero, use_l10n=True, force_grouping=True))
                                      for b in p.beneficiarios.all()]
             # Como la programacion en las otras listas: "codigo - nombre" y "vigencia - valor unidad"

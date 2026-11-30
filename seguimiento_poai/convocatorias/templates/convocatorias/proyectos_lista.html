@@ -25,8 +25,12 @@ en convocatorias.lista.ListaDeProyectosConvocatoria.datos_de_la_lista.
     <div class="gris">{{ p.responsable|default:"" }}</div>
   </td>
   <td>
-    <div class="resalto">{{ p.etapa }}</div>
-    {% include "siifweb/lista/_fechas.html" with fechas=p.fechas %}
+    <div>{{ p.etapa }}</div>
+    {% if p.fechas %}
+    <dl class="pares compacta">
+      {% for corto, nombre, fecha in p.fechas %}<dt title="{{ nombre }}">{{ corto }}</dt><dd>{{ fecha|date:"d/m/Y" }}</dd>{% endfor %}
+    </dl>
+    {% endif %}
   </td>
   <td>
     {% if p.beneficiarios_texto %}

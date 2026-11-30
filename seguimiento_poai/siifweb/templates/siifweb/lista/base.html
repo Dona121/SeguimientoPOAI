@@ -52,6 +52,13 @@ ventanas emergentes usan la tabla de Unfold.
     .lp .pares dd { margin:0; line-height:1.5rem; white-space:nowrap; font-variant-numeric:tabular-nums; }
     .lp .valores .pares dd, .lp .avance .pares dd { text-align:right; }
     .lp .fechas { display:flex; gap:.75rem; align-items:flex-start; }
+    /* Fechas debajo de un estado o una etapa (convocatorias, 30/11/2026): renglones del alto del texto
+       de las demas columnas, para que la celda no quede desajustada */
+    .lp .pares.compacta { margin-top:.15rem; row-gap:0; }
+    .lp .pares.compacta dt, .lp .pares.compacta dd { line-height:1.45; font-size:.75rem; }
+    /* Un valor de pares que si puede partirse en varias lineas (listas largas de nombres) */
+    .lp .pares dd.partir { white-space:normal; min-width:10rem; max-width:20rem; line-height:1.45;
+                           padding:.15rem 0; }
     .lp .fechas .pares { column-gap:.45rem; }
     .lp .programacion { min-width:9.5rem; max-width:16rem; }
     .lp .programacion .item + .item { margin-top:.6rem; }
