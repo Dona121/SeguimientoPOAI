@@ -1,0 +1,22 @@
+{% comment %}La barra de arriba de cada pestana: titulo, el boton de agregar (agregar_tipo y agregar_texto), Guardar
+y los avisos. Si se da `vacio`, el texto de cuando no hay nada.{% endcomment %}
+<section class="caja">
+  <div class="barra">
+    <span class="titulo">{{ titulo_panel }}</span>
+    {% if editable %}
+    <span class="acciones">
+      {% if agregar_tipo %}<button type="button" class="boton gris" hx-get="{{ u_elegir }}?tipo={{ agregar_tipo }}" hx-include="#pf-matriz"
+              hx-target="#pf-elegir" hx-swap="innerHTML"><span class="material-symbols-outlined">add</span>{{ agregar_texto }}</button>{% endif %}
+      <button type="submit" class="boton"><span class="material-symbols-outlined">save</span>Guardar</button>
+    </span>
+    {% endif %}
+  </div>
+  {% if mensaje %}<p class="aviso ok" role="status">{{ mensaje }}</p>{% endif %}
+  {% if m.errores %}<p class="aviso mal" role="alert">{{ m.errores }} casilla{{ m.errores|pluralize }} con error (en rojo; el detalle al pasar el mouse). No se guardó nada.</p>{% endif %}
+  {% if editable %}
+  <p class="aviso pendiente" id="pf-pendiente"{% if not m.pendiente or m.errores %} hidden{% endif %}>
+    Hay cambios sin guardar{% if m.por_borrar %}: al guardar se borran {{ m.por_borrar }} valor{{ m.por_borrar|pluralize:"es" }} de lo que se quitó{% endif %}.
+  </p>
+  {% endif %}
+  {% if vacio %}<p class="vacio">{{ vacio }}{% if editable %} Agregue con el botón de arriba.{% endif %}</p>{% endif %}
+</section>

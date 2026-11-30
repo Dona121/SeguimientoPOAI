@@ -1,0 +1,55 @@
+{% extends "admin/base_site.html" %}
+{% comment %}
+Beneficiarios, indicadores MGA y fuentes de un proyecto de convocatoria (30/11/2026), en pestanas
+(?panel=beneficiarios|metas|fuentes), como la programacion de SIIFWEB y regalias: los mismos
+estilos, script y ventana de agregar. Vistas en ProyectoConvocatoriaAdmin; logica en
+convocatorias/detalle.py.
+{% endcomment %}
+{% load admin_urls %}
+
+{% block title %}{{ titulo_panel }} {{ proyecto.bpin }} | POAI{% endblock %}
+
+{% block breadcrumbs %}
+<div class="px-4">
+  <div class="container mb-6 mx-auto -my-3 lg:mb-12">
+    <ul class="flex flex-wrap text-sm">
+      <li><a href="{% url 'admin:index' %}" class="font-medium text-primary-600">Inicio</a></li>
+      <li class="mx-2">/</li>
+      <li><a href="{% url opts|admin_urlname:'changelist' %}" class="font-medium text-primary-600">{{ opts.verbose_name_plural|capfirst }}</a></li>
+      <li class="mx-2">/</li>
+      <li><a href="{% url opts|admin_urlname:'change' proyecto.pk %}" class="font-medium text-primary-600">{{ proyecto.bpin|default:proyecto.nombre|truncatechars:40 }}</a></li>
+      <li class="mx-2">/</li>
+      <li>{{ titulo_panel }}</li>
+    </ul>
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+{% include "siifweb/_programacion_estilos.html" %}
+
+<div class="pf" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+  <section class="caja">
+    <div class="cab">
+      <h2>{% if proyecto.bpin %}{{ proyecto.bpin }} - {% endif %}{{ proyecto.nombre|truncatechars:120 }}</h2>
+      <span class="dato">Convocatoria <b>{{ proyecto.convocatoria.nombre|truncatechars:80 }}</b></span>
+      <a href="{% url opts|admin_urlname:'change' proyecto.pk %}" class="border font-medium px-3 py-2 rounded-default text-sm
+         text-base-700 dark:text-base-300 dark:border-base-700" style="margin-left:auto">Volver al proyecto</a>
+    </div>
+  </section>
+
+  {% if paneles|length > 1 %}
+  <div class="flex gap-6 border-b dark:border-base-800">
+    {% for clave, titulo in paneles %}
+    <a href="?panel={{ clave }}"
+       class="pb-3 -mb-px text-sm font-medium border-b-2 {% if panel == clave %}border-primary-600 text-primary-600{% else %}border-transparent text-base-500 hover:text-base-700 dark:hover:text-base-300{% endif %}">
+      {{ titulo }}</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% include plantilla_panel %}
+  <div id="pf-elegir"></div>
+</div>
+{% include "siifweb/_programacion_script.html" %}
+{% endblock %}

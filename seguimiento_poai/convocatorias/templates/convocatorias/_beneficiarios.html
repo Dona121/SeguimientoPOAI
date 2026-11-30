@@ -1,0 +1,44 @@
+{% comment %}
+Los beneficiarios del proyecto: un numero por tipo. Agregar o quitar no guarda; Guardar deja la
+pestana como se ve. Ver beneficiarios en convocatorias/detalle.py.
+{% endcomment %}
+{% load admin_urls %}
+{% url opts|admin_urlname:'pf_matriz' proyecto.pk as u_matriz %}{% url opts|admin_urlname:'pf_guardar' proyecto.pk as u_guardar %}{% url opts|admin_urlname:'pf_elegir' proyecto.pk as u_elegir %}
+<form class="pf-matriz" id="pf-matriz" autocomplete="off"{% if editable %} hx-post="{{ u_guardar }}" hx-target="this" hx-swap="outerHTML"{% else %} onsubmit="return false"{% endif %}>
+  <div hidden>
+    <input type="hidden" name="panel" value="beneficiarios">
+    {% for x in m.tipos %}<input type="hidden" name="tipos" value="{{ x }}">{% endfor %}
+  </div>
+  {% if m.filas %}
+    {% include "convocatorias/_barra.html" with agregar_tipo="tipo" agregar_texto="Tipo de beneficiario" %}
+  {% else %}
+    {% include "convocatorias/_barra.html" with agregar_tipo="tipo" agregar_texto="Tipo de beneficiario" vacio="Sin beneficiarios." %}
+  {% endif %}
+  {% if m.filas %}
+  <section class="caja bloque">
+    <div class="tabla">
+      <table>
+        <thead><tr><th>Tipo de beneficiario</th><th class="num">Número de beneficiarios</th></tr></thead>
+        <tbody>
+          {% for f in m.filas %}
+          <tr>
+            <td class="fuente">
+              {% if editable %}<button type="button" class="quitar" title="Quitar {{ f.tipo.nombre }}" aria-label="Quitar {{ f.tipo.nombre }}"
+                hx-get="{{ u_matriz }}" hx-vals='{"quitar_tipo": "{{ f.tipo.pk }}"}' hx-include="#pf-matriz"
+                hx-target="#pf-matriz" hx-swap="outerHTML">×</button>{% endif %}
+              {{ f.tipo.nombre }}
+            </td>
+            <td class="num" style="width:12rem">
+              <input class="entrada{% if f.con %} con{% endif %}{% if f.cambio and editable %} cambio{% endif %}{% if f.error %} mal{% endif %}"
+                     name="{{ f.nombre }}" id="pf-{{ f.nombre }}" value="{{ f.texto }}" inputmode="numeric"
+                     aria-label="Número de beneficiarios: {{ f.tipo.nombre }}"
+                     {% if f.error %}title="{{ f.error }}" aria-invalid="true"{% endif %}{% if not editable %} disabled{% endif %}>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+</form>

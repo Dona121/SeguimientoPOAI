@@ -1,0 +1,76 @@
+{% comment %}
+Las fuentes del proyecto: un bloque por vigencia con sus fuentes y, por fuente, el valor
+comprometido, el pagado y la moneda. Agregar o quitar no guarda; Guardar deja la pestana como se
+ve (una fuente sin valores se borra). Ver fuentes en convocatorias/detalle.py.
+{% endcomment %}
+{% load admin_urls %}
+{% url opts|admin_urlname:'pf_matriz' proyecto.pk as u_matriz %}{% url opts|admin_urlname:'pf_guardar' proyecto.pk as u_guardar %}{% url opts|admin_urlname:'pf_elegir' proyecto.pk as u_elegir %}
+<form class="pf-matriz" id="pf-matriz" autocomplete="off"{% if editable %} hx-post="{{ u_guardar }}" hx-target="this" hx-swap="outerHTML"{% else %} onsubmit="return false"{% endif %}>
+  <div hidden>
+    <input type="hidden" name="panel" value="fuentes">
+    {% for b in m.bloques %}
+    <input type="hidden" name="vigencias" value="{{ b.vigencia }}">
+    {% for x in b.ids %}<input type="hidden" name="fuentes-{{ b.vigencia }}" value="{{ x }}">{% endfor %}
+    {% endfor %}
+  </div>
+  {% if m.bloques %}
+    {% include "convocatorias/_barra.html" with agregar_tipo="vigencia" agregar_texto="Vigencia" %}
+  {% else %}
+    {% include "convocatorias/_barra.html" with agregar_tipo="vigencia" agregar_texto="Vigencia" vacio="Sin vigencias." %}
+  {% endif %}
+
+  {% for b in m.bloques %}
+  <section class="caja bloque">
+    <div class="barra">
+      <span class="titulo">Vigencia {{ b.vigencia }}
+        {% if editable %}<button type="button" class="quitar" title="Quitar la vigencia {{ b.vigencia }}" aria-label="Quitar la vigencia {{ b.vigencia }}"
+          hx-get="{{ u_matriz }}" hx-vals='{"quitar_vigencia": "{{ b.vigencia }}"}' hx-include="#pf-matriz"
+          hx-target="#pf-matriz" hx-swap="outerHTML">×</button>{% endif %}
+      </span>
+      {% if editable %}
+      <span class="acciones">
+        <button type="button" class="boton gris" hx-get="{{ u_elegir }}?tipo=fuente&en={{ b.vigencia }}" hx-include="#pf-matriz"
+                hx-target="#pf-elegir" hx-swap="innerHTML"><span class="material-symbols-outlined">add</span>Fuente</button>
+      </span>
+      {% endif %}
+    </div>
+    {% if b.filas %}
+    <div class="tabla">
+      <table>
+        <thead><tr><th>Fuente</th><th class="num">Valor comprometido</th><th class="num">Valor pagado</th><th>Moneda</th></tr></thead>
+        <tbody>
+          {% for f in b.filas %}
+          <tr>
+            <td class="fuente">
+              {% if editable %}<button type="button" class="quitar" title="Quitar la fuente {{ f.fuente.nombre }} de {{ b.vigencia }}"
+                aria-label="Quitar la fuente {{ f.fuente.nombre }} de {{ b.vigencia }}"
+                hx-get="{{ u_matriz }}" hx-vals='{"quitar_fuente": "{{ f.fuente.pk }}", "en": "{{ b.vigencia }}"}' hx-include="#pf-matriz"
+                hx-target="#pf-matriz" hx-swap="outerHTML">×</button>{% endif %}
+              {% if f.fuente.codigo %}<b>{{ f.fuente.codigo }}</b>{{ f.fuente.nombre }}{% else %}{{ f.fuente.nombre }} <span class="clase-fuente">{{ f.fuente.etiqueta }}</span>{% endif %}
+            </td>
+            {% for c in f.casillas %}
+            <td class="num" style="width:11rem">
+              <input class="entrada{% if c.con %} con{% endif %}{% if c.cambio and editable %} cambio{% endif %}{% if c.error %} mal{% endif %}"
+                     name="{{ c.nombre }}" id="pf-{{ c.nombre }}" value="{{ c.texto }}" inputmode="decimal"
+                     aria-label="Vigencia {{ b.vigencia }}, fuente {{ f.fuente.nombre }}, {{ c.etiqueta }}"
+                     {% if c.error %}title="{{ c.error }}" aria-invalid="true"{% endif %}{% if not editable %} disabled{% endif %}>
+            </td>
+            {% endfor %}
+            <td style="width:13rem">
+              <select class="entrada{% if f.moneda.cambio and editable %} cambio{% endif %}" name="{{ f.moneda.nombre }}" style="text-align:left"
+                      aria-label="Vigencia {{ b.vigencia }}, fuente {{ f.fuente.nombre }}, moneda"
+                      onchange="var a = document.getElementById('pf-pendiente'); if (a) { a.hidden = false; } this.classList.add('cambio');"{% if not editable %} disabled{% endif %}>
+                {% for valor, nombre in m.monedas %}<option value="{{ valor }}"{% if valor == f.moneda.valor %} selected{% endif %}>{{ nombre }}</option>{% endfor %}
+              </select>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="vacio">Sin fuentes.</p>
+    {% endif %}
+  </section>
+  {% endfor %}
+</form>

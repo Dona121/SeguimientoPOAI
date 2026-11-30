@@ -155,23 +155,98 @@ class LasListas(Datos):
         nueva = Convocatoria.objects.get(nombre="Convocatoria nueva")
         self.assertEqual((nueva.monto, list(nueva.paises.all())), (Decimal("250000.50"), [self.pais]))
 
-    def test_el_proyecto_lleva_sus_pestanas_y_el_comentario_queda_a_nombre_de_quien_lo_escribe(self):
+    def test_el_comentario_queda_a_nombre_de_quien_lo_escribe(self):
         url = reverse("admin:convocatorias_proyectoconvocatoria_change", args=(self.proyecto.pk,))
-        formulario = self.client.get(url)
-        for texto in ("Beneficiarios", "Indicadores MGA", "Fuentes de financiación", "Comentarios"):
-            self.assertContains(formulario, texto)
-        datos = {"nombre": self.proyecto.nombre, "convocatoria": self.abierta.pk, "bpin": self.proyecto.bpin,
-                 "dependencia": self.dependencia.pk, "responsable": self.responsable.pk}
-        for prefijo in ("beneficiarios", "metas", "fuentes", "comentarios"):
-            datos.update({f"{prefijo}-TOTAL_FORMS": "0", f"{prefijo}-INITIAL_FORMS": "0"})
-        datos.update({"comentarios-TOTAL_FORMS": "1", "comentarios-0-texto": "Falta la carta de aval",
-                      "metas-TOTAL_FORMS": "1", "metas-0-vigencia": "2026", "metas-0-meta": self.meta.pk,
-                      "metas-0-valor": "4"})
-        respuesta = self.client.post(url, datos)
+        self.assertContains(self.client.get(url), "Comentarios")
+        respuesta = self.client.post(url, {
+            "nombre": self.proyecto.nombre, "convocatoria": self.abierta.pk, "bpin": self.proyecto.bpin,
+            "dependencia": self.dependencia.pk, "responsable": self.responsable.pk,
+            "comentarios-TOTAL_FORMS": "1", "comentarios-INITIAL_FORMS": "0",
+            "comentarios-0-texto": "Falta la carta de aval"})
         self.assertEqual(respuesta.status_code, 302, respuesta.content.decode()[:3000])
         comentario = ComentarioProyectoConvocatoria.objects.get()
         self.assertEqual((comentario.texto, comentario.usuario), ("Falta la carta de aval", self.admin))
-        self.assertEqual(MetaProyectoConvocatoria.objects.get().meta, self.meta)
+
+
+class PantallaDelProyecto(Datos):
+    """Beneficiarios, indicadores MGA y fuentes: una pantalla con pestanas, como la programacion de
+    SIIFWEB y regalias (antes eran pestanas en linea del formulario)."""
+
+    def setUp(self):
+        self.client.force_login(self.admin)
+        pk = self.proyecto.pk
+        self.url = reverse("admin:convocatorias_proyectoconvocatoria_programacion", args=(pk,))
+        self.matriz = reverse("admin:convocatorias_proyectoconvocatoria_pf_matriz", args=(pk,))
+        self.guardar = reverse("admin:convocatorias_proyectoconvocatoria_pf_guardar", args=(pk,))
+        self.elegir = reverse("admin:convocatorias_proyectoconvocatoria_pf_elegir", args=(pk,))
+        self.familias = TipoBeneficiario.objects.create(nombre="Familias")
+
+    def test_un_boton_programacion_con_tres_pestanas(self):
+        formulario = self.client.get(reverse("admin:convocatorias_proyectoconvocatoria_change", args=(self.proyecto.pk,)))
+        self.assertContains(formulario, self.url)
+        self.assertContains(formulario, "Programación")
+        self.assertNotContains(formulario, "beneficiarios-TOTAL_FORMS")             # ya no van en linea
+        self.assertContains(self.client.get(self.url), 'name="panel" value="beneficiarios"')    # la primera
+        for panel in ("beneficiarios", "metas", "fuentes"):
+            with self.subTest(panel=panel):
+                pagina = self.client.get(self.url, {"panel": panel})
+                self.assertEqual(pagina.status_code, 200)
+                self.assertContains(pagina, f'name="panel" value="{panel}"')
+                self.assertContains(pagina, "Volver al proyecto")
+                for titulo in ("Beneficiarios", "Indicadores MGA", "Fuentes de financiación"):
+                    self.assertContains(pagina, titulo)
+
+    def test_beneficiarios(self):
+        agregado = self.client.get(self.matriz, {"panel": "beneficiarios", "agregar_tipo": self.familias.pk})
+        self.assertContains(agregado, f'name="v-{self.familias.pk}"')
+        self.assertFalse(BeneficiarioProyecto.objects.exists())                     # agregar no guarda
+        datos = {"panel": "beneficiarios", "tipos": [self.familias.pk]}
+        self.assertContains(self.client.post(self.guardar, {**datos, f"v-{self.familias.pk}": "1.250"}),
+                            "1 casilla con error")
+        self.assertContains(self.client.post(self.guardar, {**datos, f"v-{self.familias.pk}": "1250"}),
+                            "Guardado: 1 nuevos.")
+        self.assertEqual(BeneficiarioProyecto.objects.get().numero, 1250)
+        self.assertContains(self.client.post(self.guardar, {**datos, f"v-{self.familias.pk}": ""}), "Guardado: 1 borrados.")
+
+    def test_indicadores_mga_por_vigencia(self):
+        nueva = self.client.get(self.matriz, {"panel": "metas", "agregar_vigencia": 2026})
+        self.assertContains(nueva, "Vigencia 2026")
+        con_meta = self.client.get(self.matriz, {"panel": "metas", "vigencias": [2026], "en": 2026,
+                                                 "agregar_meta": self.meta.pk})
+        self.assertContains(con_meta, f'name="v-2026-{self.meta.pk}"')
+        datos = {"panel": "metas", "vigencias": [2026], "metas-2026": [self.meta.pk]}
+        self.assertContains(self.client.post(self.guardar, {**datos, f"v-2026-{self.meta.pk}": "-1"}), "1 casilla con error")
+        self.assertContains(self.client.post(self.guardar, {**datos, f"v-2026-{self.meta.pk}": "3.5"}), "Guardado: 1 nuevos.")
+        self.assertEqual(MetaProyectoConvocatoria.objects.get().valor, Decimal("3.5"))
+        abierta = self.client.get(self.url, {"panel": "metas"})
+        self.assertContains(abierta, f'value="3.5"')
+
+    def test_fuentes_con_moneda(self):
+        datos = {"panel": "fuentes", "vigencias": [2026], "fuentes-2026": [self.fuente.pk]}
+        f = self.fuente.pk
+        respuesta = self.client.post(self.guardar, {**datos, f"c-2026-{f}": "200000", f"p-2026-{f}": "50000.5",
+                                                    f"m-2026-{f}": "USD"})
+        self.assertContains(respuesta, "Guardado: 1 nuevos.")
+        fila = FuenteProyectoConvocatoria.objects.get()
+        self.assertEqual((fila.valor_comprometido, fila.valor_pagado, fila.moneda), (Decimal(200000), Decimal("50000.5"), "USD"))
+        self.assertContains(self.client.post(self.guardar, {**datos, f"c-2026-{f}": "1", f"m-2026-{f}": "XXX"}),
+                            "1 casilla con error")
+        self.assertContains(self.client.post(self.guardar, {**datos, f"m-2026-{f}": "USD"}), "Guardado: 1 borrados.")
+
+    def test_la_ventana_de_agregar(self):
+        metas = self.client.get(self.elegir, {"panel": "metas", "vigencias": [2026], "tipo": "meta", "en": 2026,
+                                              "q": self.meta.codigo})
+        self.assertContains(metas, "Agregar una meta del plan a 2026")
+        self.assertContains(metas, f"<b>{self.meta.codigo}</b>")
+        self.assertContains(metas, "agregar_meta")
+        tipos = self.client.get(self.elegir, {"panel": "beneficiarios", "tipo": "tipo"})
+        self.assertContains(tipos, "Familias")
+        self.assertContains(tipos, reverse("admin:convocatorias_tipobeneficiario_add"))
+        fuentes = self.client.get(self.elegir, {"panel": "fuentes", "vigencias": [2026], "tipo": "fuente", "en": 2026,
+                                                "q": "libre destinación", "solo": "resultados"})
+        self.assertContains(fuentes, "Ingresos corrientes de libre destinación")
+        sin_vigencia = self.client.get(self.elegir, {"panel": "fuentes", "tipo": "fuente"})
+        self.assertEqual(sin_vigencia.status_code, 400)
 
 
 class ElRol(Datos):
@@ -207,6 +282,14 @@ class ElRol(Datos):
                 respuesta = self.client.get(reverse("admin:autocomplete"), {
                     "app_label": "convocatorias", "model_name": modelo, "field_name": campo, "term": ""})
                 self.assertEqual(respuesta.status_code, 200)
+
+    def test_edita_beneficiarios_metas_y_fuentes(self):
+        url = reverse("admin:convocatorias_proyectoconvocatoria_programacion", args=(self.proyecto.pk,))
+        self.assertContains(self.client.get(url, {"panel": "metas"}), ">Guardar<")
+        guardar = reverse("admin:convocatorias_proyectoconvocatoria_pf_guardar", args=(self.proyecto.pk,))
+        respuesta = self.client.post(guardar, {"panel": "metas", "vigencias": [2026], "metas-2026": [self.meta.pk],
+                                               f"v-2026-{self.meta.pk}": "2"})
+        self.assertContains(respuesta, "Guardado: 1 nuevos.")
 
     def test_no_abre_siifweb_cuipo_ni_regalias(self):
         for nombre in ("admin:siifweb_proyecto_changelist", "admin:cuipo_corteejecuciongastos_changelist",

@@ -939,9 +939,13 @@ con la dependencia, los sectores, los municipios, las metas del plan y las fuent
   abierta, proxima, cerrada o fechas incompletas.
 - **Proyecto:** convocatoria, nombre, BPIN (solo un dato: no es el proyecto de SIIFWEB),
   dependencia, responsable, municipios, aliados y las fechas de postulacion, subsanacion y
-  resultados; la etapa es el ultimo paso con fecha. En pestanas: beneficiarios por tipo,
-  indicadores MGA (meta del plan por vigencia), fuentes por vigencia (comprometido y pagado, con
-  moneda) y comentarios, que guardan quien los escribio.
+  resultados; la etapa es el ultimo paso con fecha. Los comentarios van en una pestana del
+  formulario y guardan quien los escribio.
+- **Programacion del proyecto** (boton del detalle, `<id>/programacion/`): una pantalla con tres
+  pestanas, como la programacion de SIIFWEB y regalias (sus estilos y su ventana de agregar):
+  beneficiarios (un numero por tipo), indicadores MGA (por vigencia, la meta del plan y el valor) y
+  fuentes (por vigencia, comprometido, pagado y moneda). Nada se guarda hasta oprimir Guardar; con
+  un error en una casilla no se guarda nada. Logica en `convocatorias/detalle.py`.
 - **Listas propias** (`convocatorias/lista.py`), como las de proyectos: arriba, cuantas
   convocatorias hay por estado y cuantos proyectos por etapa; filtros por estado, dependencia,
   segmento, sector y pais, y por etapa, convocatoria, dependencia y responsable.

@@ -9,7 +9,7 @@
 {% empty %}
 <p class="nota">{% if texto %}Nada coincide con «{{ texto }}».{% else %}No hay más para agregar.{% endif %}</p>
 {% endfor %}
-{% if tipo == "entidad" %}<p class="nota"><a href="{% url 'admin:siifweb_entidadaportante_add' %}" target="_blank" rel="noopener" style="border-bottom:1px solid currentColor; padding-bottom:1px"><b>Agregar entidad aportante</b></a></p>{% endif %}
+{% if tipo == "entidad" %}<p class="nota"><a href="{% url 'admin:siifweb_entidadaportante_add' %}" target="_blank" rel="noopener" style="border-bottom:1px solid currentColor; padding-bottom:1px"><b>Agregar entidad aportante</b></a></p>{% elif enlace_agregar %}<p class="nota"><a href="{{ enlace_agregar.0 }}" target="_blank" rel="noopener" style="border-bottom:1px solid currentColor; padding-bottom:1px"><b>{{ enlace_agregar.1 }}</b></a></p>{% endif %}
 {% if paginas > 1 %}
 <div class="paginas">
   <button type="button" class="boton gris"{% if pagina <= 1 %} disabled{% endif %}

@@ -1243,3 +1243,22 @@ de convocatorias y proyectos de la app del equipo (`Estudio/Django/convocatorias
 
 **Pruebas.** `convocatorias/tests/test_convocatorias.py`: reglas de los modelos, listas, filtros,
 formulario con pestanas, autor de los comentarios y el rol.
+
+## 38. Programacion del proyecto de convocatorias en pantalla propia (30 de noviembre)
+
+Pedido del usuario: los beneficiarios, los indicadores MGA y las fuentes de financiacion del
+proyecto de convocatorias, que eran pestanas en linea del formulario, en una vista propia como la
+programacion fisica y financiera de regalias y SIIFWEB, con un solo boton "Programacion".
+
+- **Pantalla:** `<id>/programacion/` con tres pestanas (`?panel=beneficiarios|metas|fuentes`).
+  Beneficiarios: un numero entero por tipo. Indicadores MGA: bloques por vigencia con la meta del
+  plan, su unidad y el valor. Fuentes: bloques por vigencia con comprometido, pagado y moneda; una
+  fuente sin valores se borra. Agregar o quitar no guarda; Guardar deja la pestana como se ve.
+- **Codigo:** `convocatorias/detalle.py` (logica) y las vistas en `ProyectoConvocatoriaAdmin`
+  (`programacion`, `pf_matriz`, `pf_guardar`, `pf_elegir`). Reutiliza de la programacion la ventana
+  de agregar (que ahora acepta `titulo`, `placeholder` y `enlace_agregar`) y los estilos y el
+  script, que pasaron a `siifweb/_programacion_estilos.html` y `siifweb/_programacion_script.html`.
+- **Formulario del proyecto:** quedan General y Comentarios. Sin migraciones.
+
+**Pruebas.** En `convocatorias/tests/test_convocatorias.py`, la clase `PantallaDelProyecto`.
+

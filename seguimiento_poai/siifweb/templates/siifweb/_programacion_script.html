@@ -1,0 +1,20 @@
+{% comment %}Esc cierra la ventana de agregar, digitar marca la casilla y el aviso de cambios sin guardar, y
+salir con cambios pide confirmar. Lo usan las mismas pantallas que _programacion_estilos.html.{% endcomment %}
+<script>
+  // Esc cierra la ventana de agregar
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { document.getElementById("pf-elegir").innerHTML = ""; }
+  });
+  // Al digitar: la casilla queda marcada y aparece el aviso de cambios sin guardar
+  document.addEventListener("input", function (e) {
+    if (!e.target.matches("#pf-matriz input.entrada")) { return; }
+    e.target.classList.add("cambio");
+    var aviso = document.getElementById("pf-pendiente");
+    if (aviso) { aviso.hidden = false; }
+  });
+  // Salir de la pagina con cambios sin guardar pide confirmar
+  window.addEventListener("beforeunload", function (e) {
+    var aviso = document.getElementById("pf-pendiente");
+    if (aviso && !aviso.hidden) { e.preventDefault(); e.returnValue = ""; }
+  });
+</script>
