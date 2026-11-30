@@ -1,0 +1,47 @@
+{% extends "siifweb/lista/base.html" %}
+{% comment %}
+Lista de proyectos de convocatorias (30/11/2026), como las de proyectos de SIIFWEB y regalias. La
+tabla, los estilos y los conteos de arriba son los de siifweb/lista/; aqui van las columnas. Datos
+en convocatorias.lista.ListaDeProyectosConvocatoria.datos_de_la_lista.
+{% endcomment %}
+
+{% block cabecera %}
+  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Proyecto" enlaces=orden.proyecto %}</th>
+  <th>Dependencia y responsable</th>
+  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Trazabilidad" enlaces=orden.fechas %}</th>
+  <th>Beneficiarios</th>
+  <th>Indicadores MGA</th>
+  <th>Fuentes</th>
+{% endblock %}
+
+{% block fila %}
+  <td class="proyecto">
+    {% if p.bpin %}<div class="linea"><a href="{{ p.url }}" class="bpin">{{ p.bpin }}</a></div>{% endif %}
+    <a href="{{ p.url }}" class="nombre" title="{{ p.nombre }}">{{ p.nombre }}</a>
+    <div class="gris"><a href="{{ p.url_convocatoria }}" title="{{ p.convocatoria.nombre }}">{{ p.convocatoria.nombre|truncatechars:80 }}</a></div>
+  </td>
+  <td>
+    <div>{{ p.dependencia|default:"-" }}</div>
+    <div class="gris">{{ p.responsable|default:"" }}</div>
+  </td>
+  <td>
+    <div class="resalto">{{ p.etapa }}</div>
+    {% include "siifweb/lista/_fechas.html" with fechas=p.fechas %}
+  </td>
+  <td>
+    {% if p.beneficiarios_texto %}
+    <dl class="pares">
+      {% for tipo, numero in p.beneficiarios_texto %}<dt>{{ tipo }}</dt><dd>{{ numero }}</dd>{% endfor %}
+    </dl>
+    {% endif %}
+  </td>
+  <td class="programacion">{% include "siifweb/lista/_programacion.html" with programacion=p.metas_texto %}</td>
+  <td class="programacion">
+    {% for etiqueta, nombre, vigencia, comprometido, pagado in p.fuentes_texto %}
+      <div class="item">
+        <div class="texto" title="{{ etiqueta }} - {{ nombre }}">{{ etiqueta }} - {{ nombre }}</div>
+        <div class="valores-vigencia">{{ vigencia }}{% if comprometido %} - comprometido {{ comprometido }}{% endif %}{% if pagado %} - pagado {{ pagado }}{% endif %}</div>
+      </div>
+    {% endfor %}
+  </td>
+{% endblock %}

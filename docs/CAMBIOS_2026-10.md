@@ -1207,3 +1207,39 @@ proyectos formulados con indicadores que no estan en pdd".
 
 **Pruebas.** `siifweb/tests/test_programacion_financiera.py` reescrita por producto e indicador
 (con una prueba de un indicador que no esta en el plan); ajustada `test_lista_proyectos.py`.
+
+## 37. Modulo de convocatorias (app `convocatorias`, 30 de noviembre)
+
+En la rama `modulo-convocatorias`, desde `main`. Pedido del usuario: una app aparte con los modelos
+de convocatorias y proyectos de la app del equipo (`Estudio/Django/convocatorias`, app
+`contenido`), adaptada a este sistema.
+
+- **Cambios a los modelos (decisiones del usuario):**
+  - la dependencia es `siifweb.DependenciaResponsable` (varias en la convocatoria, una en el
+    proyecto); los sectores, `siifweb.SectorMGA`;
+  - la ubicacion pasa a paises (catalogo `Pais`); quienes pueden participar y el publico
+    priorizado, de texto a catalogos (`Participante` y `Publico`);
+  - los indicadores MGA del proyecto van por meta del plan (`siifweb.MetaIndicador`), y las
+    fuentes son las del listado unico (`siifweb.Fuente`);
+  - los valores (monto, comprometido y pagado) son `Decimal(20,5)` con un campo de moneda (COP,
+    USD, EUR), sin la libreria djmoney.
+- **Adaptaciones al sistema:** los municipios son `siifweb.Municipio`; la vigencia, las del
+  sistema (`listado_vigencias_metas`) y no un catalogo; los catalogos propios de la app original
+  (dependencias, sectores, municipios, vigencias, indicadores y fuentes) no se traen; el estado
+  de la convocatoria (abierta, proxima, cerrada o fechas incompletas) y la etapa del proyecto
+  (el ultimo paso con fecha) se calculan, no se guardan; una convocatoria con proyectos no se
+  borra; los comentarios guardan quien los escribio. Nombres en singular: `Convocatoria`,
+  `ProyectoConvocatoria`, `BeneficiarioProyecto`, `MetaProyectoConvocatoria`,
+  `FuenteProyectoConvocatoria`, `ComentarioProyectoConvocatoria`, `TipoBeneficiario`...
+- **Pantallas:** solo el admin (decision del usuario). Convocatorias y proyectos con lista propia,
+  como las de proyectos de SIIFWEB y regalias, con conteos por estado y por etapa; el proyecto
+  lleva en pestanas beneficiarios, indicadores MGA, fuentes y comentarios. Los reportes publicos y
+  la tarjeta de la convocatoria de la app original quedan para despues.
+- **Acceso:** el rol Convocatorias (migracion `0002`) ve todo el modulo (la app original filtraba
+  por las dependencias del usuario). Agrega, cambia y ve convocatorias, proyectos y catalogos;
+  no borra convocatorias ni proyectos. De SIIFWEB solo ve lo que piden los campos.
+- **Datos:** la app original solo tenia datos de prueba (2 convocatorias, 2 proyectos): no se
+  migran.
+
+**Pruebas.** `convocatorias/tests/test_convocatorias.py`: reglas de los modelos, listas, filtros,
+formulario con pestanas, autor de los comentarios y el rol.

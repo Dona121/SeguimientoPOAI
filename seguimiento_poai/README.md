@@ -927,6 +927,29 @@ en `docs/PLAN_REGALIAS_CONSOLIDACION.md`. Desde el 27/11/2026 esta en la rama `r
   (sector MGA, dependencia, municipio y los productos e indicadores del catalogo PIIP). Fuera de
   la app solo toca `config/settings.py` (`INSTALLED_APPS` y la seccion Regalias del menu).
 
+## Convocatorias (app `convocatorias`)
+
+Modulo aparte (30/11/2026) para las convocatorias a las que el departamento puede presentar
+proyectos y los proyectos que presenta. Los modelos vienen de la app de convocatorias del equipo,
+con la dependencia, los sectores, los municipios, las metas del plan y las fuentes de `siifweb`.
+
+- **Convocatoria:** nombre, objetivo, contacto y enlaces; fechas de apertura y cierre; monto (si
+  lo especifica, valor y moneda); dependencias, aliados, segmentos, sectores MGA y paises; que
+  ofrece, quienes pueden participar y publico priorizado; imagen. El estado sale de las fechas:
+  abierta, proxima, cerrada o fechas incompletas.
+- **Proyecto:** convocatoria, nombre, BPIN (solo un dato: no es el proyecto de SIIFWEB),
+  dependencia, responsable, municipios, aliados y las fechas de postulacion, subsanacion y
+  resultados; la etapa es el ultimo paso con fecha. En pestanas: beneficiarios por tipo,
+  indicadores MGA (meta del plan por vigencia), fuentes por vigencia (comprometido y pagado, con
+  moneda) y comentarios, que guardan quien los escribio.
+- **Listas propias** (`convocatorias/lista.py`), como las de proyectos: arriba, cuantas
+  convocatorias hay por estado y cuantos proyectos por etapa; filtros por estado, dependencia,
+  segmento, sector y pais, y por etapa, convocatoria, dependencia y responsable.
+- **Catalogos** que mantiene el equipo: paises, quienes pueden participar, publicos priorizados,
+  segmentos, aliados y su clasificacion, responsables y tipos de beneficiario.
+- Fuera de la app solo toca `config/settings.py` (`INSTALLED_APPS` y la seccion Convocatorias del
+  menu).
+
 ## Roles y permisos
 
 Dos grupos que crea la migracion `0009`, para no repartir permisos a mano:
@@ -978,6 +1001,15 @@ El rol **Regalias** lo crean las migraciones `regalias/0003`, `0006`, `0009` y `
   programacion. En el menu solo ve la seccion Regalias.
 
 Se prueba en `regalias/tests/test_roles.py`.
+
+El rol **Convocatorias** lo crea la migracion `convocatorias/0002`.
+- **Lo que hace:** ve, agrega y edita convocatorias, proyectos y los catalogos del modulo; en el
+  proyecto, agrega y quita beneficiarios, indicadores MGA, fuentes y comentarios.
+- **De SIIFWEB:** solo ve dependencias responsables, sectores MGA, municipios, metas del plan y
+  fuentes, porque los piden los campos. En el menu ve la seccion Convocatorias y Metas.
+- **No borra** convocatorias ni proyectos. Ve todo el modulo, no solo lo de su dependencia.
+
+Se prueba en `convocatorias/tests/test_convocatorias.py`.
 
 ## Estructura
 

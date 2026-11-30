@@ -1,0 +1,50 @@
+{% extends "siifweb/lista/base.html" %}
+{% comment %}
+Lista de convocatorias (30/11/2026), como las de proyectos. La tabla, los estilos y los conteos de
+arriba son los de siifweb/lista/; aqui van las columnas. Datos en
+convocatorias.lista.ListaDeConvocatorias.datos_de_la_lista.
+{% endcomment %}
+
+{% block cabecera %}
+  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Convocatoria" enlaces=orden.convocatoria %}</th>
+  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Fechas y estado" enlaces=orden.fechas %}</th>
+  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Monto" enlaces=orden.monto %}</th>
+  <th>Clasificación</th>
+  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Proyectos" enlaces=orden.proyectos %}</th>
+{% endblock %}
+
+{% block fila %}
+  <td class="proyecto">
+    <a href="{{ p.url }}" class="nombre" title="{{ p.nombre }}">{{ p.nombre }}</a>
+    {% if p.dependencias_texto %}<div class="gris oscuro">{{ p.dependencias_texto }}</div>{% endif %}
+    {% if p.enlace_convocatoria %}<div class="gris"><a href="{{ p.enlace_convocatoria }}" target="_blank" rel="noopener" class="corto">Enlace de la convocatoria</a></div>{% endif %}
+  </td>
+  <td>
+    <dl class="pares">
+      <dt>Apertura</dt><dd>{{ p.fecha_apertura|date:"d/m/Y"|default:"-" }}</dd>
+      <dt>Cierre</dt><dd>{{ p.fecha_cierre|date:"d/m/Y H:i"|default:"-" }}</dd>
+    </dl>
+    <div class="resalto">{{ p.estado_texto }}</div>
+    {% if p.dias is not None %}<div class="gris">{% if p.dias == 0 %}Cierra hoy{% else %}{{ p.dias }} día{{ p.dias|pluralize }} para el cierre{% endif %}</div>{% endif %}
+  </td>
+  <td class="sin-cortar">
+    {% if p.monto_texto %}<div>{{ p.monto_texto }}</div>{% else %}<div class="gris">No especifica</div>{% endif %}
+    {% if p.observaciones_monto %}<div class="gris" style="white-space:normal;max-width:14rem">{{ p.observaciones_monto|truncatechars:90 }}</div>{% endif %}
+  </td>
+  <td>
+    {% if p.clasificacion %}
+    <dl class="pares">
+      {% for nombre, texto in p.clasificacion %}<dt>{{ nombre }}</dt><dd>{{ texto }}</dd>{% endfor %}
+    </dl>
+    {% endif %}
+  </td>
+  <td>
+    {% if p.lista_proyectos %}
+      <div>{{ p.n_proyectos }} proyecto{{ p.n_proyectos|pluralize }} - {{ p.n_postulados }} postulado{{ p.n_postulados|pluralize }}</div>
+      {% for nombre, url in p.lista_proyectos %}<div class="gris corto" style="max-width:16rem"><a href="{{ url }}" title="{{ nombre }}">{{ nombre }}</a></div>{% endfor %}
+      {% if p.mas_proyectos %}<div class="gris">y {{ p.mas_proyectos }} más</div>{% endif %}
+    {% else %}
+      <div class="gris">Sin proyectos</div>
+    {% endif %}
+  </td>
+{% endblock %}

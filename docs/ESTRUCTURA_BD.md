@@ -514,3 +514,23 @@ seguimiento que arma el Streamlit de consolidación. Diseño completo en
   - plazo del contrato: `Decimal(8,2)`.
 - **Historial:** todo lo que guarda un proyecto pasa por `regalias/servicios.py`, que compara
   los valores como texto y deja una fila de `CambioProyectoRegalias` por campo que cambió.
+
+## 13. Convocatorias (noviembre de 2026)
+
+App `convocatorias`: las convocatorias y los proyectos que el departamento les presenta. Todos
+heredan `Fechas`.
+
+| modelo | llave natural | relaciones |
+|---|---|---|
+| `Pais`, `Participante`, `Publico`, `Segmento`, `ClasificacionAliado`, `Responsable`, `TipoBeneficiario` | `nombre` | catalogos que mantiene el equipo |
+| `Aliado` | `nombre` | → `ClasificacionAliado` (PROTECT, opcional) |
+| `Convocatoria` | — | M2M a `siifweb.DependenciaResponsable`, `Aliado`, `Segmento`, `siifweb.SectorMGA`, `Pais`, `Participante` y `Publico`; `monto` Decimal(20,5) con `moneda` (COP, USD, EUR) y `estado_monto` (especifica o no); `imagen` |
+| `ProyectoConvocatoria` | — | → `Convocatoria` (PROTECT), → `siifweb.DependenciaResponsable` y → `Responsable` (PROTECT); M2M a `siifweb.Municipio` y `Aliado`; cuatro fechas de trazabilidad |
+| `BeneficiarioProyecto` | (`proyecto`, `tipo`) | → `ProyectoConvocatoria` (CASCADE), → `TipoBeneficiario` (PROTECT); `numero` |
+| `MetaProyectoConvocatoria` | (`proyecto`, `vigencia`, `meta`) | → `ProyectoConvocatoria` (CASCADE), → `siifweb.MetaIndicador` (PROTECT); `valor` Decimal(20,5) |
+| `FuenteProyectoConvocatoria` | (`proyecto`, `vigencia`, `fuente`) | → `ProyectoConvocatoria` (CASCADE), → `siifweb.Fuente` (PROTECT); `valor_comprometido` y `valor_pagado` Decimal(20,5) con `moneda` |
+| `ComentarioProyectoConvocatoria` | — | → `ProyectoConvocatoria` (CASCADE), → `usuario` (SET_NULL: quien lo escribio) |
+
+- El estado de la convocatoria y la etapa del proyecto no se guardan: salen de las fechas.
+- Una convocatoria con proyectos no se borra (PROTECT); borrar un proyecto borra lo de sus
+  pestanas.
