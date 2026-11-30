@@ -25,7 +25,7 @@ def valor_con_moneda(valor, moneda):
 
 
 class ListaDeConvocatorias(ListaPropiaMixin):
-    """Columnas: convocatoria (nombre, convocantes, dependencias y enlace), fechas y estado, monto,
+    """Columnas: convocatoria (carpeta de la ficha, nombre, convocantes, dependencias y enlace), fechas y estado, monto,
     clasificacion (segmentos, sectores y paises) y proyectos (cuantos y cuales)."""
     change_list_template = "convocatorias/convocatorias_lista.html"
     ORDEN_POR_COLUMNA = {
@@ -41,6 +41,7 @@ class ListaDeConvocatorias(ListaPropiaMixin):
         for c in convocatorias:
             c.estado_texto = c.estado()
             c.dias = c.dias_para_el_cierre() if c.estado_texto == Convocatoria.ABIERTA else None
+            c.url_ficha = reverse("admin:convocatorias_convocatoria_ficha", args=(c.pk,))
             c.convocantes_texto = nombres_cortos([a.nombre for a in c.convocantes.all()])
             c.dependencias_texto = nombres_cortos([d.nombre for d in c.dependencias.all()])
             c.monto_texto = valor_con_moneda(c.monto, c.moneda)
@@ -62,7 +63,7 @@ class ListaDeConvocatorias(ListaPropiaMixin):
 
 
 class ListaDeProyectosConvocatoria(ListaPropiaMixin):
-    """Columnas: proyecto (BPIN, nombre y convocatoria), dependencia y responsable, trazabilidad
+    """Columnas: proyecto (BPIN, carpeta de la ficha, nombre y convocatoria), dependencia y responsable, trazabilidad
     (fechas y etapa), beneficiarios, indicadores MGA (meta del plan por vigencia) y fuentes."""
     change_list_template = "convocatorias/proyectos_lista.html"
     ORDEN_POR_COLUMNA = {
@@ -79,6 +80,7 @@ class ListaDeProyectosConvocatoria(ListaPropiaMixin):
                                  "fuentes__fuente")
         for p in proyectos:
             p.url_convocatoria = reverse("admin:convocatorias_convocatoria_change", args=(p.convocatoria_id,))
+            p.url_ficha = reverse("admin:convocatorias_proyectoconvocatoria_ficha", args=(p.pk,))
             # Debajo de la etapa, solo los pasos con fecha: (nombre corto, nombre completo, fecha)
             p.fechas = [(corto, completo, getattr(p, campo)) for campo, corto, completo in self.FECHAS
                         if getattr(p, campo)]

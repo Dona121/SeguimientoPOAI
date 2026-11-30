@@ -1,0 +1,21 @@
+{% comment %}
+Las secciones del formulario en la ficha (convocatorias/ficha.py): una caja por seccion, con el campo a
+la izquierda y lo diligenciado. Los enlaces que empiezan por / son del sistema y abren en la misma
+pagina; los demas, en otra pestana. Va en la pagina y en la ventana de cada proyecto.
+{% endcomment %}
+{% for titulo, filas in secciones %}
+<div class="bg-white border rounded-default shadow-xs dark:bg-base-900 dark:border-base-800">
+  <div class="border-b px-4 py-3 dark:border-base-800">
+    <h2 class="font-semibold text-base text-base-900 dark:text-base-100">{{ titulo }}</h2>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm datos-ficha">
+      <tbody>
+        {% for etiqueta, texto, enlace in filas %}
+        <tr><th>{{ etiqueta }}</th><td>{% if not texto %}-{% elif enlace %}<a href="{{ enlace }}" class="text-primary-600"{% if enlace|slice:":1" != "/" %} target="_blank" rel="noopener"{% endif %}>{{ texto }}</a>{% else %}{{ texto|linebreaksbr }}{% endif %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endfor %}

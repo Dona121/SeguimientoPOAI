@@ -15,6 +15,9 @@ convocatorias.lista.ListaDeConvocatorias.datos_de_la_lista.
 
 {% block fila %}
   <td class="proyecto">
+    {# La carpeta abre la ficha, como la de contratos en regalias #}
+    <div class="linea"><a href="{{ p.url_ficha }}" class="carpeta" title="Ficha de la convocatoria">
+      <span class="material-symbols-outlined">folder_open</span>Ficha</a></div>
     <a href="{{ p.url }}" class="nombre" title="{{ p.nombre }}">{{ p.nombre }}</a>
     {% if p.convocantes_texto %}<div class="gris oscuro">Convoca: {{ p.convocantes_texto }}</div>{% endif %}
     {% if p.dependencias_texto %}<div class="gris oscuro">{{ p.dependencias_texto }}</div>{% endif %}

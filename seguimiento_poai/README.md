@@ -938,6 +938,12 @@ con la dependencia, los sectores, los municipios, las metas del plan y las fuent
   lo especifica, valor y moneda); dependencias, aliados, segmentos, sectores MGA y paises; que
   ofrece, quienes pueden participar y publico priorizado; imagen. El estado sale de las fechas:
   abierta, proxima, cerrada o fechas incompletas. Monedas: COP, USD, EUR, GBP, AUD, JPY y NOK.
+- **Ficha** de la convocatoria y del proyecto (boton del detalle, `<id>/ficha/`, y la carpeta de
+  cada fila de las listas): lo diligenciado
+  en el formulario en solo lectura, como la ficha de ejecucion de SIIFWEB, por las secciones del
+  formulario. La de la convocatoria trae sus proyectos (el detalle de cada uno en una ventana, con
+  enlaces a su ficha y su formulario) y sus comentarios; la del proyecto, su programacion y sus
+  comentarios. Logica en `convocatorias/ficha.py`.
 - **Comentarios de la convocatoria** (boton del detalle, `<id>/comentarios/`): la misma pantalla
   de los del proyecto. Los que vienen de la Matriz de Convocatorias SDP salen como "Importado de la
   matriz" y nadie los modifica.

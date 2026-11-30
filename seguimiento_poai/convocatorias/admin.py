@@ -1,5 +1,8 @@
 """El modulo de convocatorias en el admin (30/11/2026).
 
+Convocatoria y proyecto tienen una Ficha (boton del detalle): lo diligenciado en el formulario en solo
+lectura, como la ficha de ejecucion de SIIFWEB (convocatorias.ficha).
+
 Convocatorias y proyectos con listas propias (convocatorias.lista), como los proyectos de SIIFWEB y
 regalias; los catalogos, con la lista de Unfold. Del proyecto, los beneficiarios, indicadores MGA
 (metas del plan) y fuentes van en una pantalla propia con pestanas, como la programacion de SIIFWEB
@@ -24,6 +27,7 @@ from siifweb.admin import VariosFilter
 from siifweb.comentarios_admin import ComentariosDelProyectoMixin
 
 from . import detalle
+from . import ficha as fichas
 from .lista import ListaDeConvocatorias, ListaDeProyectosConvocatoria
 from .models import (Aliado, ClasificacionAliado, ComentarioConvocatoria, ComentarioProyectoConvocatoria, Convocatoria,
                      Pais, Participante, ProyectoConvocatoria, Publico, Responsable, Segmento, TipoBeneficiario)
@@ -107,8 +111,8 @@ class ConvocatoriaAdmin(ListaDeConvocatorias, ComentariosDelProyectoMixin, Model
         ("Detalles", {"fields": ("imagen", "que_ofrece", "quienes_pueden_participar", "publico_priorizado")}),
     )
 
-    # Comentarios en su pantalla, como los del proyecto (30/11/2026)
-    actions_detail = ("comentarios",)
+    # Ficha y comentarios en su pantalla, como los del proyecto (30/11/2026)
+    actions_detail = ("ficha", "comentarios")
     MODELO_COMENTARIOS = ComentarioConvocatoria
     CAMPO_DE_COMENTARIOS = "convocatoria"
     TEXTO_SIN_AUTOR = SIN_AUTOR
@@ -125,6 +129,41 @@ class ConvocatoriaAdmin(ListaDeConvocatorias, ComentariosDelProyectoMixin, Model
     def comentarios(self, request, object_id):
         """Los comentarios de la convocatoria: solo su autor los modifica o borra, durante 5 dias."""
         return self.pagina_de_comentarios(request, object_id)
+
+    @action(description="Ficha", url_path="ficha", icon="description", permissions=["view"])
+    def ficha(self, request, object_id):
+        """Lo diligenciado en el formulario, sus proyectos (el detalle de cada uno en una ventana) y sus
+        comentarios, en solo lectura."""
+        convocatoria = objeto_de_la_ficha(self, request, object_id)
+        proyectos = self.admin_site._registry[ProyectoConvocatoria]
+        ver = proyectos.ver_programacion(request)
+        convocantes = ", ".join(a.nombre for a in convocatoria.convocantes.all())
+        return pagina_de_la_ficha(self, request, convocatoria, {
+            "tipo": "Convocatoria", "subtitulo": [(f"Convoca: {convocantes}", "")] if convocantes else [],
+            "texto_volver": "Volver a la convocatoria", "ver": ver,
+            **fichas.ficha_convocatoria(convocatoria, self.fieldsets, proyectos.fieldsets, ver)})
+
+
+# ---------- Fichas ----------
+
+def objeto_de_la_ficha(model_admin, request, object_id):
+    """admin_view() solo pide estar autenticado como staff: el permiso de ver se revisa aqui."""
+    if not model_admin.has_view_permission(request):
+        raise PermissionDenied
+    objeto = model_admin.get_object(request, str(object_id))
+    if objeto is None:
+        raise Http404("No hay un registro con ese id en esta lista.")
+    return objeto
+
+
+def pagina_de_la_ficha(model_admin, request, objeto, contexto):
+    puede_comentarios = model_admin.has_ver_comentarios_permission(request)
+    return TemplateResponse(request, "convocatorias/ficha.html", {
+        **model_admin.admin_site.each_context(request), "title": f"Ficha - {objeto.nombre[:60]}",
+        "opts": model_admin.model._meta, "objeto": objeto,
+        "volver": reverse(f"admin:{model_admin.model._meta.app_label}_{model_admin.model._meta.model_name}_change",
+                          args=(objeto.pk,)),
+        "comentarios": fichas.comentarios(objeto, SIN_AUTOR) if puede_comentarios else None, **contexto})
 
 
 # ---------- Proyectos ----------
@@ -159,7 +198,7 @@ class ProyectoConvocatoriaAdmin(ListaDeProyectosConvocatoria, ComentariosDelProy
     list_select_related = ("convocatoria", "dependencia", "responsable")
     search_fields = ("nombre", "bpin", "convocatoria__nombre")
     autocomplete_fields = ("convocatoria", "dependencia", "responsable", "municipios", "aliados")
-    actions_detail = ("programacion", "comentarios")
+    actions_detail = ("ficha", "programacion", "comentarios")
     MODELO_COMENTARIOS = ComentarioProyectoConvocatoria
     TEXTO_SIN_AUTOR = SIN_AUTOR
     fieldsets = (
@@ -202,6 +241,10 @@ class ProyectoConvocatoriaAdmin(ListaDeProyectosConvocatoria, ComentariosDelProy
 
     def has_ver_detalle_permission(self, request, object_id=None):
         return bool(self._paneles(request))
+
+    def ver_programacion(self, request):
+        """{panel: si el usuario lo puede ver}, para la ficha."""
+        return {clave: request.user.has_perm(f"convocatorias.view_{modelo}") for clave, _, modelo in detalle.PANELES}
 
     def _panel(self, request, datos, inicial=None):
         paneles = [clave for clave, _ in self._paneles(request)]
@@ -305,3 +348,14 @@ class ProyectoConvocatoriaAdmin(ListaDeProyectosConvocatoria, ComentariosDelProy
     def comentarios(self, request, object_id):
         """Los comentarios del proyecto: solo su autor los modifica o borra, durante 5 dias."""
         return self.pagina_de_comentarios(request, object_id)
+
+    @action(description="Ficha", url_path="ficha", icon="description", permissions=["view"])
+    def ficha(self, request, object_id):
+        """Lo diligenciado en el formulario, la programacion y los comentarios, en solo lectura."""
+        proyecto = objeto_de_la_ficha(self, request, object_id)
+        ver = self.ver_programacion(request)
+        url_convocatoria = reverse("admin:convocatorias_convocatoria_ficha", args=(proyecto.convocatoria_id,))
+        return pagina_de_la_ficha(self, request, proyecto, {
+            "tipo": "Proyecto de convocatoria",
+            "subtitulo": [(f"Convocatoria: {proyecto.convocatoria.nombre}", url_convocatoria)],
+            "texto_volver": "Volver al proyecto", "ver": ver, **fichas.ficha_proyecto(proyecto, self.fieldsets, ver)})

@@ -1,0 +1,65 @@
+{% comment %}
+La programacion del proyecto en la ficha: beneficiarios, indicadores MGA y fuentes, cada una si el
+usuario la puede ver (ver). Va en la pagina del proyecto y en la ventana de cada proyecto de la
+ficha de la convocatoria.
+{% endcomment %}
+{% if ver.beneficiarios %}
+<div class="bg-white border rounded-default shadow-xs dark:bg-base-900 dark:border-base-800">
+  <div class="border-b px-4 py-3 dark:border-base-800">
+    <h2 class="font-semibold text-base text-base-900 dark:text-base-100">Beneficiarios ({{ programacion.beneficiarios|length }})</h2>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm tabla-ficha">
+      <thead><tr><th>Tipo</th><th class="num">Número</th></tr></thead>
+      <tbody>
+        {% for tipo, numero in programacion.beneficiarios %}
+        <tr><td>{{ tipo }}</td><td class="num">{{ numero }}</td></tr>
+        {% empty %}
+        <tr><td colspan="2" class="vacio">Sin beneficiarios.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if ver.metas %}
+<div class="bg-white border rounded-default shadow-xs dark:bg-base-900 dark:border-base-800">
+  <div class="border-b px-4 py-3 dark:border-base-800">
+    <h2 class="font-semibold text-base text-base-900 dark:text-base-100">Indicadores MGA ({{ programacion.metas|length }})</h2>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm tabla-ficha">
+      <thead><tr><th>Vigencia</th><th>Meta del plan</th><th class="num">Valor</th></tr></thead>
+      <tbody>
+        {% for vigencia, codigo, descripcion, valor in programacion.metas %}
+        <tr><td>{{ vigencia }}</td><td class="largo"><b>{{ codigo }}</b> - {{ descripcion }}</td><td class="num">{{ valor }}</td></tr>
+        {% empty %}
+        <tr><td colspan="3" class="vacio">Sin indicadores MGA.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if ver.fuentes %}
+<div class="bg-white border rounded-default shadow-xs dark:bg-base-900 dark:border-base-800">
+  <div class="border-b px-4 py-3 dark:border-base-800">
+    <h2 class="font-semibold text-base text-base-900 dark:text-base-100">Fuentes de financiación ({{ programacion.fuentes|length }})</h2>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm tabla-ficha">
+      <thead><tr><th>Vigencia</th><th>Fuente</th><th class="num">Comprometido</th><th class="num">Pagado</th></tr></thead>
+      <tbody>
+        {% for vigencia, etiqueta, nombre, comprometido, pagado in programacion.fuentes %}
+        <tr><td>{{ vigencia }}</td><td class="largo"><b>{{ etiqueta }}</b> - {{ nombre }}</td>
+            <td class="num">{{ comprometido|default:"-" }}</td><td class="num">{{ pagado|default:"-" }}</td></tr>
+        {% empty %}
+        <tr><td colspan="4" class="vacio">Sin fuentes.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}

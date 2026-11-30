@@ -1338,3 +1338,26 @@ Pedido del usuario: la entidad que abre la convocatoria (columna FUENTES de la m
 ya estan, no duplica, se detiene si falta una referencia, no carga sin reportes, deshacer), el
 archivo (cuanto trae y las decisiones del usuario) y los convocantes en la lista, el filtro y la
 busqueda.
+
+## 43. Fichas de la convocatoria y del proyecto (30 de noviembre)
+
+Pedido del usuario: una ficha en el detalle de la convocatoria y del proyecto, como la ficha de
+ejecucion de SIIFWEB, con lo diligenciado en el formulario.
+
+- **Boton "Ficha"** (`<id>/ficha/`, el primero del detalle) en los dos. Pide el permiso de ver.
+- **Carpeta en las listas** (pedido despues): en cada fila de convocatorias y de proyectos, el icono
+  de carpeta con "Ficha" abre la ficha, como la carpeta de contratos en regalias.
+- **Contenido:** las secciones del formulario en su orden, campo y valor por renglon (los vacios con
+  guion). El monto sale con su moneda solo si la convocatoria lo especifica; la convocatoria suma su
+  estado y los dias para el cierre, y el proyecto su etapa. En la del proyecto, la convocatoria lleva
+  a su ficha.
+- **Convocatoria:** la tabla de sus proyectos (dependencia, responsable, etapa y postulacion). El
+  nombre abre una ventana con el detalle del proyecto, sin salir de la pagina, con enlaces a su ficha
+  y a su formulario.
+- **Proyecto:** beneficiarios, indicadores MGA y fuentes (cada uno si el usuario lo puede ver) y los
+  comentarios, en solo lectura.
+- Logica en `convocatorias/ficha.py`; plantillas `convocatorias/ficha.html`, `_ficha_secciones.html`
+  y `_ficha_programacion.html`.
+
+**Pruebas.** `convocatorias/tests/test_fichas.py`: el boton, la carpeta de las listas, el contenido de las dos fichas, la
+ventana del proyecto, el permiso y el rol Convocatorias.
