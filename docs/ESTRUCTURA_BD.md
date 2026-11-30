@@ -35,10 +35,21 @@ después. La versión normalizada:
 | tipo | CharField(choices) | ingreso / gasto |
 
 ### Fuente
+Listado unico desde el 29/11/2026: fuentes SIIFWEB, de regalias y de otro tipo. Una restriccion
+exige un solo tipo con sus campos.
+
 | campo | tipo | nota |
 |---|---|---|
-| codigo | CharField, unique | unifica FONDO (gasto) y RECURSO (ingreso): mismo dominio |
-| nombre | CharField | |
+| codigo | CharField, unique, null | unifica FONDO (gasto) y RECURSO (ingreso): mismo dominio. Solo las SIIFWEB lo llevan |
+| nombre | CharField | unico entre las que no tienen codigo |
+| tipo | CharField(choices) | siifweb / regalias / otra |
+| clasificacion_siifweb | FK → ClasificacionFuenteSiifweb, null | solo en las SIIFWEB (ICDE, ICLD, SGP...); la asigna el equipo |
+| clasificacion_regalias | CharField(choices), blank | sgr / nacion / otros / no_suifp; obligatoria en las de regalias, vacia en las demas |
+
+### ClasificacionFuenteSiifweb
+| campo | tipo | nota |
+|---|---|---|
+| nombre | CharField, unique | ICDE, ICLD, SGP EDUCACION, SGP SALUD, SGP APSB, COFINANCIACIÓN NACIÓN, CRÉDITO |
 
 ### Proyecto
 | campo | tipo | nota |
@@ -477,8 +488,7 @@ seguimiento que arma el Streamlit de consolidación. Diseño completo en
 | `CargaRegalias` | `hash` por `tipo` | `tipo` (matriz, proyectos, contratos, cargue), archivo (vacío si se cargó con el comando), `usuario`, estado y mensaje |
 | `CambioProyectoRegalias` | — | → `ProyectoRegalias` (CASCADE), → `usuario` y → `CargaRegalias` (SET_NULL); `campo`, `valor_anterior`, `valor_nuevo`, `origen` |
 | `ComentarioProyectoRegalias` | — | → `ProyectoRegalias` (CASCADE), → `usuario` (SET_NULL). Solo su autor lo edita, durante 5 días |
-| `FuenteSGR` | `nombre` | `clasificacion` (sgr, nacion, otros, no_suifp). No son las fuentes de SIIFWEB |
-| `ProgramacionFinancieraRegalias` | (`proyecto`, `vigencia`, `entidad_aportante`, `fuente`, `producto`) | → `ProyectoRegalias` (CASCADE), → `siifweb.EntidadAportante`, → `FuenteSGR` y → `siifweb.ProductoCatalogo` (PROTECT); `entidad_aportante` con `null=True, blank=False`, como en SIIFWEB; `valor` Decimal(20,5) |
+| `ProgramacionFinancieraRegalias` | (`proyecto`, `vigencia`, `entidad_aportante`, `fuente`, `producto`) | → `ProyectoRegalias` (CASCADE), → `siifweb.EntidadAportante`, → `siifweb.Fuente` (desde el 29/11/2026; antes `FuenteSGR`) y → `siifweb.ProductoCatalogo` (PROTECT); `entidad_aportante` con `null=True, blank=False`, como en SIIFWEB; `valor` Decimal(20,5) |
 | `ProgramacionFisicaRegalias` | (`proyecto`, `vigencia`, `indicador`) | → `ProyectoRegalias` (CASCADE), → `siifweb.IndicadorCatalogo` (PROTECT); `valor` Decimal(20,5) |
 
 - **`ProyectoRegalias` tiene tres grupos de campos:**

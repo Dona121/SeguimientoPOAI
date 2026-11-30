@@ -1,7 +1,7 @@
 """La programacion de los proyectos de regalias (fase 6) y lo que llena en el proyecto.
 
-La pantalla es una copia adaptada de la de SIIFWEB: financiera con fuentes SGR por producto y
-fisica por indicador. Al guardar, el proyecto toma sus fuentes, sus valores por clasificacion,
+La pantalla es una copia adaptada de la de SIIFWEB: financiera con fuentes por producto y
+fisica por indicador. Las fuentes son el listado unico de siifweb.Fuente (29/11/2026). Al guardar, el proyecto toma sus fuentes, sus valores por clasificacion,
 su total y su indicador MGA, y el cambio queda en el historial con el usuario.
 """
 from decimal import Decimal
@@ -9,15 +9,18 @@ from decimal import Decimal
 from django.test import TestCase
 from django.urls import reverse
 
-from siifweb.models import EntidadAportante, IndicadorCatalogo, ProductoCatalogo
+from siifweb.models import EntidadAportante, Fuente, IndicadorCatalogo, ProductoCatalogo
 
 from regalias import programacion, servicios
-from regalias.models import (CambioProyectoRegalias, FuenteSGR, ProgramacionFinancieraRegalias,
-                             ProgramacionFisicaRegalias)
+from regalias.models import CambioProyectoRegalias, ProgramacionFinancieraRegalias, ProgramacionFisicaRegalias
 
 from .fabricas import DEPARTAMENTO, proyecto, usuario_de
 
-C = FuenteSGR.Clasificacion
+C = Fuente.ClasificacionRegalias
+
+
+def fuente_regalias(nombre, clasificacion):
+    return Fuente.objects.create(nombre=nombre, tipo=Fuente.Tipo.REGALIAS, clasificacion_regalias=clasificacion)
 
 
 def producto_piip(codigo, nombre=None):
@@ -33,10 +36,9 @@ class Base(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.usuario = usuario_de("Regalías", "regalias")
-        cls.regional = FuenteSGR.objects.create(nombre="SGR - Asignación para la inversión regional 60%",
-                                                clasificacion=C.SGR)
-        cls.nacion = FuenteSGR.objects.create(nombre="Presupuesto General de la Nación", clasificacion=C.NACION)
-        cls.propios = FuenteSGR.objects.create(nombre="Recursos propios", clasificacion=C.OTROS)
+        cls.regional = fuente_regalias("SGR - Asignación para la inversión regional 60%", C.SGR)
+        cls.nacion = fuente_regalias("Presupuesto General de la Nación", C.NACION)
+        cls.propios = fuente_regalias("Recursos propios", C.OTROS)
         cls.via = producto_piip("9990101", "Vía terciaria construida")
         cls.puente = producto_piip("9990102", "Puente construido")
         cls.km = indicador_piip("999010100", cls.via, "Vía terciaria construida, con obras")
@@ -229,13 +231,26 @@ class PorEntidadAportante(Base):
 
 class ValoresYListas(Base):
     def test_valores_por_clasificacion(self):
-        otra = FuenteSGR.objects.create(nombre="Cooperación", clasificacion=C.NO_SUIFP)
+        otra = fuente_regalias("Cooperación", C.NO_SUIFP)
         for fuente, valor in ((self.regional, 10), (self.regional, 5), (otra, 7)):
             ProgramacionFinancieraRegalias.objects.create(proyecto=self.proy, vigencia=2025 if valor == 5 else 2026,
                                                           fuente=fuente, producto=self.via, valor=valor)
         valores = servicios.valores_de_programacion(self.proy)
         self.assertEqual((valores["valor_sgr"], valores["valor_otras_no_suifp"], valores["valor_total"]),
                          (Decimal(15), Decimal(7), Decimal(22)))
+
+    def test_las_fuentes_siifweb_suman_en_otros_y_las_de_otro_tipo_en_no_suifp(self):
+        """Decision del usuario (29/11/2026): la de regalias, en su clasificacion; la SIIFWEB, en Valor
+        otros, y la de otro tipo, en Valor otras fuentes no SUIFP."""
+        icld = Fuente.objects.create(codigo="17", nombre="Ingresos corrientes de libre destinación")
+        cooperacion = Fuente.objects.create(nombre="Cooperación internacional", tipo=Fuente.Tipo.OTRA)
+        for fuente, valor in ((self.regional, 10), (self.nacion, 4), (self.propios, 3), (icld, 20), (cooperacion, 6)):
+            ProgramacionFinancieraRegalias.objects.create(proyecto=self.proy, vigencia=2026, fuente=fuente,
+                                                          producto=self.via, valor=valor)
+        valores = servicios.valores_de_programacion(self.proy)
+        self.assertEqual([valores[c] for c in ("valor_sgr", "valor_nacion", "valor_otros", "valor_otras_no_suifp",
+                                               "valor_total")],
+                         [Decimal(10), Decimal(4), Decimal(23), Decimal(6), Decimal(43)])
 
     def test_las_listas_de_programacion_son_de_consulta(self):
         self.guardar_financiera({(self.regional, self.via): "100"})
@@ -245,11 +260,14 @@ class ValoresYListas(Base):
         self.assertEqual(self.client.get(reverse("admin:regalias_programacionfinancieraregalias_delete",
                                                  args=(fila.pk,))).status_code, 403)
 
-    def test_el_rol_mantiene_las_fuentes_sgr(self):
-        respuesta = self.client.post(reverse("admin:regalias_fuentesgr_add"),
-                                     {"nombre": "SGR - Asignaciones directas", "clasificacion": C.SGR})
-        self.assertEqual(respuesta.status_code, 302)
-        self.assertTrue(FuenteSGR.objects.filter(nombre="SGR - Asignaciones directas").exists())
+    def test_el_buscador_ofrece_todas_las_fuentes_primero_las_de_regalias(self):
+        icld = Fuente.objects.create(codigo="17", nombre="Ingresos corrientes de libre destinación")
+        cooperacion = Fuente.objects.create(nombre="Cooperación internacional", tipo=Fuente.Tipo.OTRA)
+        lista = programacion.opciones("fuente")["lista"]
+        self.assertEqual([x[0] for x in lista],
+                         [self.nacion.pk, self.propios.pk, self.regional.pk, icld.pk, cooperacion.pk])
+        self.assertEqual([x[1] for x in lista], ["Nación", "Otros", "SGR", "17", "Otra"])
+        self.assertEqual([x[0] for x in programacion.opciones("fuente", "17")["lista"]], [icld.pk])
 
 
 class ElBuscadorDiceLaVersion(Base):

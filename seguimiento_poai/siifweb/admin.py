@@ -39,7 +39,7 @@ from .models import (IndicadorMGA, IndicadorPDD, LineaEstrategica, MedidoATraves
                      UnidadMedida, VigenciaMeta, indicadores_fuera_del_programa)
 from .models import (MESES, Municipio, ObservacionProyecto, PeriodoReporte, ProgramacionMeta,
                      ProgramacionProyectos, SeguimientoMeta, TipoBanco, listado_vigencias_metas)
-from .models import DescripcionProductoCatalogo
+from .models import ClasificacionFuenteSiifweb, DescripcionProductoCatalogo
 from .models import (PASOS, RADICACION, TRAMITES, Departamento, FormulacionProyecto, IndicadorCatalogo, IndicadorProyecto,
                      MedidaTiempo, ObservacionProyectoSiifweb, ProductoCatalogo, ProgramacionFinanciera,
                      ProgramacionFisica, EntidadAportante)
@@ -1639,15 +1639,64 @@ class RubroAdmin(ModelAdmin):
         return f"{obj.codigo} (mismo código)" if obj.por_mismo else "—"
 
 
+class VariosFilter(MultipleRelatedDropdownFilter):
+    """Una relacion con varias opciones a la vez (28/11/2026). La opcion "Todos" (valor vacio) no
+    filtra, aunque venga junto con otras. La usan los filtros de metas y los de regalias."""
+
+    def __init__(self, field, request, params, model, model_admin, field_path):
+        super().__init__(field, request, params, model, model_admin, field_path)
+        if isinstance(self.lookup_val, list):
+            self.lookup_val = [v for v in self.lookup_val if v] or None
+        for clave, valor in list(self.used_parameters.items()):
+            if isinstance(valor, list):
+                valor = [v for v in valor if v]
+                if valor:
+                    self.used_parameters[clave] = valor
+                else:
+                    del self.used_parameters[clave]
+
+
 @admin.register(Fuente)
 class FuenteAdmin(ModelAdmin):
-    """Con la columna Homologado (CUIPO): si el recurso tiene fuente CUIPO para la vigencia que
-    se esta reportando (la del ultimo corte que cierra trimestre)."""
+    """El listado unico de fuentes (29/11/2026): las SIIFWEB, las de regalias y las de otro tipo.
+
+    El tipo es uno solo (opciones de radio) y de el dependen los demas campos: las SIIFWEB llevan
+    codigo y clasificacion SIIFWEB; las de regalias, su clasificacion de regalias; las otras,
+    ninguna (Fuente.clean y la restriccion de la base). Con la columna Homologado (CUIPO): si el
+    recurso tiene fuente CUIPO para la vigencia que se esta reportando."""
     compressed_fields = True
-    list_display = ("codigo", "nombre", "homologado", "fuente_cuipo")
+    list_fullwidth = True
+    list_display = ("codigo", "nombre", "tipo", "clasificacion", "homologado", "fuente_cuipo")
     list_filter_submit = True
-    list_filter = (HomologadoCUIPO, RecursoEnElCorte)
+    list_filter = (("tipo", ChoicesDropdownFilter), ("clasificacion_siifweb", VariosFilter),
+                   ("clasificacion_regalias", ChoicesDropdownFilter), HomologadoCUIPO, RecursoEnElCorte)
     search_fields = ("codigo", "nombre")
+    list_select_related = ("clasificacion_siifweb",)
+    fields = ("tipo", "codigo", "nombre", "clasificacion_siifweb", "clasificacion_regalias")
+    radio_fields = {"tipo": admin.HORIZONTAL}
+    conditional_fields = {"codigo": "tipo == 'siifweb'", "clasificacion_siifweb": "tipo == 'siifweb'",
+                          "clasificacion_regalias": "tipo == 'regalias'"}
+
+    COLUMNAS_CUIPO = ("homologado", "fuente_cuipo")
+
+    def _ve_el_cuipo(self, request):
+        return request.user.has_perm("cuipo.view_homologacionfuente")
+
+    def get_list_display(self, request):
+        # El rol Regalias solo consulta las fuentes: la homologacion con el CUIPO no es suya
+        columnas = super().get_list_display(request)
+        return columnas if self._ve_el_cuipo(request) else [c for c in columnas if c not in self.COLUMNAS_CUIPO]
+
+    def get_list_filter(self, request):
+        filtros = super().get_list_filter(request)
+        return filtros if self._ve_el_cuipo(request) else [f for f in filtros
+                                                           if f not in (HomologadoCUIPO, RecursoEnElCorte)]
+
+    @display(description="Clasificación")
+    def clasificacion(self, obj):
+        if obj.tipo == Fuente.Tipo.SIIFWEB:
+            return obj.clasificacion_siifweb or "Sin clasificar"
+        return obj.get_clasificacion_regalias_display() or "-"
 
     def get_queryset(self, request):
         from cuipo.derivacion import vigencia_de_trabajo
@@ -1659,7 +1708,8 @@ class FuenteAdmin(ModelAdmin):
 
     @display(description="Homologado", boolean=True, ordering="homologado_cuipo")
     def homologado(self, obj):
-        return obj.homologado_cuipo
+        # Solo las SIIFWEB se homologan con el CUIPO: las demas no llegan en el reporte
+        return obj.homologado_cuipo if obj.tipo == Fuente.Tipo.SIIFWEB else None
 
     @display(description="Fuente CUIPO")
     def fuente_cuipo(self, obj):
@@ -1667,6 +1717,22 @@ class FuenteAdmin(ModelAdmin):
             return "—"
         from cuipo.derivacion import vigencia_de_trabajo
         return f"{obj.fuente_cuipo_codigo} ({vigencia_de_trabajo()})"
+
+
+@admin.register(ClasificacionFuenteSiifweb)
+class ClasificacionFuenteSiifwebAdmin(ModelAdmin):
+    """Con que se agrupan las fuentes SIIFWEB en el seguimiento del plan (ICDE, ICLD, SGP...). La
+    amplia el equipo."""
+    compressed_fields = True
+    list_display = ("nombre", "n_fuentes")
+    search_fields = ("nombre",)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate(n=Count("fuentes"))
+
+    @display(description="Fuentes", ordering="n")
+    def n_fuentes(self, obj):
+        return obj.n
 
 
 class CentroEnElCorte(EnElCorteCUIPO):
@@ -2041,23 +2107,6 @@ class ProyectosDeLaMeta(TableSection):
     def tipo_de_banco(self, programacion):
         return programacion.proyecto.tipo_banco or "-"
     tipo_de_banco.short_description = "Tipo de banco"
-
-
-class VariosFilter(MultipleRelatedDropdownFilter):
-    """Una relacion con varias opciones a la vez (28/11/2026). La opcion "Todos" (valor vacio) no
-    filtra, aunque venga junto con otras. La usan los filtros de metas y los de regalias."""
-
-    def __init__(self, field, request, params, model, model_admin, field_path):
-        super().__init__(field, request, params, model, model_admin, field_path)
-        if isinstance(self.lookup_val, list):
-            self.lookup_val = [v for v in self.lookup_val if v] or None
-        for clave, valor in list(self.used_parameters.items()):
-            if isinstance(valor, list):
-                valor = [v for v in valor if v]
-                if valor:
-                    self.used_parameters[clave] = valor
-                else:
-                    del self.used_parameters[clave]
 
 
 class CodigoMetaFilter(FieldTextFilter):

@@ -19,16 +19,27 @@
 <style>
   /* La grilla va en estilo propio: las clases de columnas de Tailwind no estan todas en unfold */
   .tarjetas-reporte { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); }
-  .tarjeta-reporte { display: flex; flex-direction: column; gap: .5rem; }
+  .tarjeta-reporte { position: relative; display: flex; flex-direction: column; gap: .5rem; }
   .tarjeta-reporte:hover { border-color: var(--color-primary-600); }
   .tarjeta-reporte .material-symbols-outlined { font-size: 1.5rem; line-height: 1; color: var(--color-primary-600); }
+  .tarjeta-reporte .titulo { display: flex; align-items: center; gap: .375rem; }
+  .tarjeta-reporte .ayuda .material-symbols-outlined { font-size: 18px; color: inherit; }
+  .ayuda { position: relative; display: inline-flex; vertical-align: middle; cursor: help; }
+  .ayuda .globo { position: absolute; left: 0; top: 1.75rem; z-index: 40; width: 24rem; max-width: 78vw;
+                  padding: .75rem 1rem; font-size: .8125rem; font-weight: 400; line-height: 1.5;
+                  text-transform: none; visibility: hidden; opacity: 0; transition: opacity .12s ease; }
+  .ayuda:hover .globo, .ayuda:focus-within .globo { visibility: visible; opacity: 1; }
+  /* En la tarjeta, el globo va debajo de ella y con su ancho: desde el icono se salia por la derecha */
+  .tarjeta-reporte .ayuda { position: static; }
+  .tarjeta-reporte .ayuda .globo { left: 0; right: 0; top: calc(100% + .375rem); width: auto; max-width: none; }
 </style>
 <div class="tarjetas-reporte">
   {% for r in reportes %}
   <a href="{{ r.url }}" class="tarjeta-reporte bg-white border rounded-default shadow-xs p-5
      dark:bg-base-900 dark:border-base-800">
     <span class="material-symbols-outlined">{{ r.icono }}</span>
-    <span class="font-semibold text-base text-base-900 dark:text-base-100">{{ r.titulo }}</span>
+    <span class="titulo font-semibold text-base text-base-900 dark:text-base-100">{{ r.titulo }}
+      {% if r.ayuda %}<span onclick="event.preventDefault()">{% include "siifweb/_ayuda.html" with texto=r.ayuda etiqueta="Cómo se agrupan las fuentes" %}</span>{% endif %}</span>
     <span class="text-xs text-base-400">{{ r.detalle }}</span>
   </a>
   {% endfor %}

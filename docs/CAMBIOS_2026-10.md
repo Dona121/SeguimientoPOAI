@@ -1104,3 +1104,61 @@ en `docs/CATALOGO_PIIP.md`, seccion 13.
 **Pruebas.** `siifweb/tests/test_catalogo_consolidado.py`, nueva; en
 `regalias/tests/test_programacion.py`, la clase `ElBuscadorDiceLaVersion`; ajustadas las de
 `test_formulacion_piip.py` al catalogo completo. Suite completa: 802, todas pasan.
+
+## 35. Fuente unica para SIIFWEB, regalias y otras (29 de noviembre)
+
+En la rama `fuentes-unificadas`, desde `main`. Pedido del usuario: que las fuentes de los
+proyectos queden homologadas en un solo listado, para que un proyecto de regalias pueda programar
+con una fuente SIIFWEB o con una externa, y que las fuentes SIIFWEB tengan una clasificacion
+propia (ICDE, ICLD, SGP Educacion...). Decisiones del usuario:
+
+1. Un solo campo "Tipo de fuente" (SIIFWEB, Regalias u Otra) en lugar de tres casillas.
+2. En la matriz de regalias, la fuente de regalias suma en la columna de su clasificacion; la
+   SIIFWEB, en Valor otros; la de otro tipo, en Valor otras fuentes no SUIFP. La regla se explica
+   en un globo de ayuda en la tarjeta de la matriz, en Reportes.
+3. Las clasificaciones de `modelos-metas/ClasificacionFuentesSiifweb.xlsx` se suben; las demas
+   fuentes las clasifica el equipo en el admin.
+4. La fuente "Nación" de regalias se deja como esta. El rol Regalias solo ve las fuentes.
+
+- **Modelo.** `siifweb.Fuente` gana `tipo`, `clasificacion_siifweb` (FK al catalogo nuevo
+  `ClasificacionFuenteSiifweb`) y `clasificacion_regalias` (SGR, Nacion, Otros, Otras no SUIFP);
+  `codigo` pasa a ser opcional. Una restriccion de la base exige un solo tipo con lo suyo: las
+  SIIFWEB con codigo y sin clasificacion de regalias; las de regalias sin codigo, con su
+  clasificacion de regalias y sin la SIIFWEB; las otras sin codigo ni clasificacion. Las que no
+  tienen codigo no se repiten por nombre. `Fuente.clean` da los mismos mensajes en el formulario.
+- **Por que sin codigo las de regalias y las otras:** el cargue de SIIFWEB busca la fuente por
+  codigo y el CUIPO la homologa por codigo. Sin codigo, nunca se confunden con una que llegue en
+  un reporte. El cargue sigue igual: lo nuevo entra como SIIFWEB sin clasificar.
+- **Migraciones.** `siifweb/0032` (esquema), `siifweb/0033` (las 7 clasificaciones, con
+  "CRÉDITO" aunque ninguna fuente la tiene todavia, y las 72 fuentes del archivo, por codigo),
+  `cuipo/0007` (la homologacion solo ofrece fuentes SIIFWEB; no cambia la tabla) y
+  `regalias/0014` a `0016` (columna nueva, paso de las 8 `FuenteSGR` a fuentes de tipo regalias
+  con su nombre y clasificacion, la programacion apuntando a ellas, y borrado de `FuenteSGR`).
+  `regalias/0011` deja de exigir los permisos de `FuenteSGR` en una base nueva. **Llevan datos a
+  Supabase: respaldar antes del push.** Para volver atras, la copia de Supabase.
+- **Revision antes de migrar (produccion, solo lectura).** 4 proyectos de regalias con 6 filas
+  de programacion, todas con fuentes SGR: sus valores por clasificacion y su total dan igual con
+  la fuente unica. 1 proyecto de SIIFWEB con 2 filas (fuentes 1, ICLD, y 7, Cofinanciacion
+  Nacion): no cambia, la fuente es la misma fila.
+- **Pantallas.**
+  - Fuentes (Configuracion): tipo en opciones de radio, y los campos de cada tipo aparecen segun
+    el tipo; columnas de tipo y clasificacion, y filtros por tipo y por cada clasificacion.
+    Clasificacion de fuentes, con cuantas fuentes tiene cada una. El rol Regalias ve el listado
+    en su seccion del menu, sin las columnas ni los filtros del CUIPO.
+  - Programacion de regalias: el buscador ofrece todas las fuentes, primero las de regalias,
+    luego las SIIFWEB y las otras; antes del nombre va la clasificacion de regalias, el codigo o
+    "Otra".
+  - Programacion de SIIFWEB: primero las SIIFWEB por codigo, luego las demas por nombre.
+  - Reportes: globo de ayuda en la tarjeta de la matriz de regalias.
+- **Permisos.** Regalias: `view_fuente` y `view_clasificacionfuentesiifweb`; se le quitan los de
+  `FuenteSGR`. Seguimiento y Consulta siguen viendo solo su modulo en el menu.
+
+**Pendiente (anotado para despues, a pedido del usuario).** Si alguien cambia una fuente SIIFWEB
+existente a "regalias" u "otra", el formulario la rechaza porque conserva el codigo, pero el error
+sale en el campo Codigo, que se oculta al cambiar el tipo. El caso no debe pasar (una fuente del
+cargue no se vuelve de regalias); si se atiende, el mensaje va en el campo Tipo: "Una fuente con
+codigo de SIIFWEB no cambia de tipo".
+
+**Pruebas.** `siifweb/tests/test_fuentes.py`, nueva; ajustadas `regalias/tests/test_programacion.py`
+(fuentes de la tabla unica, columnas de la matriz por tipo, orden del buscador) y
+`regalias/tests/test_roles.py`. Suite completa: 817, todas pasan.

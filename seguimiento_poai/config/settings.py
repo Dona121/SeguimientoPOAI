@@ -491,6 +491,9 @@ UNFOLD = {
                     {"title": "Fuentes", "icon": "account_tree",
                      "link": reverse_lazy("admin:siifweb_fuente_changelist"),
                      "permission": _administra_los_datos},
+                    {"title": "Clasificación de fuentes", "icon": "label",
+                     "link": reverse_lazy("admin:siifweb_clasificacionfuentesiifweb_changelist"),
+                     "permission": _administra_los_datos},
                     {"title": "Dependencias", "icon": "corporate_fare",
                      "link": reverse_lazy("admin:siifweb_centrocosto_changelist"),
                      "permission": _administra_los_datos},
@@ -615,9 +618,12 @@ UNFOLD = {
                     {"title": "Historial de cambios", "icon": "history",
                      "link": reverse_lazy("admin:regalias_cambioproyectoregalias_changelist"),
                      "permission": _con_permiso("regalias.view_cambioproyectoregalias")},
-                    {"title": "Fuentes SGR", "icon": "savings",
-                     "link": reverse_lazy("admin:regalias_fuentesgr_changelist"),
-                     "permission": _con_permiso("regalias.view_fuentesgr")},
+                    # El listado unico de fuentes (29/11/2026): el rol Regalias solo lo ve. Seguimiento
+                    # y Consulta tambien ven las fuentes, pero en el menu solo tienen su modulo
+                    {"title": "Fuentes", "icon": "savings",
+                     "link": reverse_lazy("admin:siifweb_fuente_changelist"),
+                     "permission": lambda request: (request.user.has_perm("siifweb.view_fuente") and request.user
+                                                    .has_perm("regalias.view_programacionfinancieraregalias"))},
                     {"title": "Entidades ejecutoras", "icon": "domain",
                      "link": reverse_lazy("admin:regalias_entidadejecutora_changelist"),
                      "permission": _con_permiso("regalias.view_entidadejecutora")},

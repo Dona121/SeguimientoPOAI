@@ -87,16 +87,105 @@ class Rubro(Fechas):
         return f"{self.codigo} - {self.nombre}"
 
 
+class ClasificacionFuenteSiifweb(Fechas):
+    """La clasificacion de las fuentes SIIFWEB con que se agrupan en el seguimiento del plan de
+    desarrollo (ICDE, ICLD, SGP Educacion...). La amplia el equipo."""
+    nombre = models.CharField(max_length=80, unique=True, verbose_name="Nombre")
+
+    class Meta:
+        verbose_name = "Clasificación de fuentes SIIFWEB"
+        verbose_name_plural = "Clasificaciones de fuentes SIIFWEB"
+        ordering = ("nombre",)
+
+    def __str__(self):
+        return self.nombre
+
+
 class Fuente(Fechas):
-    codigo = models.CharField(max_length=5, verbose_name="Codigo", unique=True)
+    """Una fuente de financiacion. Desde el 29/11/2026 es el unico listado: las de SIIFWEB, las de
+    regalias y las externas, para que un proyecto pueda programar con cualquiera.
+
+    Cada fuente es de un solo tipo. Las de SIIFWEB llevan su codigo (el cargue cruza por el) y,
+    cuando el equipo la asigna, su clasificacion SIIFWEB; las de regalias, su clasificacion de
+    regalias, que dice en que columna de la matriz de regalias suma su valor; las otras, ninguna.
+    Las de regalias y las otras van sin codigo: asi nunca se confunden con una que llegue en un
+    reporte de SIIFWEB.
+    """
+
+    class Tipo(models.TextChoices):
+        SIIFWEB = "siifweb", "Fuente SIIFWEB"
+        REGALIAS = "regalias", "Fuente de regalías"
+        OTRA = "otra", "Otro tipo de fuente"
+
+    class ClasificacionRegalias(models.TextChoices):
+        SGR = "sgr", "SGR"
+        NACION = "nacion", "Nación"
+        OTROS = "otros", "Otros"
+        NO_SUIFP = "no_suifp", "Otras fuentes no SUIFP"
+
+    codigo = models.CharField(max_length=5, verbose_name="Codigo", unique=True, null=True, blank=True,
+                              help_text="El de SIIFWEB. Solo las fuentes SIIFWEB lo llevan")
     nombre = models.CharField(max_length=255, verbose_name="Nombre")
+    tipo = models.CharField(max_length=10, choices=Tipo.choices, default=Tipo.SIIFWEB, verbose_name="Tipo de fuente")
+    clasificacion_siifweb = models.ForeignKey(ClasificacionFuenteSiifweb, on_delete=models.PROTECT, null=True,
+                                              blank=True, related_name="fuentes",
+                                              verbose_name="Clasificación de la fuente SIIFWEB")
+    clasificacion_regalias = models.CharField(max_length=10, choices=ClasificacionRegalias.choices, blank=True,
+                                              verbose_name="Clasificación de regalías")
 
     class Meta:
         verbose_name = "Fuente"
         verbose_name_plural = "Fuentes"
+        constraints = [
+            # Un solo tipo, y en cada tipo solo su clasificacion y su codigo
+            models.CheckConstraint(
+                condition=(models.Q(tipo="siifweb", codigo__isnull=False, clasificacion_regalias="")
+                           | models.Q(tipo="regalias", codigo__isnull=True, clasificacion_siifweb__isnull=True)
+                           & ~models.Q(clasificacion_regalias="")
+                           | models.Q(tipo="otra", codigo__isnull=True, clasificacion_siifweb__isnull=True,
+                                      clasificacion_regalias="")),
+                name="fuente_un_tipo_con_su_clasificacion"),
+            # Las que no traen codigo no se repiten por nombre
+            models.UniqueConstraint(fields=["nombre"], condition=models.Q(codigo__isnull=True),
+                                    name="fuente_sin_codigo_nombre_unico"),
+        ]
 
     def __str__(self):
-        return f"{self.codigo} - {self.nombre}"
+        return f"{self.codigo} - {self.nombre}" if self.codigo else self.nombre
+
+    def clean(self):
+        """Lo mismo que la restriccion de la base, con el mensaje en el campo que falla."""
+        errores = {}
+        if self.tipo == self.Tipo.SIIFWEB:
+            if not self.codigo:
+                errores["codigo"] = "Una fuente SIIFWEB lleva su código de SIIFWEB."
+            self.clasificacion_regalias = ""
+        else:
+            if self.codigo:
+                errores["codigo"] = "Solo las fuentes SIIFWEB llevan código."
+            self.clasificacion_siifweb = None
+            if self.tipo == self.Tipo.REGALIAS and not self.clasificacion_regalias:
+                errores["clasificacion_regalias"] = "Una fuente de regalías lleva su clasificación de regalías."
+            if self.tipo == self.Tipo.OTRA:
+                self.clasificacion_regalias = ""
+        if errores:
+            raise ValidationError(errores)
+
+    @property
+    def etiqueta(self):
+        """Lo que va antes del nombre en las listas: el codigo si es SIIFWEB, la clasificacion si es
+        de regalias y "Otra" si es de otro tipo."""
+        if self.codigo:
+            return self.codigo
+        return self.get_clasificacion_regalias_display() if self.clasificacion_regalias else "Otra"
+
+    @property
+    def columna_regalias(self):
+        """La clasificacion de regalias con que suma en la matriz: la suya si es de regalias; las
+        SIIFWEB, en Otros, y las de otro tipo, en Otras fuentes no SUIFP (decision del usuario)."""
+        if self.tipo == self.Tipo.REGALIAS:
+            return self.clasificacion_regalias
+        return self.ClasificacionRegalias.OTROS if self.tipo == self.Tipo.SIIFWEB else self.ClasificacionRegalias.NO_SUIFP
 
 
 class CentroCosto(Fechas):
@@ -1642,7 +1731,7 @@ class ProgramacionFinanciera(Fechas):
 
     def __str__(self):
         entidad = self.entidad_aportante or "sin entidad aportante"
-        return (f"{self.proyecto.bpin} - {self.vigencia} - {entidad} - {self.fuente.codigo} - "
+        return (f"{self.proyecto.bpin} - {self.vigencia} - {entidad} - {self.fuente.etiqueta} - "
                 f"{self.meta.codigo}: {self.valor}")
 
     def clean(self):

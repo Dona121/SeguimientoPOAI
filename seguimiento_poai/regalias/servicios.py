@@ -19,7 +19,9 @@ from django.db import transaction
 from django.db.models import Sum
 
 from . import calculos
-from .models import CambioProyectoRegalias, FuenteSGR, ProyectoRegalias
+from siifweb.models import Fuente
+
+from .models import CambioProyectoRegalias, ProyectoRegalias
 
 # Lo que no es un dato del proyecto
 EXCLUIDOS = {"id", "fecha_creacion", "fecha_actualizacion"}
@@ -103,11 +105,17 @@ def registrar_cambios(proyecto, antes, despues, *, usuario, origen, carga=None):
 
 
 CLASIFICACION_A_CAMPO = {
-    FuenteSGR.Clasificacion.SGR: "valor_sgr",
-    FuenteSGR.Clasificacion.NACION: "valor_nacion",
-    FuenteSGR.Clasificacion.OTROS: "valor_otros",
-    FuenteSGR.Clasificacion.NO_SUIFP: "valor_otras_no_suifp",
+    Fuente.ClasificacionRegalias.SGR: "valor_sgr",
+    Fuente.ClasificacionRegalias.NACION: "valor_nacion",
+    Fuente.ClasificacionRegalias.OTROS: "valor_otros",
+    Fuente.ClasificacionRegalias.NO_SUIFP: "valor_otras_no_suifp",
 }
+
+
+def columna_de(tipo, clasificacion_regalias):
+    """La clasificacion con que suma una fuente en la matriz: la suya si es de regalias; las SIIFWEB,
+    en Otros, y las de otro tipo, en Otras fuentes no SUIFP (como Fuente.columna_regalias)."""
+    return Fuente(tipo=tipo, clasificacion_regalias=clasificacion_regalias or "").columna_regalias
 
 
 def valores_de_programacion(proyecto):
@@ -122,13 +130,14 @@ def valores_de_programacion(proyecto):
     valores = {"fuentes": "", "indicadores_mga": "", "valor_total": None, **{c: None for c in CLASIFICACION_A_CAMPO.values()}}
     if proyecto.pk is None:
         return valores
-    filas = list(proyecto.programacion_financiera.values("fuente__nombre", "fuente__clasificacion")
+    filas = list(proyecto.programacion_financiera.values("fuente__nombre", "fuente__tipo",
+                                                         "fuente__clasificacion_regalias")
                  .annotate(total=Sum("valor")))
     if filas:
         for campo in CLASIFICACION_A_CAMPO.values():
             valores[campo] = Decimal(0)
         for fila in filas:
-            campo = CLASIFICACION_A_CAMPO[fila["fuente__clasificacion"]]
+            campo = CLASIFICACION_A_CAMPO[columna_de(fila["fuente__tipo"], fila["fuente__clasificacion_regalias"])]
             valores[campo] += fila["total"]
         valores["valor_total"] = sum((f["total"] for f in filas), Decimal(0))
         valores["fuentes"] = ", ".join(sorted({f["fuente__nombre"] for f in filas}))

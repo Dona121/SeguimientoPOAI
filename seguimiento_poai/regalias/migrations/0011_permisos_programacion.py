@@ -21,7 +21,10 @@ def agregar(apps, schema_editor):
     Group = apps.get_model("auth", "Group")
     Permission = apps.get_model("auth", "Permission")
     permisos = list(Permission.objects.using(db).filter(content_type__app_label="regalias", codename__in=PERMISOS))
-    faltantes = sorted(set(PERMISOS) - {p.codename for p in permisos})
+    # FuenteSGR se borro en la 0016 (29/11/2026): en una base nueva sus permisos ya no se crean (se
+    # crean con los modelos de hoy) y no se exigen. Donde la 0011 ya corrio, nada cambia
+    retirados = {f"{accion}_fuentesgr" for accion in ("add", "change", "view")}
+    faltantes = sorted(set(PERMISOS) - {p.codename for p in permisos} - retirados)
     if faltantes:
         raise RuntimeError(f"El rol {ROL} pide permisos que no existen en regalias: " + ", ".join(faltantes))
     Group.objects.using(db).get(name=ROL).permissions.add(*permisos)

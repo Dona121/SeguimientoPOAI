@@ -15,6 +15,10 @@ construirán sobre la tabla de proyectos de este plan.
 
 ### Estado al 28 de noviembre de 2026 y cómo retomar
 
+> **29/11/2026:** `FuenteSGR` ya no existe. Las fuentes de la programación son las de
+> `siifweb.Fuente`, de tipo regalías, SIIFWEB u otra (ver `docs/CAMBIOS_2026-10.md` §35). Lo que
+> este plan dice de `FuenteSGR` es la versión anterior.
+
 El trabajo se hizo desde una sesión abierta en el repo del Streamlit
 (`Estudio/python/Consolidacion Regalias`). Se sigue desde una sesión en este repo:
 
@@ -109,7 +113,7 @@ El trabajo se hizo desde una sesión abierta en el repo del Streamlit
 | Descentralizadas y municipios | Los reportes de GESPROY no los traen. El equipo los crea y diligencia en el sistema |
 | Fecha de corte | **Campo manual de cada proyecto.** Los cálculos usan la fecha de corte del proyecto |
 | Valores y fuentes | **Ya no vienen de GESPROY.** Salen de la programación financiera del proyecto (vigencia, fuente SGR, producto y valor). VALOR PAGOS sí se sigue tomando de CG-proy |
-| Fuentes | Modelo propio `FuenteSGR` (no las fuentes de SIIFWEB) con clasificación SGR, Nación, Otros u Otras fuentes no SUIFP. **No se migran**: las asigna el equipo |
+| Fuentes | Modelo propio `FuenteSGR` (no las fuentes de SIIFWEB) con clasificación SGR, Nación, Otros u Otras fuentes no SUIFP. **No se migran**: las asigna el equipo. **Desde el 29/11/2026, el listado único `siifweb.Fuente` (§35 de CAMBIOS)** |
 | Productos e indicadores | Programación financiera por **producto** (`ProductoCatalogo`, catálogo PIIP); programación física por **indicador** (`IndicadorCatalogo`). No se usa el catálogo del plan de desarrollo porque muchos productos de regalías no están en él. El equipo agrega en el admin los que falten |
 | Sector | FK a **`SectorMGA`** (el sector de GESPROY es el sector MGA). `SectorPDD` no sirve: cuelga de la línea estratégica del plan |
 | Estado del proyecto | FK a un modelo de estados. Un reporte puede traer proyectos sin estado: la carga los crea igual, sin estado, y los lista en el mensaje. El formulario exige el estado, así que el equipo debe asignarlo después de la carga. Las listas tienen el filtro "Sin estado" |

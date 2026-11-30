@@ -22,9 +22,10 @@ migracion_de_cargas = importlib.import_module("regalias.migrations.0006_permisos
 migracion_de_comentarios = importlib.import_module("regalias.migrations.0009_permisos_comentarios")
 migracion_de_programacion = importlib.import_module("regalias.migrations.0011_permisos_programacion")
 migracion_de_entidades = importlib.import_module("regalias.migrations.0013_permisos_entidad_aportante")
+migracion_de_fuentes = importlib.import_module("regalias.migrations.0015_datos_fuente_unica")
 
 LISTADOS = ("proyectodepartamento", "proyectodescentralizada", "proyectomunicipio", "contratoregalias",
-            "cargaregalias", "cambioproyectoregalias", "fuentesgr", "entidadejecutora", "responsablegesproy",
+            "cargaregalias", "cambioproyectoregalias", "entidadejecutora", "responsablegesproy",
             "estadoproyectoregalias", "clasificacionregalias")
 
 
@@ -34,8 +35,8 @@ class ElRolExiste(TestCase):
         tiene = {(p.content_type.app_label, p.codename) for p in grupo.permissions.select_related("content_type")}
         esperados = {(app, codigo) for app, codigos in migracion_del_rol.PERMISOS.items() for codigo in codigos}
         esperados |= {("regalias", codigo) for codigo in migracion_de_cargas.PERMISOS + migracion_de_comentarios.PERMISOS
-                      + migracion_de_programacion.PERMISOS}
-        esperados |= {("siifweb", codigo) for codigo in migracion_de_entidades.PERMISOS}
+                      + migracion_de_programacion.PERMISOS if codigo not in migracion_de_fuentes.RETIRADOS}
+        esperados |= {("siifweb", codigo) for codigo in migracion_de_entidades.PERMISOS + migracion_de_fuentes.PERMISOS}
         self.assertEqual(tiene, esperados)
 
     def test_solo_borra_comentarios_y_programacion(self):
@@ -52,7 +53,8 @@ class ElRolExiste(TestCase):
         self.assertEqual(codigos, {"view_sectormga", "view_dependenciaresponsable", "view_municipio",
                                    "view_productocatalogo", "add_productocatalogo",
                                    "view_indicadorcatalogo", "add_indicadorcatalogo",
-                                   "view_entidadaportante", "add_entidadaportante"})
+                                   "view_entidadaportante", "add_entidadaportante",
+                                   "view_fuente", "view_clasificacionfuentesiifweb"})
 
     def test_nada_de_cuipo(self):
         self.assertFalse(Group.objects.get(name=ROL).permissions.filter(content_type__app_label="cuipo").exists())
@@ -73,6 +75,20 @@ class LoQueAbre(TestCase):
         for modelo in LISTADOS:
             with self.subTest(modelo=modelo):
                 self.assertEqual(self.client.get(reverse(f"admin:regalias_{modelo}_changelist")).status_code, 200)
+
+    def test_ve_las_fuentes_sin_agregarlas_ni_cambiarlas(self):
+        """El listado unico de fuentes (29/11/2026): lo mantiene el equipo de SIIFWEB."""
+        from siifweb.models import Fuente
+        fuente = Fuente.objects.create(nombre="SGR - Asignaciones directas", tipo=Fuente.Tipo.REGALIAS,
+                                       clasificacion_regalias=Fuente.ClasificacionRegalias.SGR)
+        listado = self.client.get(reverse("admin:siifweb_fuente_changelist"))
+        self.assertEqual(listado.status_code, 200)
+        self.assertNotIn("homologado", listado.context["cl"].list_display)
+        self.assertEqual(self.client.get(reverse("admin:siifweb_fuente_add")).status_code, 403)
+        url = reverse("admin:siifweb_fuente_change", args=[fuente.pk])
+        self.assertEqual(self.client.post(url, {"tipo": "otra", "nombre": "Otra"}).status_code, 403)
+        fuente.refresh_from_db()
+        self.assertEqual(fuente.tipo, Fuente.Tipo.REGALIAS)
 
     def test_ve_y_agrega_entidades_aportantes(self):
         self.assertEqual(self.client.get(reverse("admin:siifweb_entidadaportante_changelist")).status_code, 200)
@@ -116,6 +132,9 @@ class LoQueAbre(TestCase):
         # Reportes, en Seguimiento: ahi se descarga la matriz (28/11/2026)
         esperados = [reverse("admin:siifweb_proyecto_reportes")]
         esperados += [reverse(f"admin:regalias_{modelo}_changelist") for modelo in LISTADOS]
+        # las fuentes son el listado unico de SIIFWEB (29/11/2026), en el lugar de las de SGR
+        esperados.insert(esperados.index(reverse("admin:regalias_entidadejecutora_changelist")),
+                         reverse("admin:siifweb_fuente_changelist"))
         # y, en Configuracion y parametrizacion, el catalogo de entidades aportantes de SIIFWEB
         esperados.append(reverse("admin:siifweb_entidadaportante_changelist"))
         self.assertEqual(enlaces, esperados)

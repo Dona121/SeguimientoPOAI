@@ -27,7 +27,7 @@ from django.utils import timezone
 
 from . import cargas, excel, programacion, servicios
 from .models import (CambioProyectoRegalias, CargaRegalias, ClasificacionRegalias, ComentarioProyectoRegalias,
-                     ContratoRegalias, EntidadEjecutora, EstadoProyectoRegalias, FuenteSGR,
+                     ContratoRegalias, EntidadEjecutora, EstadoProyectoRegalias,
                      ProgramacionFinancieraRegalias, ProgramacionFisicaRegalias, ProyectoDepartamento,
                      ProyectoDescentralizada, ProyectoMunicipio, ProyectoRegalias, ResponsableGesproy)
 
@@ -625,6 +625,13 @@ class ProyectoMunicipioAdmin(ProyectoRegaliasAdmin):
     columna_entidad = "entidad_ejecutora"
 
 
+# Como suma la programacion financiera en las columnas de valores (servicios.columna_de)
+AGRUPACION_DE_FUENTES = (
+    "Cómo se agrupan las fuentes: las de regalías suman en la columna de su clasificación (Valor SGR, "
+    "Valor Nación, Valor otros o Valor otras fuentes no SUIFP); las fuentes SIIFWEB, en Valor otros, "
+    "y las de otro tipo, en Valor otras fuentes no SUIFP.")
+
+
 def descarga_de_la_matriz(request):
     """La tarjeta de la matriz en la pagina de Reportes (siifweb.admin.ProyectoAdmin.reportes_indice).
 
@@ -633,7 +640,8 @@ def descarga_de_la_matriz(request):
         nombre = modelo._meta.model_name
         if request.user.has_perm(f"regalias.view_{nombre}") or request.user.has_perm(f"regalias.change_{nombre}"):
             return {"titulo": "Matriz de seguimiento de regalías", "detalle": "Tres hojas con fórmulas - Excel",
-                    "url": reverse(f"admin:regalias_{nombre}_descargar_matriz"), "icono": "download"}
+                    "url": reverse(f"admin:regalias_{nombre}_descargar_matriz"), "icono": "download",
+                    "ayuda": AGRUPACION_DE_FUENTES}
     return None
 
 
@@ -832,14 +840,8 @@ class ResponsableGesproyAdmin(ModelAdmin):
     search_fields = ("nombre",)
 
 
-@admin.register(FuenteSGR)
-class FuenteSGRAdmin(ModelAdmin):
-    """Las fuentes de la programacion financiera de regalias. Las mantiene el equipo."""
-    compressed_fields = True
-    list_fullwidth = True
-    list_display = ("nombre", "clasificacion")
-    list_filter = (("clasificacion", ChoicesDropdownFilter),)
-    search_fields = ("nombre",)
+# Las fuentes de la programacion son el listado unico de siifweb (siifweb.admin.FuenteAdmin) desde el
+# 29/11/2026: el rol Regalias solo lo ve.
 
 
 class ProgramacionRegaliasAdmin(SoloLectura):

@@ -44,7 +44,7 @@ import re
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Case, IntegerField, Q, Sum, Value, When
+from django.db.models import Case, F, IntegerField, Q, Sum, Value, When
 
 from .models import (EntidadAportante, Fuente, MetaIndicador, ProgramacionFinanciera, ProgramacionFisica,
                      ProgramacionMeta, listado_vigencias_metas)
@@ -312,8 +312,9 @@ def matriz(proyecto, estado=None, digitados=None, errores=None):
                            key=lambda e: (e != SIN_ENTIDAD, todas_entidades[e].nombre if e in todas_entidades else ""))
         grupos, por_meta = [], {m.pk: CERO for m in metas}
         for e in entidades:
+            # Las SIIFWEB por codigo y despues las que no lo tienen (regalias y otras), por nombre
             fuentes = sorted((todas_fuentes[x] for x in estado[v]["fuentes"].get(e, []) if x in todas_fuentes),
-                             key=lambda f: f.codigo)
+                             key=lambda f: (f.codigo is None, (f.codigo or "").zfill(5), f.nombre))
             filas, total_grupo = [], CERO
             for f in fuentes:
                 celdas, total_fila = [], CERO
@@ -496,7 +497,8 @@ def opciones(tipo, texto="", excluir=(), pagina=1, programadas=()):
             consulta = consulta.filter(Q(nombre__icontains=texto) | Q(nit__icontains=texto))
         todas = consulta
     elif tipo == "fuente":
-        consulta = Fuente.objects.exclude(pk__in=presentes).order_by("codigo")
+        # El listado unico de fuentes (29/11/2026): primero las SIIFWEB y luego las de regalias y otras
+        consulta = Fuente.objects.exclude(pk__in=presentes).order_by(F("codigo").asc(nulls_last=True), "nombre")
         if texto:
             consulta = consulta.filter(Q(codigo__icontains=texto) | Q(nombre__icontains=texto))
         todas = consulta
@@ -514,7 +516,7 @@ def opciones(tipo, texto="", excluir=(), pagina=1, programadas=()):
     if tipo == "entidad":
         lista = [(e.pk, e.nit, e.nombre, False) for e in tramo]
     elif tipo == "fuente":
-        lista = [(f.pk, f.codigo, f.nombre, False) for f in tramo]
+        lista = [(f.pk, f.etiqueta, f.nombre, False) for f in tramo]
     elif tipo == "meta":
         lista = [(m.pk, m.codigo, m.descripcion, m.pk in programadas) for m in tramo]
     else:

@@ -267,8 +267,9 @@ class HomologacionFuente(Fechas):
     Son muchos a uno (62 recursos -> 28 fuentes en 2026) y no se deduce del nombre del
     recurso: en 20 de ellos el codigo que trae el nombre no es la fuente correcta.
     """
+    # Solo fuentes SIIFWEB: las de regalias y las otras no llegan en el reporte de ejecucion (29/11/2026)
     fuente_siifweb = models.ForeignKey(Fuente, on_delete=models.PROTECT, related_name="homologaciones_cuipo",
-                                       verbose_name="Recurso SIIFWEB")
+                                       verbose_name="Recurso SIIFWEB", limit_choices_to={"tipo": "siifweb"})
     fuente_cuipo = models.ForeignKey(FuenteCUIPO, on_delete=models.PROTECT, related_name="homologaciones",
                                      verbose_name="Fuente CUIPO")
     vigencia = models.IntegerField(choices=listado_vigencias)

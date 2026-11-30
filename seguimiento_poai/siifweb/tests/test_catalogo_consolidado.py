@@ -15,7 +15,9 @@ from .test_formulacion_piip import HOMOLOGADO, carga_piip, fila
 
 class LoQueDejaLaMigracion(TestCase):
     def test_las_tres_versiones_con_sus_indicadores(self):
-        self.assertEqual(list(VersionCatalogoMGA.objects.annotate(n=Count("indicadores")).values_list("nombre", "n")),
+        # Con order_by: Django no aplica el orden del modelo en las consultas con agregados
+        self.assertEqual(list(VersionCatalogoMGA.objects.annotate(n=Count("indicadores")).order_by("fecha")
+                              .values_list("nombre", "n")),
                          [("Julio de 2021", 11189), ("Junio de 2025", 11110), ("Junio de 2026", 13687)])
         # Los que solo estan en 2021 tambien: cubren proyectos viejos
         solo_2021 = (IndicadorCatalogo.objects.annotate(n=Count("versiones"))

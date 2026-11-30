@@ -113,11 +113,11 @@ Ver siifweb/programacion_financiera.py.
           {% for f in g.filas %}
           <tr>
             <td class="fuente">
-              {% if editable %}<button type="button" class="quitar" title="Quitar la fuente {{ f.fuente.codigo }} de {{ b.vigencia }}"
-                aria-label="Quitar la fuente {{ f.fuente.codigo }} de {{ b.vigencia }}"
+              {% if editable %}<button type="button" class="quitar" title="Quitar la fuente {{ f.fuente.etiqueta }} de {{ b.vigencia }}"
+                aria-label="Quitar la fuente {{ f.fuente.etiqueta }} de {{ b.vigencia }}"
                 hx-get="{{ u_matriz }}" hx-vals='{"quitar_fuente": "{{ f.fuente.pk }}", "en": "{{ b.vigencia }}", "entidad": "{{ g.id }}"}' hx-include="#pf-matriz"
                 hx-target="#pf-matriz" hx-swap="outerHTML">×</button>{% endif %}
-              <b>{{ f.fuente.codigo }}</b>{{ f.fuente.nombre }}
+              <b>{{ f.fuente.etiqueta }}</b>{{ f.fuente.nombre }}
             </td>
             {% for c in f.celdas %}
             <td class="num">

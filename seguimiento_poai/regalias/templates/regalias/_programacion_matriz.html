@@ -117,7 +117,7 @@ Copia adaptada de siifweb/_programacion_matriz.html. Ver regalias/programacion.p
                 aria-label="Quitar la fuente {{ f.fuente.nombre }} de {{ b.vigencia }}"
                 hx-get="{{ u_matriz }}" hx-vals='{"quitar_fuente": "{{ f.fuente.pk }}", "en": "{{ b.vigencia }}", "entidad": "{{ g.id }}"}' hx-include="#pf-matriz"
                 hx-target="#pf-matriz" hx-swap="outerHTML">×</button>{% endif %}
-              {{ f.fuente.nombre }} <span class="clase-fuente">{{ f.fuente.get_clasificacion_display }}</span>
+              {{ f.fuente.nombre }} <span class="clase-fuente">{{ f.fuente.etiqueta }}</span>
             </td>
             {% for c in f.celdas %}
             <td class="num">

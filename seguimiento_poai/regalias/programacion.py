@@ -37,10 +37,10 @@ from decimal import Decimal
 from django.db import transaction
 from django.db.models import Case, IntegerField, Q, Sum, Value, When, prefetch_related_objects
 
-from siifweb.models import EntidadAportante, IndicadorCatalogo, ProductoCatalogo
+from siifweb.models import EntidadAportante, Fuente, IndicadorCatalogo, ProductoCatalogo
 from siifweb.programacion_financiera import en_casilla, leer_valor, vigencias_validas
 
-from .models import FuenteSGR, ProgramacionFinancieraRegalias, ProgramacionFisicaRegalias
+from .models import ProgramacionFinancieraRegalias, ProgramacionFisicaRegalias
 
 CERO = Decimal(0)
 POR_PAGINA = 50
@@ -266,7 +266,7 @@ def matriz(proyecto, estado=None, digitados=None, errores=None):
                  for r in proyecto.programacion_financiera.all()}
     entidades_por_id = {e.pk: e for e in EntidadAportante.objects.filter(
         pk__in={x for b in estado.values() for x in b["entidades"]})}
-    fuentes_por_id = {f.pk: f for f in FuenteSGR.objects.filter(pk__in=_fuentes_del_estado(estado))}
+    fuentes_por_id = {f.pk: f for f in Fuente.objects.filter(pk__in=_fuentes_del_estado(estado))}
     productos_por_id = {p.pk: p for p in ProductoCatalogo.objects.filter(
         pk__in={x for b in estado.values() for x in b["productos"]})}
     de_la_fisica = productos_de_la_fisica(proyecto)
@@ -326,7 +326,7 @@ def guardar(proyecto, estado, digitados):
     (vaciarlo si lo borra). La fisica no se toca."""
     entidades_validas = set(EntidadAportante.objects.filter(
         pk__in={x for b in estado.values() for x in b["entidades"]}).values_list("pk", flat=True)) | {SIN_ENTIDAD}
-    fuentes_validas = set(FuenteSGR.objects.filter(pk__in=_fuentes_del_estado(estado)).values_list("pk", flat=True))
+    fuentes_validas = set(Fuente.objects.filter(pk__in=_fuentes_del_estado(estado)).values_list("pk", flat=True))
     productos_validos = set(ProductoCatalogo.objects.filter(pk__in={x for b in estado.values() for x in b["productos"]})
                             .values_list("pk", flat=True))
     valores, errores = {}, {}
@@ -459,9 +459,12 @@ def opciones(tipo, texto="", excluir=(), pagina=1, marcados=()):
         todas = [(v, str(v), "", False, "") for v in reversed(vigencias_validas())
                  if v not in presentes and texto in str(v)]
     elif tipo == "fuente":
-        todas = FuenteSGR.objects.exclude(pk__in=presentes).order_by("nombre")
+        # El listado unico de fuentes (29/11/2026): primero las de regalias, luego las SIIFWEB y las otras
+        orden = Case(When(tipo=Fuente.Tipo.REGALIAS, then=Value(0)), When(tipo=Fuente.Tipo.SIIFWEB, then=Value(1)),
+                     default=Value(2), output_field=IntegerField())
+        todas = Fuente.objects.exclude(pk__in=presentes).annotate(orden=orden).order_by("orden", "codigo", "nombre")
         if texto:
-            todas = todas.filter(nombre__icontains=texto)
+            todas = todas.filter(Q(nombre__icontains=texto) | Q(codigo__icontains=texto))
     elif tipo == "entidad":
         todas = EntidadAportante.objects.exclude(pk__in=presentes).order_by("nombre")
         if texto:
@@ -482,7 +485,7 @@ def opciones(tipo, texto="", excluir=(), pagina=1, marcados=()):
     pagina = min(max(int(pagina) if str(pagina).isdigit() else 1, 1), paginas)
     tramo = todas[(pagina - 1) * POR_PAGINA:pagina * POR_PAGINA]
     if tipo == "fuente":
-        lista = [(f.pk, f.get_clasificacion_display(), f.nombre, False, "") for f in tramo]
+        lista = [(f.pk, f.etiqueta, f.nombre, False, "") for f in tramo]
     elif tipo == "entidad":
         lista = [(x.pk, x.nit, x.nombre, False, "") for x in tramo]
     elif tipo in ("producto", "indicador"):

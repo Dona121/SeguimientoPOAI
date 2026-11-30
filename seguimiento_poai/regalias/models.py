@@ -14,7 +14,7 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
-from siifweb.models import (DependenciaResponsable, EntidadAportante, Fechas, IndicadorCatalogo, Municipio,
+from siifweb.models import (DependenciaResponsable, EntidadAportante, Fechas, Fuente, IndicadorCatalogo, Municipio,
                             ProductoCatalogo, SectorMGA, listado_vigencias_metas)
 
 
@@ -405,24 +405,8 @@ class CambioProyectoRegalias(Fechas):
 # Solo se escriben desde la pantalla Programacion del proyecto (regalias.programacion), que
 # registra en el historial lo que cambia en el proyecto.
 
-class FuenteSGR(Fechas):
-    """Una fuente de financiacion de los proyectos de regalias. No son las fuentes de SIIFWEB."""
-    class Clasificacion(models.TextChoices):
-        SGR = "sgr", "SGR"
-        NACION = "nacion", "Nación"
-        OTROS = "otros", "Otros"
-        NO_SUIFP = "no_suifp", "Otras fuentes no SUIFP"
-
-    nombre = models.CharField(max_length=255, unique=True, verbose_name="Nombre")
-    clasificacion = models.CharField(max_length=10, choices=Clasificacion.choices, verbose_name="Clasificación")
-
-    class Meta:
-        verbose_name = "Fuente SGR"
-        verbose_name_plural = "Fuentes SGR"
-        ordering = ("nombre",)
-
-    def __str__(self):
-        return self.nombre
+# Las fuentes son las de siifweb.Fuente desde el 29/11/2026: un solo listado para SIIFWEB, regalias y
+# otras. Las que eran de regalias (FuenteSGR) pasaron alla como tipo "regalias", con su clasificacion.
 
 
 def _valor_programado():
@@ -440,7 +424,8 @@ class ProgramacionFinancieraRegalias(Fechas):
     # guarda esos valores hasta que se les asigna la entidad
     entidad_aportante = models.ForeignKey(EntidadAportante, on_delete=models.PROTECT, null=True, blank=False,
                                           related_name="programacion_regalias", verbose_name="Entidad aportante")
-    fuente = models.ForeignKey(FuenteSGR, on_delete=models.PROTECT, related_name="programacion", verbose_name="Fuente")
+    fuente = models.ForeignKey(Fuente, on_delete=models.PROTECT, related_name="programacion_regalias",
+                               verbose_name="Fuente")
     producto = models.ForeignKey(ProductoCatalogo, on_delete=models.PROTECT, related_name="programacion_regalias",
                                  verbose_name="Producto")
     valor = _valor_programado()
