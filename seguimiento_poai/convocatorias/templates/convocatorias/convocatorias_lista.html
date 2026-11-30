@@ -16,6 +16,7 @@ convocatorias.lista.ListaDeConvocatorias.datos_de_la_lista.
 {% block fila %}
   <td class="proyecto">
     <a href="{{ p.url }}" class="nombre" title="{{ p.nombre }}">{{ p.nombre }}</a>
+    {% if p.convocantes_texto %}<div class="gris oscuro">Convoca: {{ p.convocantes_texto }}</div>{% endif %}
     {% if p.dependencias_texto %}<div class="gris oscuro">{{ p.dependencias_texto }}</div>{% endif %}
     {% if p.enlace_convocatoria %}<div class="gris"><a href="{{ p.enlace_convocatoria }}" target="_blank" rel="noopener" class="corto">Enlace de la convocatoria</a></div>{% endif %}
   </td>

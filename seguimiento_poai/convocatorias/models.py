@@ -15,6 +15,8 @@ Los modelos vienen de la app de convocatorias del equipo (Estudio/Django/convoca
   indicadores y fuentes (lo reemplazan los de siifweb) y el perfil de usuario por dependencia (el
   acceso es por el rol Convocatorias, que ve todo).
 """
+from datetime import timedelta
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
@@ -35,6 +37,11 @@ class Moneda(models.TextChoices):
     COP = "COP", "Pesos colombianos (COP)"
     USD = "USD", "Dólares (USD)"
     EUR = "EUR", "Euros (EUR)"
+    # Monedas de los montos de la Matriz de Convocatorias SDP (30/11/2026)
+    GBP = "GBP", "Libras esterlinas (GBP)"
+    AUD = "AUD", "Dólares australianos (AUD)"
+    JPY = "JPY", "Yenes (JPY)"
+    NOK = "NOK", "Coronas noruegas (NOK)"
 
 
 def _moneda():
@@ -131,6 +138,10 @@ class Convocatoria(Fechas):
     objetivo = models.TextField(blank=True, verbose_name="Objetivo")
     dependencias = models.ManyToManyField(DependenciaResponsable, blank=True, related_name="convocatorias",
                                           verbose_name="Dependencias")
+    # Quien abre la convocatoria (columna FUENTES de la Matriz de Convocatorias SDP, 30/11/2026).
+    # Varios: hay convocatorias que abren dos o tres entidades juntas
+    convocantes = models.ManyToManyField(Aliado, blank=True, related_name="convocatorias_que_abre",
+                                         verbose_name="Convocantes")
     aliados = models.ManyToManyField(Aliado, blank=True, related_name="convocatorias", verbose_name="Aliados")
     segmentos = models.ManyToManyField(Segmento, blank=True, related_name="convocatorias", verbose_name="Segmentos")
     sectores = models.ManyToManyField(SectorMGA, blank=True, related_name="convocatorias", verbose_name="Sectores MGA")
@@ -297,8 +308,32 @@ class FuenteProyectoConvocatoria(Fechas):
         return f"{self.fuente} - {self.vigencia}"
 
 
-class ComentarioProyectoConvocatoria(Fechas):
-    """Lo que el equipo anota sobre un proyecto. Guarda quien lo escribio."""
+class ComentarioConPlazo(Fechas):
+    """La logica de los comentarios de regalias: solo quien lo escribio lo modifica o lo borra, y solo
+    durante DIAS_EDITABLE dias. Los que no tienen autor (importados de la matriz) nadie los modifica."""
+    DIAS_EDITABLE = 5
+
+    class Meta:
+        abstract = True
+
+    def __str__(self):
+        return f"Comentario del {timezone.localtime(self.fecha_creacion):%d/%m/%Y}" if self.fecha_creacion else "Comentario"
+
+    @property
+    def editable_hasta(self):
+        return self.fecha_creacion + timedelta(days=self.DIAS_EDITABLE) if self.fecha_creacion else None
+
+    @property
+    def editable(self):
+        return self.editable_hasta is None or timezone.now() <= self.editable_hasta
+
+    def es_de(self, usuario):
+        """Lo escribio ese usuario. Los que no tienen autor nadie los modifica."""
+        return self.usuario_id is not None and self.usuario_id == getattr(usuario, "pk", None)
+
+
+class ComentarioProyectoConvocatoria(ComentarioConPlazo):
+    """Lo que el equipo anota sobre un proyecto."""
     proyecto = models.ForeignKey(ProyectoConvocatoria, on_delete=models.CASCADE, related_name="comentarios",
                                  verbose_name="Proyecto")
     texto = models.TextField(verbose_name="Comentario")
@@ -310,5 +345,17 @@ class ComentarioProyectoConvocatoria(Fechas):
         verbose_name_plural = "Comentarios"
         ordering = ("-fecha_creacion",)
 
-    def __str__(self):
-        return f"Comentario del {timezone.localtime(self.fecha_creacion):%d/%m/%Y}" if self.fecha_creacion else "Comentario"
+
+class ComentarioConvocatoria(ComentarioConPlazo):
+    """Lo que el equipo anota sobre una convocatoria (30/11/2026); los de la Matriz de Convocatorias SDP
+    entran sin autor."""
+    convocatoria = models.ForeignKey(Convocatoria, on_delete=models.CASCADE, related_name="comentarios",
+                                     verbose_name="Convocatoria")
+    texto = models.TextField(verbose_name="Comentario")
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name="comentarios_de_convocatorias", verbose_name="Escrito por")
+
+    class Meta:
+        verbose_name = "Comentario de la convocatoria"
+        verbose_name_plural = "Comentarios de las convocatorias"
+        ordering = ("-fecha_creacion",)

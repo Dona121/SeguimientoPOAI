@@ -1262,3 +1262,79 @@ programacion fisica y financiera de regalias y SIIFWEB, con un solo boton "Progr
 
 **Pruebas.** En `convocatorias/tests/test_convocatorias.py`, la clase `PantallaDelProyecto`.
 
+## 39. Comentarios del proyecto de convocatorias en pantalla propia (30 de noviembre)
+
+Pedido del usuario: los comentarios del proyecto de convocatorias tambien como boton del detalle.
+
+- **Pantalla compartida:** la de comentarios de regalias paso a `siifweb/comentarios_admin.py`
+  (`ComentariosDelProyectoMixin`) y `siifweb/comentarios_proyecto.html`; la usan regalias y
+  convocatorias. Solo su autor modifica o borra un comentario, y solo durante 5 dias.
+  Regalias conserva "Importado de la matriz" para los comentarios sin autor.
+- **Convocatorias:** `ComentarioProyectoConvocatoria` gana `DIAS_EDITABLE`, `editable` y `es_de`
+  (sin migracion). El formulario del proyecto queda sin pestanas en linea; el detalle lleva los
+  botones Programacion y Comentarios.
+
+**Pruebas.** En `convocatorias/tests/test_convocatorias.py`, la pantalla de comentarios, un
+comentario ajeno o de mas de 5 dias y el rol; las de regalias siguen igual.
+
+## 40. Monedas de la Matriz de Convocatorias (30 de noviembre)
+
+Pedido del usuario: agregar las monedas que faltan para migrar la matriz, sin campos nuevos.
+
+- `Moneda` suma GBP, AUD, JPY y NOK (montos en libras, dólares australianos, yenes y coronas
+  noruegas). `0003_monedas_de_la_matriz` solo cambia las opciones de `moneda` en la convocatoria y
+  en las fuentes del proyecto: no toca datos.
+- Plan de la migración en `docs/PLAN_MIGRACION_CONVOCATORIAS.md`; propuesta de homologación en
+  `modelos-metas/homologacion_convocatorias.xlsx`.
+
+**Pruebas.** `test_las_monedas_de_la_matriz` en `convocatorias/tests/test_convocatorias.py`.
+
+## 41. Comentarios de la convocatoria (30 de noviembre)
+
+Pedido del usuario: comentarios tambien en la convocatoria, para migrar ahi lo de la Matriz de
+Convocatorias SDP que no tiene campo.
+
+- **Modelo:** `ComentarioConvocatoria` (convocatoria, texto, usuario). La logica de los 5 dias pasa
+  a `ComentarioConPlazo` (abstracto), que comparte con `ComentarioProyectoConvocatoria` sin cambiarle
+  la tabla. Migracion `0004_comentarios_de_la_convocatoria`, que tambien da los permisos al rol
+  Convocatorias.
+- **Pantalla:** boton "Comentarios" en el detalle de la convocatoria, con la pantalla compartida de
+  `siifweb/comentarios_admin.py`, que ahora acepta otro objeto (`CAMPO_DE_COMENTARIOS` y
+  `TEXTO_VOLVER`). En convocatorias los comentarios sin autor salen como "Importado de la matriz".
+- **Migracion de la matriz:** el plan y la homologacion quedan con las respuestas del usuario
+  (Juventud en Inclusion Social, Macroproyectos en Proyectos Estrategicos, alcaldias sin
+  dependencia, la Subregion Sabanas con sus 9 municipios, "Sucre" como municipio; no migran los 21
+  proyectos con varias metas posibles ni las 7 filas que no son proyecto).
+
+**Pruebas.** `test_los_comentarios_de_la_convocatoria` y `test_agrega_comentarios_de_la_convocatoria`;
+la del rol cuenta los permisos de la `0004`.
+
+## 42. Convocantes y carga de la Matriz de Convocatorias SDP (30 de noviembre)
+
+Pedido del usuario: la entidad que abre la convocatoria (columna FUENTES de la matriz) como aliado
+"Convocante" con su pais, en un campo propio; sacar el proyecto "INICIATIVA"; cargar la matriz.
+
+- **Campo:** `Convocatoria.convocantes`, M2M a `Aliado` (`0005_convocantes`). Son varios porque dos
+  convocatorias las abren dos o tres entidades. En el formulario va despues del nombre; en la lista,
+  "Convoca: ..." debajo del nombre, un filtro que solo ofrece los aliados que abren alguna
+  convocatoria, y la busqueda por su nombre.
+- **Carga:** `0006_datos_matriz_de_convocatorias` lee `migrations/datos/matriz_convocatorias_sdp.json`
+  (lo genera `modelos-metas/generar_homologacion_convocatorias.py`):
+  - 117 convocatorias con 83 convocantes (clasificacion "Convocante"), su pais (13) y un comentario
+    sin autor con el ID de la matriz, las fechas escritas como texto, las observaciones y el texto
+    de quienes pueden participar;
+  - 21 proyectos con dependencia, responsable, municipios, aliados, beneficiarios, meta del plan y un
+    comentario sin autor con lo que no tiene campo. No van los 21 con varias metas posibles, las 7
+    filas que no son proyecto ni "INICIATIVA". Tres proyectos traen la meta sin valor: queda en el
+    comentario;
+  - a la convocatoria digitada por el usuario (ID 136) le pone su convocante (Minciencias).
+  Catalogos por nombre sin mayusculas ni tildes (usa los que ya estan); dependencias, municipios y
+  metas por nombre o codigo, y si falta uno no carga nada. Convocatorias por nombre y proyectos por
+  nombre dentro de su convocatoria: correrla otra vez no duplica. Las fechas de la matriz son dias:
+  apertura a las 00:00 y cierre a las 23:59. En una base sin reportes de SIIFWEB (pruebas o
+  instalacion nueva) no carga. Revertirla borra solo lo que trajo.
+
+**Pruebas.** `convocatorias/tests/test_matriz.py`: la carga con datos pequenos (campos, catalogos que
+ya estan, no duplica, se detiene si falta una referencia, no carga sin reportes, deshacer), el
+archivo (cuanto trae y las decisiones del usuario) y los convocantes en la lista, el filtro y la
+busqueda.

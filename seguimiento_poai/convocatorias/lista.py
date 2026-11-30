@@ -25,7 +25,7 @@ def valor_con_moneda(valor, moneda):
 
 
 class ListaDeConvocatorias(ListaPropiaMixin):
-    """Columnas: convocatoria (nombre, dependencias y enlace), fechas y estado, monto,
+    """Columnas: convocatoria (nombre, convocantes, dependencias y enlace), fechas y estado, monto,
     clasificacion (segmentos, sectores y paises) y proyectos (cuantos y cuales)."""
     change_list_template = "convocatorias/convocatorias_lista.html"
     ORDEN_POR_COLUMNA = {
@@ -36,10 +36,12 @@ class ListaDeConvocatorias(ListaPropiaMixin):
     }
 
     def datos_de_la_lista(self, request, cl, convocatorias):
-        prefetch_related_objects(convocatorias, "dependencias", "segmentos", "sectores", "paises", "proyectos")
+        prefetch_related_objects(convocatorias, "convocantes", "dependencias", "segmentos", "sectores", "paises",
+                                 "proyectos")
         for c in convocatorias:
             c.estado_texto = c.estado()
             c.dias = c.dias_para_el_cierre() if c.estado_texto == Convocatoria.ABIERTA else None
+            c.convocantes_texto = nombres_cortos([a.nombre for a in c.convocantes.all()])
             c.dependencias_texto = nombres_cortos([d.nombre for d in c.dependencias.all()])
             c.monto_texto = valor_con_moneda(c.monto, c.moneda)
             c.clasificacion = [(nombre, nombres_cortos(lista)) for nombre, lista in (

@@ -524,12 +524,13 @@ heredan `Fechas`.
 |---|---|---|
 | `Pais`, `Participante`, `Publico`, `Segmento`, `ClasificacionAliado`, `Responsable`, `TipoBeneficiario` | `nombre` | catalogos que mantiene el equipo |
 | `Aliado` | `nombre` | → `ClasificacionAliado` (PROTECT, opcional) |
-| `Convocatoria` | — | M2M a `siifweb.DependenciaResponsable`, `Aliado`, `Segmento`, `siifweb.SectorMGA`, `Pais`, `Participante` y `Publico`; `monto` Decimal(20,5) con `moneda` (COP, USD, EUR) y `estado_monto` (especifica o no); `imagen` |
+| `Convocatoria` | — | M2M a `Aliado` dos veces (`convocantes`: quien la abre; `aliados`), a `siifweb.DependenciaResponsable`, `Segmento`, `siifweb.SectorMGA`, `Pais`, `Participante` y `Publico`; `monto` Decimal(20,5) con `moneda` (COP, USD, EUR, GBP, AUD, JPY, NOK) y `estado_monto` (especifica o no); `imagen` |
 | `ProyectoConvocatoria` | — | → `Convocatoria` (PROTECT), → `siifweb.DependenciaResponsable` y → `Responsable` (PROTECT); M2M a `siifweb.Municipio` y `Aliado`; cuatro fechas de trazabilidad |
 | `BeneficiarioProyecto` | (`proyecto`, `tipo`) | → `ProyectoConvocatoria` (CASCADE), → `TipoBeneficiario` (PROTECT); `numero` |
 | `MetaProyectoConvocatoria` | (`proyecto`, `vigencia`, `meta`) | → `ProyectoConvocatoria` (CASCADE), → `siifweb.MetaIndicador` (PROTECT); `valor` Decimal(20,5) |
 | `FuenteProyectoConvocatoria` | (`proyecto`, `vigencia`, `fuente`) | → `ProyectoConvocatoria` (CASCADE), → `siifweb.Fuente` (PROTECT); `valor_comprometido` y `valor_pagado` Decimal(20,5) con `moneda` |
 | `ComentarioProyectoConvocatoria` | — | → `ProyectoConvocatoria` (CASCADE), → `usuario` (SET_NULL: quien lo escribio) |
+| `ComentarioConvocatoria` | — | → `Convocatoria` (CASCADE), → `usuario` (SET_NULL; sin autor los de la matriz) |
 
 - El estado de la convocatoria y la etapa del proyecto no se guardan: salen de las fechas.
 - Una convocatoria con proyectos no se borra (PROTECT); borrar un proyecto borra lo de sus

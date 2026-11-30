@@ -20,6 +20,7 @@ from unfold.decorators import action, display
 
 from siifweb.admin import SoloLectura, VariosFilter, hash_archivo, pesos
 from siifweb.lista_propia import ListaPropiaMixin, cantidad, fechas_en_columnas, nombres_cortos
+from siifweb.comentarios_admin import ComentariosDelProyectoMixin
 from siifweb.programacion_admin import ProgramacionDelProyectoMixin
 
 from django.utils import timezone
@@ -181,7 +182,7 @@ DE_LA_PROGRAMACION = ("fuentes", "valor_sgr", "valor_nacion", "valor_otros", "va
                       "valor_total", "indicadores_mga")
 
 
-class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, ModelAdmin):
+class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, ComentariosDelProyectoMixin, ModelAdmin):
     """Lo comun a las tres hojas de la matriz. Cada proxy fija su clasificacion.
 
     Las tres muestran todos los campos: los de las tres hojas son editables en cualquiera.
@@ -404,57 +405,15 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Mode
     def despues_de_guardar_pf(self, request, proyecto):
         servicios.guardar_proyecto(proyecto, usuario=request.user, origen=CambioProyectoRegalias.Origen.PROGRAMACION)
 
-    def has_ver_comentarios_permission(self, request, object_id=None):
-        return request.user.has_perm("regalias.view_comentarioproyectoregalias")
+    # -- Comentarios: la pantalla compartida con convocatorias (siifweb/comentarios_admin.py). Los que
+    # deja la importacion de la matriz no tienen autor.
+    MODELO_COMENTARIOS = ComentarioProyectoRegalias
+    TEXTO_SIN_AUTOR = "Importado de la matriz"
 
     @action(description="Comentarios", url_path="comentarios", icon="chat", permissions=["ver_comentarios"])
     def comentarios(self, request, object_id):
-        """Los comentarios del proyecto, del mas reciente al mas antiguo, para agregar, editar y
-        borrar. Misma logica que las observaciones de SIIFWEB: solo su autor y durante 5 dias."""
-        if not self.has_ver_comentarios_permission(request):
-            raise PermissionDenied
-        proyecto = self.get_object(request, str(object_id))
-        if proyecto is None:
-            raise Http404("No hay proyecto con ese id en esta lista.")
-        puede = {p: request.user.has_perm(f"regalias.{p}_comentarioproyectoregalias") for p in ("add", "change", "delete")}
-        if request.method == "POST":
-            accion = request.POST.get("accion", "")
-            permiso = {"agregar": "add", "editar": "change", "borrar": "delete"}.get(accion)
-            if permiso is None or not puede[permiso]:
-                raise PermissionDenied
-            texto = (request.POST.get("texto") or "").strip()
-            if accion == "agregar":
-                if texto:
-                    ComentarioProyectoRegalias.objects.create(proyecto=proyecto, texto=texto, usuario=request.user)
-                    self.message_user(request, "Comentario agregado.", messages.SUCCESS)
-                else:
-                    self.message_user(request, "Escriba el comentario antes de agregarlo.", messages.ERROR)
-            else:
-                comentario = proyecto.comentarios.filter(pk=request.POST.get("id") or 0).first()
-                if comentario is None:
-                    raise Http404("Ese comentario ya no existe.")
-                if not comentario.editable:
-                    self.message_user(request, f"Pasados {comentario.DIAS_EDITABLE} días un comentario ya no se "
-                                               f"puede modificar ni borrar.", messages.ERROR)
-                elif not comentario.es_de(request.user):
-                    self.message_user(request, "Solo quien escribió el comentario lo puede modificar o borrar.",
-                                      messages.ERROR)
-                elif accion == "borrar":
-                    comentario.delete()
-                    self.message_user(request, "Comentario borrado.", messages.SUCCESS)
-                elif texto:
-                    comentario.texto = texto
-                    comentario.save()
-                    self.message_user(request, "Comentario guardado.", messages.SUCCESS)
-                else:
-                    self.message_user(request, "El comentario no puede quedar vacío.", messages.ERROR)
-            return HttpResponseRedirect(request.path)
-        comentarios = list(proyecto.comentarios.select_related("usuario"))
-        for c in comentarios:
-            c.mio = c.es_de(request.user)   # solo su autor ve editar y borrar
-        return TemplateResponse(request, "regalias/comentarios_proyecto.html", {
-            **self.admin_site.each_context(request), "title": f"Comentarios {proyecto.bpin}",
-            "opts": self.model._meta, "proyecto": proyecto, "comentarios": comentarios, "puede": puede})
+        """Los comentarios del proyecto: solo su autor los modifica o borra, durante 5 dias."""
+        return self.pagina_de_comentarios(request, object_id)
 
     def has_ver_contratos_permission(self, request, object_id=None):
         return request.user.has_perm("regalias.view_contratoregalias")

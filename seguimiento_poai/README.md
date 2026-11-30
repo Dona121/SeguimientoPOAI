@@ -933,14 +933,24 @@ Modulo aparte (30/11/2026) para las convocatorias a las que el departamento pued
 proyectos y los proyectos que presenta. Los modelos vienen de la app de convocatorias del equipo,
 con la dependencia, los sectores, los municipios, las metas del plan y las fuentes de `siifweb`.
 
-- **Convocatoria:** nombre, objetivo, contacto y enlaces; fechas de apertura y cierre; monto (si
+- **Convocatoria:** nombre, convocantes (las entidades que la abren: aliados, en la lista como
+  "Convoca:", con su filtro), objetivo, contacto y enlaces; fechas de apertura y cierre; monto (si
   lo especifica, valor y moneda); dependencias, aliados, segmentos, sectores MGA y paises; que
   ofrece, quienes pueden participar y publico priorizado; imagen. El estado sale de las fechas:
-  abierta, proxima, cerrada o fechas incompletas.
+  abierta, proxima, cerrada o fechas incompletas. Monedas: COP, USD, EUR, GBP, AUD, JPY y NOK.
+- **Comentarios de la convocatoria** (boton del detalle, `<id>/comentarios/`): la misma pantalla
+  de los del proyecto. Los que vienen de la Matriz de Convocatorias SDP salen como "Importado de la
+  matriz" y nadie los modifica.
+- **Matriz de Convocatorias SDP** (migracion `convocatorias/0006`, 30/11/2026): 117 convocatorias
+  (MIGRA = SI) y 21 proyectos, desde `convocatorias/migrations/datos/matriz_convocatorias_sdp.json`
+  (lo genera `modelos-metas/generar_homologacion_convocatorias.py`). Busca por nombre y no duplica;
+  solo carga en una base con reportes de SIIFWEB. Reglas en `docs/PLAN_MIGRACION_CONVOCATORIAS.md`.
 - **Proyecto:** convocatoria, nombre, BPIN (solo un dato: no es el proyecto de SIIFWEB),
   dependencia, responsable, municipios, aliados y las fechas de postulacion, subsanacion y
-  resultados; la etapa es el ultimo paso con fecha. Los comentarios van en una pestana del
-  formulario y guardan quien los escribio.
+  resultados; la etapa es el ultimo paso con fecha.
+- **Comentarios del proyecto** (boton del detalle, `<id>/comentarios/`): la misma pantalla de
+  regalias (`siifweb/comentarios_admin.py`): agregar arriba y la lista del mas reciente al mas
+  antiguo; solo su autor los modifica o borra, y solo durante 5 dias.
 - **Programacion del proyecto** (boton del detalle, `<id>/programacion/`): una pantalla con tres
   pestanas, como la programacion de SIIFWEB y regalias (sus estilos y su ventana de agregar):
   beneficiarios (un numero por tipo), indicadores MGA (por vigencia, la meta del plan y el valor) y
@@ -1008,7 +1018,8 @@ Se prueba en `regalias/tests/test_roles.py`.
 
 El rol **Convocatorias** lo crea la migracion `convocatorias/0002`.
 - **Lo que hace:** ve, agrega y edita convocatorias, proyectos y los catalogos del modulo; en el
-  proyecto, agrega y quita beneficiarios, indicadores MGA, fuentes y comentarios.
+  proyecto, agrega y quita beneficiarios, indicadores MGA, fuentes y comentarios. Los comentarios
+  de la convocatoria los da la migracion `convocatorias/0004`.
 - **De SIIFWEB:** solo ve dependencias responsables, sectores MGA, municipios, metas del plan y
   fuentes, porque los piden los campos. En el menu ve la seccion Convocatorias y Metas.
 - **No borra** convocatorias ni proyectos. Ve todo el modulo, no solo lo de su dependencia.

@@ -18,13 +18,15 @@ from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from convocatorias.models import (Aliado, BeneficiarioProyecto, ComentarioProyectoConvocatoria, Convocatoria,
+from convocatorias.models import (Aliado, BeneficiarioProyecto, ComentarioConvocatoria, ComentarioProyectoConvocatoria,
+                                  Convocatoria,
                                   FuenteProyectoConvocatoria, MetaProyectoConvocatoria, Pais, Participante,
                                   ProyectoConvocatoria, Publico, Responsable, Segmento, TipoBeneficiario)
 from siifweb.models import DependenciaResponsable, Fuente, MetaIndicador, Municipio, SectorMGA
 
 ROL = "Convocatorias"
 migracion_del_rol = importlib.import_module("convocatorias.migrations.0002_rol_convocatorias")
+migracion_comentarios = importlib.import_module("convocatorias.migrations.0004_comentarios_de_la_convocatoria")
 LISTA = reverse("admin:convocatorias_convocatoria_changelist")
 PROYECTOS = reverse("admin:convocatorias_proyectoconvocatoria_changelist")
 
@@ -63,6 +65,16 @@ class ReglasDelModelo(Datos):
         no_especifica = Convocatoria(nombre="X", estado_monto=Convocatoria.EstadoMonto.NO_ESPECIFICA, monto=Decimal(5))
         no_especifica.clean()
         self.assertIsNone(no_especifica.monto)
+
+    def test_las_monedas_de_la_matriz(self):
+        """La Matriz de Convocatorias SDP trae montos en libras, dolares australianos, yenes y coronas noruegas."""
+        for moneda in ("GBP", "AUD", "JPY", "NOK"):
+            convocatoria = Convocatoria(nombre="X", estado_monto=Convocatoria.EstadoMonto.ESPECIFICA,
+                                        monto=Decimal("150000"), moneda=moneda)
+            convocatoria.full_clean()
+            fuente = FuenteProyectoConvocatoria(proyecto=self.proyecto, vigencia=2026, fuente=self.fuente,
+                                                valor_comprometido=Decimal(1), moneda=moneda)
+            fuente.full_clean()
 
     def test_el_cierre_no_va_antes_de_la_apertura(self):
         mal = Convocatoria(nombre="X", fecha_apertura=self.ahora, fecha_cierre=self.ahora - timedelta(days=1))
@@ -155,17 +167,51 @@ class LasListas(Datos):
         nueva = Convocatoria.objects.get(nombre="Convocatoria nueva")
         self.assertEqual((nueva.monto, list(nueva.paises.all())), (Decimal("250000.50"), [self.pais]))
 
-    def test_el_comentario_queda_a_nombre_de_quien_lo_escribe(self):
-        url = reverse("admin:convocatorias_proyectoconvocatoria_change", args=(self.proyecto.pk,))
-        self.assertContains(self.client.get(url), "Comentarios")
-        respuesta = self.client.post(url, {
-            "nombre": self.proyecto.nombre, "convocatoria": self.abierta.pk, "bpin": self.proyecto.bpin,
-            "dependencia": self.dependencia.pk, "responsable": self.responsable.pk,
-            "comentarios-TOTAL_FORMS": "1", "comentarios-INITIAL_FORMS": "0",
-            "comentarios-0-texto": "Falta la carta de aval"})
-        self.assertEqual(respuesta.status_code, 302, respuesta.content.decode()[:3000])
+    def test_los_comentarios_van_en_su_pantalla(self):
+        """Como en regalias: agregar arriba, y solo su autor modifica o borra, durante 5 dias."""
+        formulario = self.client.get(reverse("admin:convocatorias_proyectoconvocatoria_change", args=(self.proyecto.pk,)))
+        url = reverse("admin:convocatorias_proyectoconvocatoria_comentarios", args=(self.proyecto.pk,))
+        self.assertContains(formulario, url)
+        self.assertNotContains(formulario, "comentarios-TOTAL_FORMS")               # ya no van en linea
+        self.assertEqual(self.client.post(url, {"accion": "agregar", "texto": "Falta la carta de aval"}).status_code, 302)
         comentario = ComentarioProyectoConvocatoria.objects.get()
         self.assertEqual((comentario.texto, comentario.usuario), ("Falta la carta de aval", self.admin))
+        pagina = self.client.get(url)
+        self.assertContains(pagina, "Falta la carta de aval")
+        self.assertContains(pagina, "Volver al proyecto")
+        self.assertContains(pagina, "se puede modificar hasta el")
+        self.client.post(url, {"accion": "editar", "id": comentario.pk, "texto": "Ya llegó la carta"})
+        comentario.refresh_from_db()
+        self.assertEqual(comentario.texto, "Ya llegó la carta")
+
+    def test_los_comentarios_de_la_convocatoria(self):
+        """La misma pantalla que los del proyecto; los importados de la matriz no tienen autor y nadie los cambia."""
+        formulario = self.client.get(reverse("admin:convocatorias_convocatoria_change", args=(self.abierta.pk,)))
+        url = reverse("admin:convocatorias_convocatoria_comentarios", args=(self.abierta.pk,))
+        self.assertContains(formulario, url)
+        self.assertEqual(self.client.post(url, {"accion": "agregar", "texto": "Revisar los términos"}).status_code, 302)
+        comentario = ComentarioConvocatoria.objects.get()
+        self.assertEqual((comentario.convocatoria, comentario.usuario), (self.abierta, self.admin))
+        importado = ComentarioConvocatoria.objects.create(convocatoria=self.abierta, texto="Inscripción permanente")
+        pagina = self.client.get(url)
+        self.assertContains(pagina, "Volver a la convocatoria")
+        self.assertContains(pagina, "Importado de la matriz")
+        self.assertContains(pagina, "Revisar los términos")
+        self.client.post(url, {"accion": "editar", "id": importado.pk, "texto": "Cambiado"})
+        importado.refresh_from_db()
+        self.assertEqual(importado.texto, "Inscripción permanente")
+
+    def test_un_comentario_ajeno_o_viejo_no_se_cambia(self):
+        url = reverse("admin:convocatorias_proyectoconvocatoria_comentarios", args=(self.proyecto.pk,))
+        otra = get_user_model().objects.create_superuser("otra", "o@b.co", "clave")
+        ajeno = ComentarioProyectoConvocatoria.objects.create(proyecto=self.proyecto, texto="De la otra", usuario=otra)
+        self.client.post(url, {"accion": "borrar", "id": ajeno.pk})
+        self.assertTrue(ComentarioProyectoConvocatoria.objects.filter(pk=ajeno.pk).exists())
+        viejo = ComentarioProyectoConvocatoria.objects.create(proyecto=self.proyecto, texto="Viejo", usuario=self.admin)
+        ComentarioProyectoConvocatoria.objects.filter(pk=viejo.pk).update(fecha_creacion=timezone.now() - timedelta(days=6))
+        self.client.post(url, {"accion": "editar", "id": viejo.pk, "texto": "Cambiado"})
+        viejo.refresh_from_db()
+        self.assertEqual(viejo.texto, "Viejo")
 
 
 class PantallaDelProyecto(Datos):
@@ -263,6 +309,7 @@ class ElRol(Datos):
         tiene = {(p.content_type.app_label, p.codename)
                  for p in Group.objects.get(name=ROL).permissions.select_related("content_type")}
         esperados = {(app, codigo) for app, codigos in migracion_del_rol.PERMISOS.items() for codigo in codigos}
+        esperados |= {("convocatorias", codigo) for codigo in migracion_comentarios.CODIGOS}
         self.assertEqual(tiene, esperados)
 
     def test_abre_las_listas_y_agrega_pero_no_borra_convocatorias(self):
@@ -290,6 +337,18 @@ class ElRol(Datos):
         respuesta = self.client.post(guardar, {"panel": "metas", "vigencias": [2026], "metas-2026": [self.meta.pk],
                                                f"v-2026-{self.meta.pk}": "2"})
         self.assertContains(respuesta, "Guardado: 1 nuevos.")
+
+    def test_agrega_comentarios(self):
+        url = reverse("admin:convocatorias_proyectoconvocatoria_comentarios", args=(self.proyecto.pk,))
+        self.assertContains(self.client.get(url), "Nuevo comentario")
+        self.client.post(url, {"accion": "agregar", "texto": "Revisado"})
+        self.assertEqual(ComentarioProyectoConvocatoria.objects.get().usuario, self.usuario)
+
+    def test_agrega_comentarios_de_la_convocatoria(self):
+        url = reverse("admin:convocatorias_convocatoria_comentarios", args=(self.abierta.pk,))
+        self.assertContains(self.client.get(url), "Nuevo comentario")
+        self.client.post(url, {"accion": "agregar", "texto": "Revisada"})
+        self.assertEqual(ComentarioConvocatoria.objects.get().usuario, self.usuario)
 
     def test_no_abre_siifweb_cuipo_ni_regalias(self):
         for nombre in ("admin:siifweb_proyecto_changelist", "admin:cuipo_corteejecuciongastos_changelist",

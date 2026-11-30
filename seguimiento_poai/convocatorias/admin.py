@@ -3,7 +3,8 @@
 Convocatorias y proyectos con listas propias (convocatorias.lista), como los proyectos de SIIFWEB y
 regalias; los catalogos, con la lista de Unfold. Del proyecto, los beneficiarios, indicadores MGA
 (metas del plan) y fuentes van en una pantalla propia con pestanas, como la programacion de SIIFWEB
-y regalias (convocatorias.detalle); los comentarios, en una pestana del formulario. El acceso es por
+y regalias (convocatorias.detalle); los comentarios, en la pantalla de comentarios de regalias
+(siifweb.comentarios_admin). El acceso es por
 el rol Convocatorias (migracion 0002), que ve todo: la app original filtraba por las dependencias
 del usuario.
 """
@@ -15,16 +16,20 @@ from django.template.loader import render_to_string
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
 from django.utils import timezone
-from unfold.admin import ModelAdmin, StackedInline
+from unfold.admin import ModelAdmin
 from unfold.contrib.filters.admin import RelatedDropdownFilter
 from unfold.decorators import action, display
 
 from siifweb.admin import VariosFilter
+from siifweb.comentarios_admin import ComentariosDelProyectoMixin
 
 from . import detalle
 from .lista import ListaDeConvocatorias, ListaDeProyectosConvocatoria
-from .models import (Aliado, ClasificacionAliado, ComentarioProyectoConvocatoria, Convocatoria, Pais, Participante,
-                     ProyectoConvocatoria, Publico, Responsable, Segmento, TipoBeneficiario)
+from .models import (Aliado, ClasificacionAliado, ComentarioConvocatoria, ComentarioProyectoConvocatoria, Convocatoria,
+                     Pais, Participante, ProyectoConvocatoria, Publico, Responsable, Segmento, TipoBeneficiario)
+
+# Los comentarios sin autor son los de la Matriz de Convocatorias SDP
+SIN_AUTOR = "Importado de la matriz"
 
 
 # ---------- Catalogos ----------
@@ -50,6 +55,15 @@ class AliadoAdmin(CatalogoAdmin):
 
 # ---------- Convocatorias ----------
 
+class ConvocantesFilter(VariosFilter):
+    """Como VariosFilter, pero solo con los aliados que abren alguna convocatoria (no todos)."""
+
+    def field_choices(self, field, request, model_admin):
+        usados = model_admin.get_queryset(request).values_list(f"{self.field_path}__pk", flat=True)
+        return field.get_choices(include_blank=False, limit_choices_to={"pk__in": usados},
+                                 ordering=self.field_admin_ordering(field, request, model_admin))
+
+
 class EstadoConvocatoria(admin.SimpleListFilter):
     """El estado sale de las fechas: no se guarda."""
     title = "estado"
@@ -71,20 +85,20 @@ class EstadoConvocatoria(admin.SimpleListFilter):
 
 
 @admin.register(Convocatoria)
-class ConvocatoriaAdmin(ListaDeConvocatorias, ModelAdmin):
+class ConvocatoriaAdmin(ListaDeConvocatorias, ComentariosDelProyectoMixin, ModelAdmin):
     compressed_fields = True
     list_per_page = 25
     list_display = ("nombre", "fecha_apertura", "fecha_cierre", "monto", "n_proyectos")
-    list_filter = (EstadoConvocatoria, ("dependencias", VariosFilter), ("segmentos", VariosFilter),
-                   ("sectores", VariosFilter), ("paises", VariosFilter))
+    list_filter = (EstadoConvocatoria, ("convocantes", ConvocantesFilter), ("dependencias", VariosFilter),
+                   ("segmentos", VariosFilter), ("sectores", VariosFilter), ("paises", VariosFilter))
     list_filter_submit = True
-    search_fields = ("nombre", "objetivo", "que_ofrece", "contacto")
-    autocomplete_fields = ("dependencias", "aliados", "segmentos", "sectores", "paises", "quienes_pueden_participar",
+    search_fields = ("nombre", "objetivo", "que_ofrece", "contacto", "convocantes__nombre")
+    autocomplete_fields = ("convocantes", "dependencias", "aliados", "segmentos", "sectores", "paises", "quienes_pueden_participar",
                            "publico_priorizado")
     radio_fields = {"estado_monto": admin.HORIZONTAL}
     conditional_fields = {"monto": "estado_monto == 'ES'", "moneda": "estado_monto == 'ES'"}
     fieldsets = (
-        ("Información general", {"fields": ("nombre", "objetivo", "contacto", "enlace_convocatoria",
+        ("Información general", {"fields": ("nombre", "convocantes", "objetivo", "contacto", "enlace_convocatoria",
                                             "enlace_del_actor")}),
         # Cada fecha en su renglon: el dia y la hora son dos casillas y dos por renglon se montaban sobre la etiqueta
         ("Fechas", {"fields": ("fecha_apertura", "fecha_cierre")}),
@@ -93,12 +107,24 @@ class ConvocatoriaAdmin(ListaDeConvocatorias, ModelAdmin):
         ("Detalles", {"fields": ("imagen", "que_ofrece", "quienes_pueden_participar", "publico_priorizado")}),
     )
 
+    # Comentarios en su pantalla, como los del proyecto (30/11/2026)
+    actions_detail = ("comentarios",)
+    MODELO_COMENTARIOS = ComentarioConvocatoria
+    CAMPO_DE_COMENTARIOS = "convocatoria"
+    TEXTO_SIN_AUTOR = SIN_AUTOR
+    TEXTO_VOLVER = "Volver a la convocatoria"
+
     def get_queryset(self, request):
         return super().get_queryset(request).annotate(n_proyectos=Count("proyectos", distinct=True))
 
     @display(description="Proyectos", ordering="n_proyectos")
     def n_proyectos(self, obj):
         return obj.n_proyectos
+
+    @action(description="Comentarios", url_path="comentarios", icon="chat", permissions=["ver_comentarios"])
+    def comentarios(self, request, object_id):
+        """Los comentarios de la convocatoria: solo su autor los modifica o borra, durante 5 dias."""
+        return self.pagina_de_comentarios(request, object_id)
 
 
 # ---------- Proyectos ----------
@@ -122,16 +148,8 @@ class EtapaDelProyecto(admin.SimpleListFilter):
         return queryset
 
 
-class ComentarioInline(StackedInline):
-    model = ComentarioProyectoConvocatoria
-    tab = True
-    extra = 0
-    fields = ("texto", ("usuario", "fecha_creacion"))
-    readonly_fields = ("usuario", "fecha_creacion")
-
-
 @admin.register(ProyectoConvocatoria)
-class ProyectoConvocatoriaAdmin(ListaDeProyectosConvocatoria, ModelAdmin):
+class ProyectoConvocatoriaAdmin(ListaDeProyectosConvocatoria, ComentariosDelProyectoMixin, ModelAdmin):
     compressed_fields = True
     list_per_page = 25
     list_display = ("nombre", "bpin", "convocatoria", "fecha_postulacion")
@@ -141,8 +159,9 @@ class ProyectoConvocatoriaAdmin(ListaDeProyectosConvocatoria, ModelAdmin):
     list_select_related = ("convocatoria", "dependencia", "responsable")
     search_fields = ("nombre", "bpin", "convocatoria__nombre")
     autocomplete_fields = ("convocatoria", "dependencia", "responsable", "municipios", "aliados")
-    inlines = (ComentarioInline,)
-    actions_detail = ("programacion",)
+    actions_detail = ("programacion", "comentarios")
+    MODELO_COMENTARIOS = ComentarioProyectoConvocatoria
+    TEXTO_SIN_AUTOR = SIN_AUTOR
     fieldsets = (
         ("Información general", {"fields": ("nombre", "convocatoria", "bpin")}),
         ("Responsables", {"fields": (("dependencia", "responsable"),)}),
@@ -282,15 +301,7 @@ class ProyectoConvocatoriaAdmin(ListaDeProyectosConvocatoria, ModelAdmin):
             else "siifweb/_programacion_elegir.html"
         return HttpResponse(render_to_string(plantilla, contexto, request=request))
 
-    def save_formset(self, request, form, formset, change):
-        """Los comentarios nuevos quedan a nombre de quien los escribe."""
-        if formset.model is ComentarioProyectoConvocatoria:
-            for comentario in formset.save(commit=False):
-                if comentario.pk is None:
-                    comentario.usuario = request.user
-                comentario.save()
-            for borrado in formset.deleted_objects:
-                borrado.delete()
-            formset.save_m2m()
-            return
-        super().save_formset(request, form, formset, change)
+    @action(description="Comentarios", url_path="comentarios", icon="chat", permissions=["ver_comentarios"])
+    def comentarios(self, request, object_id):
+        """Los comentarios del proyecto: solo su autor los modifica o borra, durante 5 dias."""
+        return self.pagina_de_comentarios(request, object_id)

@@ -1,12 +1,12 @@
 {% extends "admin/base_site.html" %}
 {% comment %}
-Comentarios de un proyecto de regalias: agregar arriba y la lista del mas reciente al mas antiguo,
-con editar y borrar para su autor durante 5 dias. Copia adaptada de siifweb/observaciones_proyecto.html.
-Vista en ProyectoRegaliasAdmin.comentarios.
+Comentarios de un proyecto de regalias o de convocatorias, o de una convocatoria (30/11/2026): agregar arriba y la lista
+del mas reciente al mas antiguo, con editar y borrar para su autor durante 5 dias. Copia adaptada de
+siifweb/observaciones_proyecto.html. Vista en siifweb/comentarios_admin.py.
 {% endcomment %}
 {% load admin_urls %}
 
-{% block title %}Comentarios {{ proyecto.bpin }} | POAI{% endblock %}
+{% block title %}Comentarios {{ proyecto.bpin|default:"" }} | POAI{% endblock %}
 
 {% block breadcrumbs %}
 <div class="px-4">
@@ -16,7 +16,7 @@ Vista en ProyectoRegaliasAdmin.comentarios.
       <li class="mx-2">/</li>
       <li><a href="{% url opts|admin_urlname:'changelist' %}" class="font-medium text-primary-600">{{ opts.verbose_name_plural|capfirst }}</a></li>
       <li class="mx-2">/</li>
-      <li><a href="{% url opts|admin_urlname:'change' proyecto.pk %}" class="font-medium text-primary-600">{{ proyecto.bpin }}</a></li>
+      <li><a href="{% url opts|admin_urlname:'change' proyecto.pk %}" class="font-medium text-primary-600">{{ proyecto.bpin|default:proyecto.nombre|truncatechars:40 }}</a></li>
       <li class="mx-2">/</li>
       <li>Comentarios</li>
     </ul>
@@ -54,10 +54,10 @@ Vista en ProyectoRegaliasAdmin.comentarios.
 <div class="co">
   <section class="caja">
     <div style="display:flex;flex-wrap:wrap;gap:.6rem 2rem;align-items:baseline">
-      <h2>{{ proyecto.bpin }} - {{ proyecto.nombre|truncatechars:120 }}</h2>
+      <h2>{% if proyecto.bpin %}{{ proyecto.bpin }} - {% endif %}{{ proyecto.nombre|truncatechars:120 }}</h2>
       <span class="dato">{{ comentarios|length }} comentario{{ comentarios|length|pluralize }}</span>
       <a href="{% url opts|admin_urlname:'change' proyecto.pk %}" class="border font-medium px-3 py-2 rounded-default text-sm
-         text-base-700 dark:text-base-300 dark:border-base-700" style="margin-left:auto">Volver al proyecto</a>
+         text-base-700 dark:text-base-300 dark:border-base-700" style="margin-left:auto">{{ volver }}</a>
     </div>
     {% if puede.add %}
     <form method="post" style="margin-top:.8rem">{% csrf_token %}
@@ -72,7 +72,7 @@ Vista en ProyectoRegaliasAdmin.comentarios.
   {% for c in comentarios %}
   <article class="caja">
     <div class="cabeza">
-      <span class="dato">{% if c.usuario %}<b>{{ c.usuario.get_full_name|default:c.usuario.get_username }}</b> - {% else %}<b>Importado de la matriz</b> - {% endif %}{{ c.fecha_creacion|date:"d/m/Y H:i" }}{% if c.fecha_actualizacion|date:"YmdHi" != c.fecha_creacion|date:"YmdHi" %} - editado el {{ c.fecha_actualizacion|date:"d/m/Y H:i" }}{% endif %}
+      <span class="dato">{% if c.usuario %}<b>{{ c.usuario.get_full_name|default:c.usuario.get_username }}</b> - {% else %}<b>{{ sin_autor }}</b> - {% endif %}{{ c.fecha_creacion|date:"d/m/Y H:i" }}{% if c.fecha_actualizacion|date:"YmdHi" != c.fecha_creacion|date:"YmdHi" %} - editado el {{ c.fecha_actualizacion|date:"d/m/Y H:i" }}{% endif %}
         {% if c.editable and c.mio %}{% if puede.change or puede.delete %} - se puede modificar hasta el {{ c.editable_hasta|date:"d/m/Y H:i" }}{% endif %}{% endif %}</span>
       {% if puede.delete and c.editable and c.mio %}
       <form method="post" onsubmit="return confirm('¿Borrar este comentario?');">{% csrf_token %}
