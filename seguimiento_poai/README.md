@@ -681,9 +681,11 @@ edita, que pasa solo) esta en `../docs/CATALOGO_PIIP.md`. En resumen:
 
 - El catalogo del plan de desarrollo no admite productos nuevos (pasa por la Asamblea), asi
   que los productos e indicadores con que se formulan los proyectos van aparte, en el
-  modulo **Catalogo PIIP**: `ProductoCatalogo` e `IndicadorCatalogo`, solo los que usan los
-  proyectos (la `0021` carga los 190 de `InfoGeneral`, validados por codigo contra el
-  catalogo MGA). Se editan en el admin.
+  modulo **Catalogo PIIP**: `ProductoCatalogo` e `IndicadorCatalogo`. Desde el 29/11 (la
+  `0031`) es el catalogo MGA completo de 2021, 2025 y 2026: cada indicador con sus versiones y si
+  es el principal, y la descripcion del producto por version (`DescripcionProductoCatalogo`),
+  que en la Ficha PIIP se ve en la ventana que abre el nombre del producto. Antes solo tenia los que usan
+  los proyectos (la `0021`). Se editan en el admin.
 - Cada indicador apunta a un indicador del plan (`indicador_pdd`): de alla salen producto,
   programa y sector del plan. Se homologa solo por codigo (migracion, carga y admin, y solo
   si esta sin homologar) o a mano en la ficha del indicador.

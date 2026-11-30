@@ -35,7 +35,7 @@ servicios.guardar_proyecto, que deja el cambio en el historial con el usuario.
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Case, IntegerField, Q, Sum, Value, When
+from django.db.models import Case, IntegerField, Q, Sum, Value, When, prefetch_related_objects
 
 from siifweb.models import EntidadAportante, IndicadorCatalogo, ProductoCatalogo
 from siifweb.programacion_financiera import en_casilla, leer_valor, vigencias_validas
@@ -435,16 +435,29 @@ def _mensaje(creados, cambiados, borrados):
 # El listado de la ventana para agregar
 # ---------------------------------------------------------------------------
 
+def versiones_del_catalogo(objeto):
+    """"2021, 2025, 2026": las versiones del catalogo MGA en que esta un indicador o, en un
+    producto, alguno de sus indicadores. Necesita versiones (o indicadores__versiones) precargado."""
+    if isinstance(objeto, IndicadorCatalogo):
+        versiones = objeto.versiones.all()
+    else:
+        versiones = {v for indicador in objeto.indicadores.all() for v in indicador.versiones.all()}
+    return ", ".join(str(anio) for anio in sorted({v.fecha.year for v in versiones}))
+
+
 def opciones(tipo, texto="", excluir=(), pagina=1, marcados=()):
     """Una pagina del listado de vigencias, entidades, fuentes, productos o indicadores que coinciden con el
     texto, sin los que ya estan. Los `marcados` (por la otra pestana) van primero.
-    Devuelve {"lista": [(id, codigo, nombre, marcado)], "pagina", "paginas", "total", "desde", "hasta"}."""
+    Devuelve {"lista": [(id, codigo, nombre, marcado, versiones)], "pagina", "paginas", "total", "desde",
+    "hasta"}. `versiones` ("2021, 2025, 2026") solo en productos e indicadores: el catalogo PIIP trae todas
+    las versiones del catalogo MGA y el buscador las ofrece todas (29/11/2026)."""
     texto = (texto or "").strip()
     presentes = _ids(excluir)
     marcados = set(marcados)
     primero = Case(When(pk__in=marcados, then=Value(0)), default=Value(1), output_field=IntegerField())
     if tipo == "vigencia":
-        todas = [(v, str(v), "", False) for v in reversed(vigencias_validas()) if v not in presentes and texto in str(v)]
+        todas = [(v, str(v), "", False, "") for v in reversed(vigencias_validas())
+                 if v not in presentes and texto in str(v)]
     elif tipo == "fuente":
         todas = FuenteSGR.objects.exclude(pk__in=presentes).order_by("nombre")
         if texto:
@@ -469,11 +482,13 @@ def opciones(tipo, texto="", excluir=(), pagina=1, marcados=()):
     pagina = min(max(int(pagina) if str(pagina).isdigit() else 1, 1), paginas)
     tramo = todas[(pagina - 1) * POR_PAGINA:pagina * POR_PAGINA]
     if tipo == "fuente":
-        lista = [(f.pk, f.get_clasificacion_display(), f.nombre, False) for f in tramo]
+        lista = [(f.pk, f.get_clasificacion_display(), f.nombre, False, "") for f in tramo]
     elif tipo == "entidad":
-        lista = [(x.pk, x.nit, x.nombre, False) for x in tramo]
+        lista = [(x.pk, x.nit, x.nombre, False, "") for x in tramo]
     elif tipo in ("producto", "indicador"):
-        lista = [(x.pk, x.codigo, x.nombre, x.pk in marcados) for x in tramo]
+        tramo = list(tramo)
+        prefetch_related_objects(tramo, "versiones" if tipo == "indicador" else "indicadores__versiones")
+        lista = [(x.pk, x.codigo, x.nombre, x.pk in marcados, versiones_del_catalogo(x)) for x in tramo]
     else:
         lista = list(tramo)
     return {"lista": lista, "pagina": pagina, "paginas": paginas, "total": total,

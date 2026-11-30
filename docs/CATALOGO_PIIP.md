@@ -4,6 +4,9 @@ Cambios del 12 de noviembre de 2026, rama `formulacion-piip` (sin subir a `main`
 las migraciones `0020` (esquema) y `0021` (datos): **antes del push hay que respaldar
 Supabase**, porque el despliegue corre `migrate` allá.
 
+Actualización del 29 de noviembre de 2026: el catálogo pasa a ser el catálogo MGA completo de
+2021, 2025 y 2026, con la descripción del producto por versión. Ver la sección 13.
+
 ## 1. Para qué
 
 La ficha del proyecto necesitaba lo que cada proyecto formuló en el PIIP: sector,
@@ -337,3 +340,45 @@ crean con sus metas, homologación por código sin tocar la manual), el mismo li
 SECOP y PIIP, la pestaña de la ficha, la ficha del indicador en el admin, la lista de
 formulaciones (semáforo, filtros "En SIIFWEB" e indicador, búsqueda por código de
 indicador) y la sección del menú. La suite completa tiene 408 pruebas.
+
+## 13. Catálogo MGA completo, por versiones (29 de noviembre de 2026)
+
+Rama `catalogo-mga-consolidado`, migraciones `0030` (esquema) y `0031` (datos). Desde aquí el
+catálogo PIIP ya no tiene solo los productos e indicadores de los proyectos: tiene el catálogo
+MGA completo de las versiones **Julio de 2021, Junio de 2025 y Junio de 2026**, para cubrir los
+proyectos viejos formulados con productos que ya no están en la versión actual.
+
+- **Fuente:** `modelos-metas/ConsolidadoCatalogoMGA2021-2025-2026_20261129.xlsx`, con dos tablas:
+  el catálogo (`Frame0`, una fila por indicador con su producto, "medido a través de", unidad,
+  si es el principal y las versiones en que está) y las descripciones (`DescripcionPorVersion`,
+  por código de indicador y versión).
+- **Modelos nuevos:** `VersionCatalogoMGA` (las tres versiones, con fecha para ordenarlas) y
+  `DescripcionProductoCatalogo` (producto, versión y descripción, una por producto y versión).
+  La tabla de descripciones viene por indicador, pero todos los indicadores de un producto
+  tienen la misma en cada versión: es la del producto. Entre versiones cambia en 494
+  indicadores; las vacías (2.254 filas) no se guardan.
+- **En `IndicadorCatalogo`:** `principal` (cada producto tiene exactamente uno) y `versiones`
+  (muchos a muchos con `VersionCatalogoMGA`).
+- **Los datos:** `siifweb/migrations/datos/catalogo_mga_consolidado.json.gz` (0,67 MB), que
+  genera `modelos-metas/generar_datos_catalogo_consolidado.py`. El generador valida que el
+  producto traiga siempre el mismo nombre y "medido a través de", que tenga un solo principal y
+  que la descripción sea la misma entre sus indicadores.
+- **La migración `0031`** cruza por código: lo que ya estaba se actualiza en su lugar (mismo id:
+  formulaciones, programación de regalías y homologaciones intactas) y lo demás se crea. Quedan
+  6.760 productos, 15.655 indicadores y 14.604 descripciones; 1.942 indicadores solo están en
+  2021. Homologa por código, como siempre, los que no tenían homologación. En la sqlite local
+  tardó 14 segundos.
+- **Unificados:** "medido a través de" y unidades se comparan sin mayúsculas ni tildes y se usa
+  el que ya esté; "Héctareas" queda "Hectáreas", "Volúmen" queda "Volumen", y cinco "medido a
+  través de" que solo diferían en mayúsculas o tildes ("Numero de proyectos", "número de
+  pacientes"...) quedan con el bien escrito. El producto `4503018` pierde una comilla de sobra
+  que tenía en producción.
+- **Dónde se ve:** el producto PIIP muestra sus descripciones por versión (editables, en la
+  pestaña "Descripciones del producto por versión" del formulario) y sus versiones en la lista; el indicador, si es principal y sus versiones, con filtros por versión
+  y por principal. El buscador de productos e indicadores de la programación de regalías ofrece
+  todas las versiones y dice en cuáles está cada uno ("Versiones 2021, 2025, 2026"). En la Ficha
+  PIIP del expediente, el nombre del producto abre una ventana con todas sus descripciones, una
+  por versión.
+- **La carga de `InfoGeneral`** no cambia: encuentra todo por código y, si llega algo que no
+  está, lo sigue creando (sin versiones).
+- **Al revertir** la `0031` no se borran los productos ni los indicadores que trajo.

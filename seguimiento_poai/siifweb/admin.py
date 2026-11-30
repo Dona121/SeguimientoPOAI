@@ -39,6 +39,7 @@ from .models import (IndicadorMGA, IndicadorPDD, LineaEstrategica, MedidoATraves
                      UnidadMedida, VigenciaMeta, indicadores_fuera_del_programa)
 from .models import (MESES, Municipio, ObservacionProyecto, PeriodoReporte, ProgramacionMeta,
                      ProgramacionProyectos, SeguimientoMeta, TipoBanco, listado_vigencias_metas)
+from .models import DescripcionProductoCatalogo
 from .models import (PASOS, RADICACION, TRAMITES, Departamento, FormulacionProyecto, IndicadorCatalogo, IndicadorProyecto,
                      MedidaTiempo, ObservacionProyectoSiifweb, ProductoCatalogo, ProgramacionFinanciera,
                      ProgramacionFisica, EntidadAportante)
@@ -745,12 +746,16 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ModelAdmin):
             formulacion.indicadores
             .select_related("indicador__producto__medido_a_traves_de",
                             "indicador__indicador_pdd__producto_mga__programa_mga__sector_mga")
-            .prefetch_related("metas")
+            .prefetch_related("metas", "indicador__producto__descripciones__version")
             .order_by("indicador__producto__codigo", "indicador__codigo"))
         vigencias = sorted({m.vigencia for i in indicadores for m in i.metas.all()})
         for i in indicadores:
             por_vigencia = {m.vigencia: m.meta for m in i.metas.all()}
             i.metas_por_vigencia = [por_vigencia.get(v) for v in vigencias]
+            # Todas las descripciones del producto, una por version del catalogo MGA, para la ventana
+            # que abre su nombre (29/11/2026): ayudan con los proyectos viejos
+            i.descripciones_producto = [(d.version.nombre, d.descripcion)
+                                        for d in i.indicador.producto.descripciones.all()]
         municipios = list(formulacion.municipios.all())
         departamentos = {m.departamento for m in municipios if m.departamento_id}
         return {
@@ -3017,20 +3022,50 @@ def linea_del_plan(indicador_pdd):
             if obj is not None]
 
 
+class DescripcionProductoInline(TabularInline):
+    """La descripcion del producto en cada version del catalogo MGA: cambia entre una y otra. Va
+    en su propia pestana del formulario (pedido del usuario, 29/11/2026)."""
+    model = DescripcionProductoCatalogo
+    tab = True
+    extra = 0
+    fields = ("version", "descripcion")
+    ordering = ("version__fecha",)
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        # Tres lineas: la caja de texto por defecto es de diez y cada version ocupaba media pantalla
+        campo = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if db_field.name == "descripcion":
+            campo.widget.attrs["rows"] = 3
+        return campo
+
+
+def _versiones_cortas(versiones):
+    """"2021, 2025, 2026": los anios de las versiones del catalogo MGA."""
+    return ", ".join(str(anio) for anio in sorted({v.fecha.year for v in versiones})) or "-"
+
+
 @admin.register(ProductoCatalogo)
 class ProductoCatalogoAdmin(ModelAdmin):
-    """Los productos con que se formularon los proyectos. De cada uno cuelga su objetivo
-    especifico; el programa y el sector salen del indicador del plan."""
+    """Los productos del catalogo MGA, de todas sus versiones (2021, 2025 y 2026, desde el
+    29/11/2026). De cada uno cuelga su objetivo especifico; el programa y el sector salen del
+    indicador del plan. Su descripcion va por version."""
     compressed_fields = True
     list_fullwidth = True
     list_filter_submit = True
-    list_display = ("codigo", "nombre_corto", "medido_a_traves_de", "n_indicadores")
+    list_display = ("codigo", "nombre_corto", "medido_a_traves_de", "n_indicadores", "versiones")
+    list_filter = (("indicadores__versiones", VariosFilter),)
     search_fields = ("codigo", "nombre")
     list_select_related = ("medido_a_traves_de",)
     autocomplete_fields = ("medido_a_traves_de",)
+    inlines = (DescripcionProductoInline,)
+
+    @display(description="Versiones")
+    def versiones(self, obj):
+        return _versiones_cortas(v for i in obj.indicadores.all() for v in i.versiones.all())
 
     def get_queryset(self, request):
-        return super().get_queryset(request).annotate(n=Count("indicadores", distinct=True))
+        return (super().get_queryset(request).annotate(n=Count("indicadores", distinct=True))
+                .prefetch_related("indicadores__versiones"))
 
     @display(description="Nombre", ordering="nombre")
     def nombre_corto(self, obj):
@@ -3082,20 +3117,25 @@ class IndicadorCatalogoAdmin(ModelAdmin):
     list_fullwidth = True
     list_filter_submit = True
     search_fields = ("codigo", "nombre", "indicador_pdd__codigo", "indicador_pdd__descripcion")
-    list_display = ("codigo", "nombre_corto", "producto", "homologado", "del_plan", "homologado_por_codigo",
-                    "n_proyectos")
-    list_filter = (Homologado, UsadoEnProyectos, "homologado_por_codigo")
+    list_display = ("codigo", "nombre_corto", "producto", "principal", "versiones_cortas", "homologado", "del_plan",
+                    "homologado_por_codigo", "n_proyectos")
+    list_filter = (Homologado, UsadoEnProyectos, "homologado_por_codigo", ("versiones", VariosFilter), "principal")
     list_select_related = ("producto", "indicador_pdd")
     autocomplete_fields = ("producto", "unidad_medida", "indicador_pdd")
     fieldsets = (
-        ("Indicador del PIIP", {"fields": ("producto", "codigo", "nombre", "unidad_medida")}),
+        ("Indicador del PIIP", {"fields": ("producto", "codigo", "nombre", "unidad_medida", "principal", "versiones")}),
         ("Homologación con el plan de desarrollo", {
             "fields": ("indicador_pdd", "observacion", "homologado_por_codigo", "linea_plan")}),
     )
     readonly_fields = ("homologado_por_codigo", "linea_plan")
 
     def get_queryset(self, request):
-        return super().get_queryset(request).annotate(n=Count("en_proyectos", distinct=True))
+        return (super().get_queryset(request).annotate(n=Count("en_proyectos", distinct=True))
+                .prefetch_related("versiones"))
+
+    @display(description="Versiones")
+    def versiones_cortas(self, obj):
+        return _versiones_cortas(obj.versiones.all())
 
     def save_model(self, request, obj, form, change):
         # Elegido a mano: deja de ser por codigo

@@ -1079,3 +1079,28 @@ replicada en los proyectos de SIIFWEB.
 (`test_reportes.py`, con la clase `SinFormato`), de metas y programacion
 (`test_plan_desarrollo.py`, `test_programacion_proyectos.py`), del tablero (`test_tablero.py`) y
 del CUIPO (`test_distribucion.py`). Suite completa: 793, todas pasan.
+
+## 34. Catalogo MGA completo por versiones en el catalogo PIIP (29 de noviembre)
+
+En la rama `catalogo-mga-consolidado`, desde `main`. Pedido del usuario: el catalogo
+consolidado de 2021, 2025 y 2026 (`modelos-metas/ConsolidadoCatalogoMGA2021-2025-2026_20261129.xlsx`),
+con la descripcion del producto como modelo relacionado, porque cambia entre versiones. Detalle
+en `docs/CATALOGO_PIIP.md`, seccion 13.
+
+- **Migraciones:** `0030` (esquema: `VersionCatalogoMGA`, `DescripcionProductoCatalogo`, y
+  `principal` y `versiones` en `IndicadorCatalogo`) y `0031` (datos, desde
+  `siifweb/migrations/datos/catalogo_mga_consolidado.json.gz`). **Llevan datos a Supabase:
+  respaldar antes del push.**
+- **Datos:** 6.760 productos, 15.655 indicadores (todas las versiones, tambien los 1.942 que solo
+  estan en 2021) y 14.604 descripciones. Lo que ya estaba se actualiza en su lugar, con su
+  homologacion; los que coinciden por codigo con el plan se homologan solos.
+- **Unidades y "medido a traves de" unificados** (decision del usuario): sin diferencias de
+  mayusculas o tildes ("Héctareas" queda "Hectáreas", "Volúmen" queda "Volumen").
+- **Pantallas:** descripciones por version en el producto PIIP, en su propia pestana del
+  formulario; principal y versiones en el indicador, con filtros; el buscador de la programacion
+  de regalias ofrece todas las versiones y dice en cuales esta cada uno; en la Ficha PIIP, el
+  nombre del producto abre una ventana con todas sus descripciones, una por version.
+
+**Pruebas.** `siifweb/tests/test_catalogo_consolidado.py`, nueva; en
+`regalias/tests/test_programacion.py`, la clase `ElBuscadorDiceLaVersion`; ajustadas las de
+`test_formulacion_piip.py` al catalogo completo. Suite completa: 802, todas pasan.

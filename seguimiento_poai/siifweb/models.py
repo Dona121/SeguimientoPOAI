@@ -1387,8 +1387,28 @@ class SeguimientoMeta(Fechas):
 # MGA completo, asi que sus productos e indicadores van aparte. Cada indicador se vincula
 # con el del plan, y de alla salen el producto, el programa y el sector del plan.
 
+class VersionCatalogoMGA(Fechas):
+    """Una version del catalogo de productos MGA (Julio de 2021, Junio de 2025, Junio de 2026).
+
+    El catalogo PIIP las trae todas: un proyecto viejo pudo formularse con un producto o un
+    indicador que ya no esta en la version actual. Las carga la 0031."""
+    nombre = models.CharField(max_length=40, unique=True, verbose_name="Nombre")
+    fecha = models.DateField(unique=True, verbose_name="Fecha", help_text="Para ordenarlas")
+
+    class Meta:
+        verbose_name = "Versión del catálogo MGA"
+        verbose_name_plural = "Versiones del catálogo MGA"
+        ordering = ("fecha",)
+
+    def __str__(self):
+        return self.nombre
+
+
 class ProductoCatalogo(Fechas):
-    """El producto MGA con que se formulo el proyecto: de el cuelga el objetivo especifico."""
+    """El producto MGA con que se formulo el proyecto: de el cuelga el objetivo especifico.
+
+    Desde el 29/11/2026 es el catalogo MGA completo de las versiones 2021, 2025 y 2026. Su
+    descripcion cambia entre versiones: va en DescripcionProductoCatalogo, una por version."""
     codigo = models.CharField(max_length=10, unique=True, verbose_name="Código")
     nombre = models.TextField(verbose_name="Nombre")
     medido_a_traves_de = models.ForeignKey(MedidoATravesDe, on_delete=models.PROTECT, null=True, blank=True,
@@ -1402,6 +1422,27 @@ class ProductoCatalogo(Fechas):
 
     def __str__(self):
         return f"{self.codigo} - {self.nombre}"
+
+
+class DescripcionProductoCatalogo(Fechas):
+    """La descripcion de un producto en una version del catalogo MGA: entre versiones cambia.
+
+    Solo las que tienen texto (en algunas versiones el catalogo la trae vacia)."""
+    producto = models.ForeignKey(ProductoCatalogo, on_delete=models.CASCADE, related_name="descripciones",
+                                 verbose_name="Producto")
+    version = models.ForeignKey(VersionCatalogoMGA, on_delete=models.PROTECT, related_name="descripciones_producto",
+                                verbose_name="Versión")
+    descripcion = models.TextField(verbose_name="Descripción")
+
+    class Meta:
+        verbose_name = "Descripción del producto por versión"
+        verbose_name_plural = "Descripciones del producto por versión"
+        ordering = ("producto__codigo", "version__fecha")
+        constraints = [models.UniqueConstraint(fields=["producto", "version"],
+                                               name="una_descripcion_por_producto_y_version")]
+
+    def __str__(self):
+        return f"{self.producto.codigo} - {self.version}"
 
 
 class IndicadorCatalogo(Fechas):
@@ -1425,6 +1466,11 @@ class IndicadorCatalogo(Fechas):
                                                 help_text="Homologado solo porque los dos tienen el mismo código")
     observacion = models.TextField(blank=True, default="", verbose_name="Observación",
                                    help_text="Por qué se consideran equivalentes")
+    # Del catalogo MGA consolidado (29/11/2026): cada producto tiene un indicador principal, y cada
+    # indicador esta en una o varias versiones del catalogo
+    principal = models.BooleanField(default=False, verbose_name="Indicador principal")
+    versiones = models.ManyToManyField(VersionCatalogoMGA, blank=True, related_name="indicadores",
+                                       verbose_name="Versiones del catálogo MGA")
 
     class Meta:
         verbose_name = "Indicador (catálogo PIIP)"

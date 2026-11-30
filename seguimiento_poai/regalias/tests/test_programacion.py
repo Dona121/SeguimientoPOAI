@@ -250,3 +250,31 @@ class ValoresYListas(Base):
                                      {"nombre": "SGR - Asignaciones directas", "clasificacion": C.SGR})
         self.assertEqual(respuesta.status_code, 302)
         self.assertTrue(FuenteSGR.objects.filter(nombre="SGR - Asignaciones directas").exists())
+
+
+class ElBuscadorDiceLaVersion(Base):
+    """El catalogo PIIP trae todas las versiones del catalogo MGA (29/11/2026): el buscador las
+    ofrece todas y dice en cuales esta cada indicador o producto."""
+
+    def test_indicadores_y_productos_con_sus_versiones(self):
+        from siifweb.models import IndicadorCatalogo
+        indicador = IndicadorCatalogo.objects.get(codigo="410402000")
+        esperado = ", ".join(str(a) for a in sorted({v.fecha.year for v in indicador.versiones.all()}))
+        respuesta = self.client.get(self.url("pf_elegir"), {"panel": "fisica", "tipo": "indicador", "en": 2026,
+                                                            "vigencias": [2026], "q": "410402000"})
+        fila = next(x for x in respuesta.context["lista"] if x[1] == "410402000")
+        self.assertEqual(fila[4], esperado)
+        self.assertContains(respuesta, f"Versiones {esperado}")
+        respuesta = self.client.get(self.url("pf_elegir"), {"panel": "financiera", "tipo": "producto", "en": 2026,
+                                                            "vigencias": [2026], "q": "4104020"})
+        fila = next(x for x in respuesta.context["lista"] if x[1] == "4104020")
+        self.assertTrue(fila[4])
+
+    def test_tambien_los_que_solo_estan_en_2021(self):
+        from django.db.models import Count
+        from siifweb.models import IndicadorCatalogo
+        viejo = (IndicadorCatalogo.objects.annotate(n=Count("versiones"))
+                 .filter(n=1, versiones__nombre="Julio de 2021").first())
+        respuesta = self.client.get(self.url("pf_elegir"), {"panel": "fisica", "tipo": "indicador", "en": 2026,
+                                                            "vigencias": [2026], "q": viejo.codigo})
+        self.assertEqual([x[4] for x in respuesta.context["lista"] if x[1] == viejo.codigo], ["2021"])

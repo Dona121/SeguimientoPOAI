@@ -62,17 +62,23 @@ def carga_piip(filas):
 
 
 def un_indicador_del_plan_fuera_del_catalogo():
-    return (IndicadorMGA.objects.exclude(codigo__in=IndicadorCatalogo.objects.values("codigo"))
-            .exclude(codigo="410109300").first())
+    """Desde la 0031 el catalogo PIIP trae todos los del plan: se saca uno que no use ningun
+    proyecto, para el caso de un indicador que llega y no esta."""
+    del_plan = (IndicadorMGA.objects
+                .filter(codigo__in=IndicadorCatalogo.objects.filter(en_proyectos__isnull=True).values("codigo"))
+                .exclude(codigo__in=("410109300", HOMOLOGADO)).first())
+    IndicadorCatalogo.objects.filter(codigo=del_plan.codigo).delete()
+    return del_plan
 
 
 class CatalogoDeLosProyectos(TestCase):
-    """Lo que deja la migracion 0021."""
+    """Lo que dejan las migraciones 0021 (los indicadores de los proyectos) y 0031 (el catalogo MGA
+    completo de 2021, 2025 y 2026)."""
 
-    def test_trae_solo_los_indicadores_de_los_proyectos_con_su_producto(self):
-        # Los 190 codigos de InfoGeneral, no los miles del catalogo MGA
-        self.assertEqual(IndicadorCatalogo.objects.count(), 190)
-        self.assertEqual(ProductoCatalogo.objects.count(), 187)
+    def test_trae_el_catalogo_mga_completo_con_su_producto(self):
+        # Desde la 0031 (29/11/2026): todo el catalogo, no solo los 190 codigos de InfoGeneral
+        self.assertEqual(IndicadorCatalogo.objects.count(), 15655)
+        self.assertEqual(ProductoCatalogo.objects.count(), 6760)
         self.assertEqual(IndicadorCatalogo.objects.get(codigo=HOMOLOGADO).producto.codigo, "4104020")
 
     def test_homologa_por_codigo_con_el_plan(self):
@@ -83,7 +89,9 @@ class CatalogoDeLosProyectos(TestCase):
                     self.assertEqual((i.indicador_pdd.codigo, i.homologado_por_codigo), (i.codigo, True))
                 else:
                     self.assertIsNone(i.indicador_pdd)
-        self.assertEqual(IndicadorCatalogo.objects.filter(homologado_por_codigo=True).count(), 163)
+        # Todos los del plan estan en el catalogo y quedan homologados por codigo
+        en_los_dos = IndicadorMGA.objects.filter(codigo__in=IndicadorCatalogo.objects.values("codigo")).count()
+        self.assertEqual(IndicadorCatalogo.objects.filter(homologado_por_codigo=True).count(), en_los_dos)
 
     def test_los_municipios_existentes_son_de_sucre(self):
         sucre = Departamento.objects.get(nombre="Sucre")
@@ -322,9 +330,15 @@ class EditarElIndicador(TestCase):
         return datos
 
     def test_la_lista_dice_si_esta_homologado(self):
-        html = self.client.get(reverse("admin:siifweb_indicadorcatalogo_changelist") + "?homologado=no").content.decode()
-        self.assertIn(FUERA_DEL_PLAN, html)
-        self.assertNotIn(HOMOLOGADO, html)
+        # Con el catalogo completo los sin homologar son miles: se busca cada uno
+        url = reverse("admin:siifweb_indicadorcatalogo_changelist")
+
+        def sin_homologar(codigo):
+            respuesta = self.client.get(url, {"homologado": "no", "q": codigo})
+            return [i.codigo for i in respuesta.context["cl"].result_list]
+
+        self.assertIn(FUERA_DEL_PLAN, sin_homologar(FUERA_DEL_PLAN))
+        self.assertNotIn(HOMOLOGADO, sin_homologar(HOMOLOGADO))
 
     def test_homologar_a_mano(self):
         respuesta = self.client.post(self.url, self.datos(indicador_pdd=str(self.del_plan.pk),
