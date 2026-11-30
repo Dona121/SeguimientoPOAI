@@ -79,7 +79,8 @@ class ConvocatoriaAdmin(ListaDeConvocatorias, ModelAdmin):
     fieldsets = (
         ("Información general", {"fields": ("nombre", "objetivo", "contacto", "enlace_convocatoria",
                                             "enlace_del_actor")}),
-        ("Fechas", {"fields": (("fecha_apertura", "fecha_cierre"),)}),
+        # Cada fecha en su renglon: el dia y la hora son dos casillas y dos por renglon se montaban sobre la etiqueta
+        ("Fechas", {"fields": ("fecha_apertura", "fecha_cierre")}),
         ("Monto", {"fields": ("estado_monto", ("monto", "moneda"), "observaciones_monto")}),
         ("Clasificación", {"fields": ("dependencias", "aliados", "segmentos", "sectores", "paises")}),
         ("Detalles", {"fields": ("imagen", "que_ofrece", "quienes_pueden_participar", "publico_priorizado")}),
@@ -162,8 +163,8 @@ class ProyectoConvocatoriaAdmin(ListaDeProyectosConvocatoria, ModelAdmin):
         ("Información general", {"fields": ("nombre", "convocatoria", "bpin")}),
         ("Responsables", {"fields": (("dependencia", "responsable"),)}),
         ("Ubicación y aliados", {"fields": ("municipios", "aliados")}),
-        ("Trazabilidad", {"fields": (("fecha_postulacion", "fecha_solicitud_subsanacion"),
-                                     ("fecha_envio_subsanacion", "fecha_publicacion_resultados"))}),
+        ("Trazabilidad", {"fields": ("fecha_postulacion", "fecha_solicitud_subsanacion", "fecha_envio_subsanacion",
+                                     "fecha_publicacion_resultados")}),
     )
 
     def save_formset(self, request, form, formset, change):
