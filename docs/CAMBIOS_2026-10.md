@@ -1162,3 +1162,48 @@ codigo de SIIFWEB no cambia de tipo".
 **Pruebas.** `siifweb/tests/test_fuentes.py`, nueva; ajustadas `regalias/tests/test_programacion.py`
 (fuentes de la tabla unica, columnas de la matriz por tipo, orden del buscador) y
 `regalias/tests/test_roles.py`. Suite completa: 817, todas pasan.
+
+## 36. Programacion de SIIFWEB por el catalogo PIIP, igual a regalias (30 de noviembre)
+
+En la rama `programacion-por-catalogo-piip`, desde `main`. Pedido del usuario: en la programacion
+de los proyectos de SIIFWEB, la financiera por producto y la fisica por indicador del catalogo
+PIIP, en lugar de la meta del plan, "para que este alineado con regalias y porque ademas, haya
+proyectos formulados con indicadores que no estan en pdd".
+
+- **Modelos.** `ProgramacionFinanciera.meta` pasa a `producto` (FK `ProductoCatalogo`) y
+  `ProgramacionFisica.meta` a `indicador` (FK `IndicadorCatalogo`), los mismos campos de regalias.
+  Las combinaciones unicas son proyecto, vigencia, entidad, fuente y producto, y proyecto,
+  vigencia e indicador.
+- **Migraciones.** `0034` (columnas nuevas), `0035` (datos) y `0036` (sin la meta). La `0035` lleva
+  cada meta al indicador del catalogo homologado con el indicador del plan de la meta (o al de su
+  mismo codigo): la fisica a ese indicador y la financiera a su producto. Si una meta no tiene
+  indicador en el catalogo, se detiene; si dos metas caen en el mismo producto o indicador, suma.
+- **Revision en produccion antes de migrar (solo lectura).** Un proyecto con programacion, el
+  202600000028417 (PAE 2027): meta MT065, indicador del plan 220102800 "Raciones contratadas",
+  producto 2201028. En el catalogo PIIP esta el indicador 220102800 del producto 2201028, homologado
+  con ese indicador del plan, y es el mismo de la ficha PIIP del proyecto (meta 2027: 1.804.013,
+  igual a la programacion fisica). Quedan 2 filas financieras en el producto 2201028 (fuentes 1 y
+  7) y 1 fisica en el indicador 220102800. Ninguna meta del plan tiene mas de un indicador del
+  catalogo homologado.
+- **Una sola pantalla para SIIFWEB y regalias.** La logica de regalias (que era una copia adaptada
+  de la de SIIFWEB) paso a `siifweb/programacion_financiera.py` y trabaja con las dos apps; las
+  vistas, a `siifweb/programacion_admin.py` (`ProgramacionDelProyectoMixin`, que usan
+  `ProyectoAdmin` y `ProyectoRegaliasAdmin`); las plantillas parciales son las de `siifweb/`, y
+  `regalias/programacion.html` extiende la pagina de SIIFWEB y solo cambia el encabezado.
+  `regalias/programacion.py` queda con el orden de las fuentes (primero las de regalias). Las
+  direcciones de cada app no cambian.
+- **Lo que cambia en SIIFWEB al programar.** Columnas por producto, filas de la fisica por
+  indicador con su producto y unidad; el buscador ofrece todo el catalogo con sus versiones; salen
+  primero (marcados) los de la otra pestana; una vigencia financiera nueva trae los productos de la
+  fisica; el aviso de descuadre es por producto. Ya no se marcan las metas de "Programacion de
+  proyectos" (ese modulo sigue por meta y no cambia).
+- **Otras pantallas.** La lista de proyectos de SIIFWEB: la columna "Metas y programacion" pasa a
+  "Indicadores y programacion". Los listados de programacion del admin, por producto e indicador.
+- **Reporte de Excel.** `sql/vista_seguimiento_proyectos.sql`: PROGRAMACION FINANCIERA lleva el
+  codigo del producto y META VIGENCIA PROGRAMADA el del indicador (los nombres de las columnas no
+  cambian); `sql/auditoria_consulta_original.sql`, igual. **La vista usa `meta_id`: hay que
+  borrarla en Supabase antes del push (si no, el migrate de Railway falla) y crearla otra vez
+  despues, con el grant a `reporte_excel`.**
+
+**Pruebas.** `siifweb/tests/test_programacion_financiera.py` reescrita por producto e indicador
+(con una prueba de un indicador que no esta en el plan); ajustada `test_lista_proyectos.py`.

@@ -449,20 +449,21 @@ App `siifweb`. Lo diligencia el equipo desde el detalle del proyecto; no viene d
 | modelo | llave natural | relaciones |
 |---|---|---|
 | `EntidadAportante` | `nombre` | `nit` (opcional). Quien pone los recursos de un proyecto; catálogo del equipo, que usa también `regalias` |
-| `ProgramacionFinanciera` | (`proyecto`, `vigencia`, `entidad_aportante`, `fuente`, `meta`) | → `Proyecto` (CASCADE), → `EntidadAportante`, → `Fuente` y → `MetaIndicador` (PROTECT); `valor` Decimal(20,5) (15 enteros, 5 decimales). `entidad_aportante` admite vacío solo para lo programado antes del campo (`null=True, blank=False`) |
-| `ProgramacionFisica` | (`proyecto`, `vigencia`, `meta`) | → `Proyecto` (CASCADE), → `MetaIndicador` (PROTECT); `valor` Decimal(20,5) |
+| `ProgramacionFinanciera` | (`proyecto`, `vigencia`, `entidad_aportante`, `fuente`, `producto`) | → `Proyecto` (CASCADE), → `EntidadAportante`, → `Fuente` y → `ProductoCatalogo` (PROTECT; hasta el 30/11/2026, → `MetaIndicador`); `valor` Decimal(20,5) (15 enteros, 5 decimales). `entidad_aportante` admite vacío solo para lo programado antes del campo (`null=True, blank=False`) |
+| `ProgramacionFisica` | (`proyecto`, `vigencia`, `indicador`) | → `Proyecto` (CASCADE), → `IndicadorCatalogo` (PROTECT; hasta el 30/11/2026, → `MetaIndicador`); `valor` Decimal(20,5) |
 | `MedidaTiempo` | `nombre` | ← `Proyecto.medida_tiempo` |
 | `ObservacionProyectoSiifweb` | — | → `Proyecto` (CASCADE), → `usuario` (SET_NULL: quien la escribió); `texto` y fechas. Solo quien la escribió la modifica o la borra, y pasados 5 días (`DIAS_EDITABLE`) ya no se modifica ni se borra |
 
 - Las dos programaciones guardan solo valores distintos de cero: vacío o cero borra la fila.
 - `Proyecto.valor_programado` se recalcula con las señales `post_save` y `post_delete` de
-  `ProgramacionFinanciera` (también en un borrado masivo). La física no suma: cada meta tiene
-  su propia unidad.
-- Las metas de la programación financiera y de la física deben ser las mismas en el
-  proyecto, no en cada vigencia: un proyecto puede tener las fuentes en 2025 y 2027 y la meta
-  física en 2026. No es un constraint (son dos tablas, y se puede llenar primero cualquiera): lo
-  avisa la pantalla (`programacion_financiera.descuadres`) y nada se borra en cascada entre
-  las dos.
+  `ProgramacionFinanciera` (también en un borrado masivo). La física no suma: cada indicador
+  tiene su propia unidad.
+- La programación financiera y la física deben coincidir por producto en el proyecto (cada
+  producto con valor financiero, con algún indicador con valor físico), no en cada vigencia: un
+  proyecto puede tener las fuentes en 2025 y 2027 y la meta física en 2026. No es un constraint
+  (son dos tablas, y se puede llenar primero cualquiera): lo avisa la pantalla
+  (`programacion_financiera.descuadres`) y nada se borra en cascada entre las dos. Es la misma
+  regla y la misma pantalla de regalías.
 - **Entidad aportante** (migración `0029`, 27/11/2026). Lo programado antes no la tiene: en
   la copia de Supabase de esa tarde eran 2 valores, de un proyecto, vigencia 2027. La pantalla
   los muestra como "Sin entidad aportante" y no guarda la pestaña hasta que se les asigna.

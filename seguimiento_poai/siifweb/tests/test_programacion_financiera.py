@@ -1,8 +1,10 @@
-"""Programacion financiera: los recursos de cada proyecto por vigencia, entidad aportante, fuente y
-meta del plan.
+"""Programacion de los proyectos de SIIFWEB: financiera (recursos por vigencia, entidad aportante,
+fuente y producto del catalogo PIIP) y fisica (valor por indicador del catalogo PIIP).
 
-El modelo, el valor programado del proyecto (que se recalcula solo) y la pantalla del proyecto:
-una matriz con vigencias, fuentes y metas que se guarda con un boton.
+Desde el 30/11/2026 va por el catalogo PIIP y no por las metas del plan, porque hay proyectos
+formulados con indicadores que no estan en el plan, y es la misma logica y pantalla de regalias
+(siifweb.programacion_financiera, siifweb.programacion_admin). Aqui: el modelo, el valor programado
+del proyecto (que se recalcula solo) y la pantalla del proyecto de SIIFWEB.
 """
 from decimal import Decimal
 
@@ -13,13 +15,21 @@ from django.urls import reverse
 from django.utils import timezone
 
 from siifweb import programacion_financiera as pf
-from siifweb.models import (EntidadAportante, Fuente, MetaIndicador, ProgramacionFinanciera, ProgramacionFisica,
-                            ProgramacionMeta, ProgramacionProyectos, Proyecto)
+from siifweb.models import (EntidadAportante, Fuente, IndicadorCatalogo, ProductoCatalogo, ProgramacionFinanciera,
+                            ProgramacionFisica, Proyecto)
 
 from .fabricas import catalogos, proyecto
 
 D = Decimal
 ANIO = timezone.localdate().year
+
+
+def producto_piip(codigo, nombre):
+    return ProductoCatalogo.objects.get_or_create(codigo=codigo, defaults={"nombre": nombre})[0]
+
+
+def indicador_piip(codigo, producto, nombre):
+    return IndicadorCatalogo.objects.get_or_create(codigo=codigo, defaults={"producto": producto, "nombre": nombre})[0]
 
 
 class LeerYFormatear(SimpleTestCase):
@@ -54,20 +64,24 @@ class Base(TestCase):
         _, cls.fuente, _ = catalogos()
         cls.otra = Fuente.objects.create(codigo="54", nombre="Sistema General de Participaciones")
         cls.proy = proyecto()
-        cls.meta = MetaIndicador.objects.get(codigo="MT001")
-        cls.meta2 = MetaIndicador.objects.get(codigo="MT002")
-        # El proyecto esta programado en MT001 para la vigencia (Programacion de proyectos, por BPIN)
-        programado = ProgramacionProyectos.objects.create(bpin=cls.proy.bpin, nombre="Proyecto de prueba")
-        ProgramacionMeta.objects.create(proyecto=programado, meta=cls.meta, vigencia=ANIO, meta_vigencia=D("10"))
+        # Codigos de prueba, que no estan en el catalogo MGA
+        cls.via = producto_piip("9990101", "Vía terciaria construida")
+        cls.puente = producto_piip("9990102", "Puente construido")
+        cls.km = indicador_piip("999010100", cls.via, "Vía terciaria construida, con obras")
+        cls.puentes = indicador_piip("999010200", cls.puente, "Puentes construidos")
         cls.admin = get_user_model().objects.create_superuser("admin", "a@b.co", "clave")
         cls.entidad = EntidadAportante.objects.create(nombre="Departamento de Sucre", nit="892280021")
         cls.nacion = EntidadAportante.objects.create(nombre="Ministerio de Transporte")
 
-    def programar(self, valor, fuente=None, meta=None, vigencia=ANIO, entidad=False):
+    def programar(self, valor, fuente=None, producto=None, vigencia=ANIO, entidad=False):
         """entidad=None: como lo programado antes de que existiera el campo."""
         return ProgramacionFinanciera.objects.create(
             proyecto=self.proy, vigencia=vigencia, entidad_aportante=self.entidad if entidad is False else entidad,
-            fuente=fuente or self.fuente, meta=meta or self.meta, valor=D(valor))
+            fuente=fuente or self.fuente, producto=producto or self.via, valor=D(valor))
+
+    def fisica(self, valor, indicador=None, vigencia=ANIO):
+        return ProgramacionFisica.objects.create(proyecto=self.proy, vigencia=vigencia, indicador=indicador or self.km,
+                                                 valor=D(valor))
 
     def total(self):
         return Proyecto.objects.get(pk=self.proy.pk).valor_programado
@@ -77,7 +91,7 @@ class ValorProgramado(Base):
     def test_se_recalcula_al_guardar_cambiar_y_borrar(self):
         a = self.programar("1000000")
         self.programar("500000.5", fuente=self.otra)
-        self.programar("250000", meta=self.meta2, vigencia=ANIO + 1)        # suma todas las vigencias
+        self.programar("250000", producto=self.puente, vigencia=ANIO + 1)     # suma todas las vigencias
         self.assertEqual(self.total(), D("1750000.5"))
         a.valor = D("2000000")
         a.save()
@@ -87,16 +101,24 @@ class ValorProgramado(Base):
         ProgramacionFinanciera.objects.all().delete()                    # borrado masivo, como en el admin
         self.assertEqual(self.total(), D(0))
 
-    def test_un_valor_por_proyecto_vigencia_fuente_y_meta(self):
+    def test_un_valor_por_proyecto_vigencia_entidad_fuente_y_producto(self):
         from django.db import IntegrityError, transaction
         self.programar("1")
         with self.assertRaises(IntegrityError), transaction.atomic():
             self.programar("2")
 
+    def test_un_valor_fisico_por_proyecto_vigencia_e_indicador(self):
+        from django.db import IntegrityError, transaction
+        self.fisica("1")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            self.fisica("2")
+
     def test_borrar_el_proyecto_borra_su_programacion(self):
         self.programar("1")
+        self.fisica("1")
         self.proy.delete()
         self.assertFalse(ProgramacionFinanciera.objects.exists())
+        self.assertFalse(ProgramacionFisica.objects.exists())
 
 
 class ConPantalla(Base):
@@ -109,22 +131,23 @@ class ConPantalla(Base):
         self.matriz = reverse("admin:siifweb_proyecto_pf_matriz", args=(self.proy.pk,))
         self.elegir = reverse("admin:siifweb_proyecto_pf_elegir", args=(self.proy.pk,))
 
-    def casilla(self, vigencia=ANIO, fuente=None, meta=None, entidad=None):
+    def casilla(self, vigencia=ANIO, fuente=None, producto=None, entidad=None):
         """entidad=0: lo que no tiene entidad aportante."""
         e = self.entidad.pk if entidad is None else (entidad.pk if entidad else pf.SIN_ENTIDAD)
-        return f"v-{vigencia}-{e}-{(fuente or self.fuente).pk}-{(meta or self.meta).pk}"
+        return f"v-{vigencia}-{e}-{(fuente or self.fuente).pk}-{(producto or self.via).pk}"
 
     def estado(self, bloques=None, **extra):
-        """Los campos ocultos de la pantalla: {vigencia: ([fuentes], [metas])}, con las fuentes de
-        la entidad de la prueba; o {vigencia: ({entidad: [fuentes]}, [metas])} (entidad 0: sin entidad)."""
-        bloques = {ANIO: ([self.fuente], [self.meta])} if bloques is None else bloques
+        """Los campos ocultos de la pantalla: {vigencia: ([fuentes], [productos])}, con las fuentes
+        de la entidad de la prueba; o {vigencia: ({entidad: [fuentes]}, [productos])} (entidad 0: sin
+        entidad)."""
+        bloques = {ANIO: ([self.fuente], [self.via])} if bloques is None else bloques
         datos = {"vigencias": list(bloques)}
-        for v, (fuentes, metas) in bloques.items():
+        for v, (fuentes, productos) in bloques.items():
             por_entidad = fuentes if isinstance(fuentes, dict) else {self.entidad.pk: fuentes}
             datos[f"entidades-{v}"] = list(por_entidad)
             for e, de_la_entidad in por_entidad.items():
                 datos[f"fuentes-{v}-{e}"] = [f.pk for f in de_la_entidad]
-            datos[f"metas-{v}"] = [m.pk for m in metas]
+            datos[f"productos-{v}"] = [p.pk for p in productos]
         return {**datos, **extra}
 
     def guardar(self, valores, bloques=None):
@@ -139,31 +162,39 @@ class Pantalla(ConPantalla):
         self.assertContains(respuesta, "Valor programado")
         self.assertContains(respuesta, "$1,500,000")             # como las demas columnas del proyecto
 
-    def test_al_abrir_sin_nada_guardado_no_trae_vigencias_ni_metas(self):
+    def test_al_abrir_sin_nada_guardado_no_trae_vigencias(self):
         respuesta = self.client.get(self.url)
         self.assertEqual(respuesta.status_code, 200)
-        self.assertContains(respuesta, "Sin vigencias.")                 # ya no abre con el anio en curso
+        self.assertContains(respuesta, "Sin vigencias.")                 # no abre con el anio en curso
         self.assertNotContains(respuesta, f"Vigencia {ANIO}")
-        self.assertNotContains(respuesta, "MT001")                       # la programada no se agrega sola
         nueva = self.client.get(self.matriz, {"agregar_vigencia": ANIO})
         self.assertContains(nueva, f"Vigencia {ANIO}")
-        self.assertContains(nueva, "Sin entidades aportantes ni metas.")
-        self.assertNotContains(nueva, "MT001")
+        self.assertContains(nueva, "Sin entidades aportantes ni productos.")
         self.assertContains(respuesta, "Volver al detalle")
         self.assertContains(respuesta, reverse("admin:siifweb_proyecto_change", args=(self.proy.pk,)))
-        self.assertNotContains(respuesta, "Cada vigencia tiene sus propias fuentes")
+        self.assertContains(respuesta, f'href="{reverse("admin:siifweb_proyecto_changelist")}"')
+
+    def test_es_la_pantalla_de_regalias(self):
+        """Las mismas plantillas parciales y los mismos botones: + Producto y + Indicador."""
+        respuesta = self.client.get(self.matriz, self.estado({ANIO: ([self.fuente], [])}))
+        self.assertContains(respuesta, "tipo=producto&en=")
+        self.assertContains(respuesta, "Total producto")
+        self.assertTemplateUsed(respuesta, "siifweb/_programacion_matriz.html")
+        fisica = self.client.get(self.matriz, {"panel": "fisica", "vigencias": [ANIO]})
+        self.assertContains(fisica, "tipo=indicador&en=")
 
     def test_al_abrir_con_valores_cada_vigencia_trae_lo_suyo(self):
-        self.programar("10", meta=self.meta2, vigencia=ANIO + 1)
+        self.programar("10", producto=self.puente, vigencia=ANIO + 1)
         self.programar("20", fuente=self.otra)
         respuesta = self.client.get(self.url)
-        self.assertContains(respuesta, f'name="{self.casilla(ANIO + 1, meta=self.meta2)}"')
+        self.assertContains(respuesta, f'name="{self.casilla(ANIO + 1, producto=self.puente)}"')
         self.assertContains(respuesta, f'name="{self.casilla(ANIO, fuente=self.otra)}"')
-        self.assertNotContains(respuesta, f'name="{self.casilla(ANIO, meta=self.meta2)}"')
+        self.assertNotContains(respuesta, f'name="{self.casilla(ANIO, producto=self.puente)}"')
         self.assertNotContains(respuesta, f'name="{self.casilla(ANIO + 1)}"')
+        self.assertContains(respuesta, "<b>9990101</b>")
 
     def test_agregar_no_guarda_y_conserva_lo_digitado(self):
-        respuesta = self.client.get(self.matriz, self.estado({ANIO: ([], [self.meta])}, en=ANIO,
+        respuesta = self.client.get(self.matriz, self.estado({ANIO: ([], [self.via])}, en=ANIO,
                                                              entidad=self.entidad.pk, agregar_fuente=self.fuente.pk))
         self.assertContains(respuesta, f'name="{self.casilla()}"')
         respuesta = self.client.get(self.matriz, self.estado(None, **{self.casilla(): "5", "agregar_vigencia": ANIO + 1}))
@@ -175,7 +206,7 @@ class Pantalla(ConPantalla):
 
     def test_quitar_la_fuente_de_una_vigencia_no_toca_la_otra(self):
         """La misma fuente en dos vigencias: quitarla de una deja la otra con lo digitado."""
-        bloques = {ANIO: ([self.fuente], [self.meta]), ANIO + 1: ([self.fuente], [self.meta])}
+        bloques = {ANIO: ([self.fuente], [self.via]), ANIO + 1: ([self.fuente], [self.via])}
         respuesta = self.client.get(self.matriz, self.estado(bloques, **{
             self.casilla(): "1000", self.casilla(ANIO + 1): "2000", "quitar_fuente": self.fuente.pk, "en": ANIO + 1,
             "entidad": self.entidad.pk}))
@@ -183,23 +214,24 @@ class Pantalla(ConPantalla):
         self.assertContains(respuesta, 'value="1000"')
         self.assertNotContains(respuesta, f'name="{self.casilla(ANIO + 1)}"')
         # Y al guardar queda la de la primera vigencia
-        self.guardar({self.casilla(): "1000"}, {ANIO: ([self.fuente], [self.meta]), ANIO + 1: ([], [self.meta])})
+        self.guardar({self.casilla(): "1000"}, {ANIO: ([self.fuente], [self.via]), ANIO + 1: ([], [self.via])})
         self.assertEqual(list(ProgramacionFinanciera.objects.values_list("vigencia", "valor")), [(ANIO, D("1000"))])
 
-    def test_quitar_una_meta_solo_en_su_vigencia(self):
-        bloques = {ANIO: ([self.fuente], [self.meta]), ANIO + 1: ([self.fuente], [self.meta])}
-        respuesta = self.client.get(self.matriz, self.estado(bloques, quitar_meta=self.meta.pk, en=ANIO))
+    def test_quitar_un_producto_solo_en_su_vigencia(self):
+        bloques = {ANIO: ([self.fuente], [self.via]), ANIO + 1: ([self.fuente], [self.via])}
+        respuesta = self.client.get(self.matriz, self.estado(bloques, quitar_producto=self.via.pk, en=ANIO))
         self.assertNotContains(respuesta, f'name="{self.casilla()}"')
         self.assertContains(respuesta, f'name="{self.casilla(ANIO + 1)}"')
 
     def test_guardar_crea_cambia_y_borra(self):
-        respuesta = self.guardar({self.casilla(): "1500000.5", self.casilla(meta=self.meta2): ""},
-                                 {ANIO: ([self.fuente], [self.meta, self.meta2])})
+        respuesta = self.guardar({self.casilla(): "1500000.5", self.casilla(producto=self.puente): ""},
+                                 {ANIO: ([self.fuente], [self.via, self.puente])})
         self.assertContains(respuesta, "Guardado: 1 nuevos.")
         self.assertContains(respuesta, 'hx-swap-oob="true"')            # el total del encabezado
         self.assertContains(respuesta, 'value="1500000.5"')
         self.assertContains(respuesta, "1.500.000,50")                  # el total, como en el CUIPO
         self.assertEqual(self.total(), D("1500000.5"))
+        self.assertEqual(ProgramacionFinanciera.objects.get().producto, self.via)
         self.assertContains(self.guardar({self.casilla(): "2000000"}), "Guardado: 1 cambiados.")
         self.assertEqual(ProgramacionFinanciera.objects.get().valor, D("2000000"))
         self.assertContains(self.guardar({self.casilla(): "2000000"}), "Sin cambios.")
@@ -208,7 +240,7 @@ class Pantalla(ConPantalla):
 
     def test_con_un_error_no_se_guarda_nada(self):
         respuesta = self.guardar({self.casilla(): "100", self.casilla(fuente=self.otra): "-3"},
-                                 {ANIO: ([self.fuente, self.otra], [self.meta])})
+                                 {ANIO: ([self.fuente, self.otra], [self.via])})
         self.assertContains(respuesta, "1 casilla con error")
         self.assertContains(respuesta, 'aria-invalid="true"')
         self.assertContains(respuesta, 'value="-3"')                     # lo digitado no se pierde
@@ -218,7 +250,7 @@ class Pantalla(ConPantalla):
     def test_quitar_avisa_y_al_guardar_borra(self):
         self.programar("1")
         self.programar("2", fuente=self.otra)
-        respuesta = self.client.get(self.matriz, self.estado({ANIO: ([self.fuente, self.otra], [self.meta])},
+        respuesta = self.client.get(self.matriz, self.estado({ANIO: ([self.fuente, self.otra], [self.via])},
                                                              quitar_fuente=self.otra.pk, en=ANIO,
                                                              entidad=self.entidad.pk))
         self.assertNotContains(respuesta, f'name="{self.casilla(fuente=self.otra)}"')
@@ -232,9 +264,7 @@ class Pantalla(ConPantalla):
         self.programar("1")
         self.guardar({}, {ANIO: ([], [])})
         self.assertFalse(ProgramacionFinanciera.objects.exists())
-        respuesta = self.client.get(self.url)
-        self.assertContains(respuesta, "Sin vigencias.")
-        self.assertNotContains(respuesta, "MT001")
+        self.assertContains(self.client.get(self.url), "Sin vigencias.")
 
     def test_el_listado_busca_excluye_y_pasa_de_pagina(self):
         respuesta = self.client.get(self.elegir, self.estado(tipo="fuente", en=ANIO, entidad=self.entidad.pk,
@@ -245,34 +275,41 @@ class Pantalla(ConPantalla):
                                                               entidad=self.entidad.pk, q="Participaciones",
                                                               solo="resultados"))
         self.assertNotContains(resultados, "Sistema General de Participaciones")
-        metas = self.client.get(self.elegir, self.estado({ANIO: ([], [])}, tipo="meta", en=ANIO, solo="resultados"))
-        self.assertContains(metas, "1–50 de")
-        self.assertContains(metas, "Siguiente")
-        html = metas.content.decode()
-        self.assertLess(html.index("<b>MT001</b>"), html.index("<b>MT002</b>"))
-        self.assertIn("programada", html[html.index("<b>MT001</b>"):html.index("<b>MT002</b>")])
-        segunda = self.client.get(self.elegir, self.estado({ANIO: ([], [])}, tipo="meta", en=ANIO, solo="resultados",
-                                                           pagina=2))
+        productos = self.client.get(self.elegir, self.estado({ANIO: ([], [])}, tipo="producto", en=ANIO,
+                                                             solo="resultados"))
+        self.assertContains(productos, "1–50 de")
+        self.assertContains(productos, "Siguiente")
+        segunda = self.client.get(self.elegir, self.estado({ANIO: ([], [])}, tipo="producto", en=ANIO,
+                                                           solo="resultados", pagina=2))
         self.assertContains(segunda, "51–100 de")
+        buscado = self.client.get(self.elegir, self.estado({ANIO: ([], [])}, tipo="producto", en=ANIO,
+                                                           q="Puente construido", solo="resultados"))
+        self.assertContains(buscado, "<b>9990102</b>")
         vigencias = self.client.get(self.elegir, self.estado(tipo="vigencia", solo="resultados"))
         self.assertContains(vigencias, f"<b>{ANIO + 1}</b>")
         self.assertNotContains(vigencias, f"<b>{ANIO}</b>")
 
-    def test_las_programadas_van_primero_en_el_listado_de_metas(self):
-        meta_tardia = MetaIndicador.objects.order_by("-codigo").first()
-        programado = ProgramacionProyectos.objects.get(bpin=self.proy.bpin)
-        ProgramacionMeta.objects.create(proyecto=programado, meta=meta_tardia, vigencia=ANIO, meta_vigencia=D("1"))
-        html = self.client.get(self.elegir, self.estado({ANIO: ([], [])}, tipo="meta", en=ANIO,
+    def test_los_productos_de_la_fisica_van_primero(self):
+        """Al agregar un producto salen primero los de los indicadores de la fisica."""
+        self.fisica("3", indicador=self.puentes)
+        html = self.client.get(self.elegir, self.estado({ANIO: ([], [])}, tipo="producto", en=ANIO,
                                                         solo="resultados")).content.decode()
-        primeras = html[:html.index("<b>MT002</b>")]
-        self.assertIn(f"<b>{meta_tardia.codigo}</b>", primeras)
+        self.assertTrue(html[html.index("<b>"):].startswith("<b>9990102</b>"))
+
+    def test_un_indicador_que_no_esta_en_el_plan_se_programa(self):
+        """La razon del cambio (30/11/2026): el indicador de prueba no esta homologado con el plan."""
+        self.assertIsNone(self.km.indicador_pdd_id)
+        respuesta = self.client.post(self.guardar_url, {"panel": "fisica", "vigencias": [ANIO],
+                                                        f"indicadores-{ANIO}": [self.km.pk], f"v-{ANIO}-{self.km.pk}": "8"})
+        self.assertContains(respuesta, "Guardado: 1 nuevos.")
+        self.assertEqual(ProgramacionFisica.objects.get().indicador, self.km)
 
 
 class PorEntidadAportante(ConPantalla):
-    """La financiera es la combinacion proyecto, vigencia, entidad aportante, fuente y meta."""
+    """La financiera es la combinacion proyecto, vigencia, entidad aportante, fuente y producto."""
 
-    def test_dos_entidades_ponen_recursos_a_la_misma_fuente_y_meta(self):
-        bloques = {ANIO: ({self.entidad.pk: [self.fuente], self.nacion.pk: [self.fuente]}, [self.meta])}
+    def test_dos_entidades_ponen_recursos_a_la_misma_fuente_y_producto(self):
+        bloques = {ANIO: ({self.entidad.pk: [self.fuente], self.nacion.pk: [self.fuente]}, [self.via])}
         respuesta = self.guardar({self.casilla(): "1000", self.casilla(entidad=self.nacion): "500"}, bloques)
         self.assertContains(respuesta, "Guardado: 2 nuevos.")
         self.assertEqual(sorted(ProgramacionFinanciera.objects.values_list("entidad_aportante__nombre", "valor")),
@@ -286,7 +323,7 @@ class PorEntidadAportante(ConPantalla):
         respuesta = self.client.get(self.matriz, self.estado(None, en=ANIO, agregar_entidad=self.nacion.pk))
         self.assertContains(respuesta, f'name="entidades-{ANIO}" value="{self.nacion.pk}"')
         self.assertContains(respuesta, "Sin fuentes.")
-        bloques = {ANIO: ({self.entidad.pk: [self.fuente], self.nacion.pk: []}, [self.meta])}
+        bloques = {ANIO: ({self.entidad.pk: [self.fuente], self.nacion.pk: []}, [self.via])}
         respuesta = self.client.get(self.matriz, self.estado(bloques, en=ANIO, entidad=self.nacion.pk,
                                                              agregar_fuente=self.otra.pk))
         self.assertContains(respuesta, f'name="{self.casilla(fuente=self.otra, entidad=self.nacion)}"')
@@ -302,7 +339,7 @@ class PorEntidadAportante(ConPantalla):
         self.assertContains(respuesta, f"Hay valores sin entidad aportante en {ANIO}")
         sin_entidad = self.casilla(entidad=0)
         self.assertContains(respuesta, f'name="{sin_entidad}"')
-        bloques = {ANIO: ({pf.SIN_ENTIDAD: [self.fuente]}, [self.meta])}
+        bloques = {ANIO: ({pf.SIN_ENTIDAD: [self.fuente]}, [self.via])}
         respuesta = self.guardar({sin_entidad: "1000"}, bloques)
         self.assertContains(respuesta, "1 casilla con error")
         self.assertContains(respuesta, "Asigne la entidad aportante antes de guardar.")
@@ -321,7 +358,7 @@ class PorEntidadAportante(ConPantalla):
 
     def test_vaciar_lo_que_no_tiene_entidad_lo_borra(self):
         self.programar("1000", entidad=None)
-        respuesta = self.guardar({self.casilla(entidad=0): ""}, {ANIO: ({pf.SIN_ENTIDAD: [self.fuente]}, [self.meta])})
+        respuesta = self.guardar({self.casilla(entidad=0): ""}, {ANIO: ({pf.SIN_ENTIDAD: [self.fuente]}, [self.via])})
         self.assertContains(respuesta, "Guardado: 1 borrados.")
         self.assertFalse(ProgramacionFinanciera.objects.exists())
 
@@ -332,19 +369,26 @@ class PorEntidadAportante(ConPantalla):
         self.assertNotContains(respuesta, "<span>Departamento de Sucre</span>")          # ya esta en la vigencia
         self.assertContains(respuesta, "agregar_entidad")
         self.assertContains(respuesta, reverse("admin:siifweb_entidadaportante_add"))
-        bloques = {ANIO: ({pf.SIN_ENTIDAD: [self.fuente]}, [self.meta])}
+        bloques = {ANIO: ({pf.SIN_ENTIDAD: [self.fuente]}, [self.via])}
         respuesta = self.client.get(self.elegir, self.estado(bloques, tipo="entidad", en=ANIO, asignar="1"))
         self.assertContains(respuesta, f"Asignar la entidad aportante de lo programado en {ANIO}")
         self.assertContains(respuesta, "asignar_entidad")
         self.assertEqual(self.client.get(self.elegir, self.estado(tipo="fuente", en=ANIO)).status_code, 400)
 
-    def test_el_catalogo_de_entidades(self):
-        self.assertEqual(self.client.get(reverse("admin:siifweb_entidadaportante_changelist")).status_code, 200)
-        self.assertEqual(self.client.get(reverse("admin:siifweb_programacionfinanciera_changelist")).status_code, 200)
+    def test_los_listados_del_admin(self):
+        self.programar("1")
+        self.fisica("1")
+        for nombre in ("siifweb_entidadaportante_changelist", "siifweb_programacionfinanciera_changelist",
+                       "siifweb_programacionfisica_changelist"):
+            with self.subTest(nombre=nombre):
+                respuesta = self.client.get(reverse(f"admin:{nombre}"))
+                self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(self.client.get(reverse("admin:siifweb_programacionfisica_changelist")), "999010100")
+        self.assertContains(self.client.get(reverse("admin:siifweb_programacionfinanciera_changelist")), "9990101")
 
 
 class Fisica(Base):
-    """La pestana Fisica: como la financiera, sin fuentes."""
+    """La pestana Fisica: un valor por indicador del catalogo PIIP, sin fuentes."""
 
     def setUp(self):
         self.client.force_login(self.admin)
@@ -353,14 +397,14 @@ class Fisica(Base):
         self.matriz = reverse("admin:siifweb_proyecto_pf_matriz", args=(self.proy.pk,))
         self.elegir = reverse("admin:siifweb_proyecto_pf_elegir", args=(self.proy.pk,))
 
-    def casilla(self, vigencia=ANIO, meta=None):
-        return f"v-{vigencia}-{(meta or self.meta).pk}"
+    def casilla(self, vigencia=ANIO, indicador=None):
+        return f"v-{vigencia}-{(indicador or self.km).pk}"
 
     def estado(self, bloques=None, **extra):
-        bloques = {ANIO: [self.meta]} if bloques is None else bloques
+        bloques = {ANIO: [self.km]} if bloques is None else bloques
         datos = {"panel": "fisica", "vigencias": list(bloques)}
-        for v, metas in bloques.items():
-            datos[f"metas-{v}"] = [m.pk for m in metas]
+        for v, indicadores in bloques.items():
+            datos[f"indicadores-{v}"] = [i.pk for i in indicadores]
         return {**datos, **extra}
 
     def guardar(self, valores, bloques=None):
@@ -378,23 +422,23 @@ class Fisica(Base):
 
     def test_agregar_guardar_y_no_tocar_la_financiera(self):
         self.programar("1000")                                             # financiera
-        respuesta = self.client.get(self.matriz, self.estado({ANIO: []}, en=ANIO, agregar_meta=self.meta.pk))
+        respuesta = self.client.get(self.matriz, self.estado({ANIO: []}, en=ANIO, agregar_indicador=self.km.pk))
         self.assertContains(respuesta, f'name="{self.casilla()}"')
-        self.assertContains(respuesta, "programada")                      # MT001 esta programada en ANIO
+        self.assertContains(respuesta, "<td>9990101</td>")               # su producto
         respuesta = self.guardar({self.casilla(): "12.5"})
         self.assertContains(respuesta, "Guardado: 1 nuevos.")
-        self.assertEqual(list(ProgramacionFisica.objects.values_list("vigencia", "meta", "valor")),
-                         [(ANIO, self.meta.pk, D("12.5"))])
+        self.assertEqual(list(ProgramacionFisica.objects.values_list("vigencia", "indicador", "valor")),
+                         [(ANIO, self.km.pk, D("12.5"))])
         self.assertEqual(ProgramacionFinanciera.objects.get().valor, D("1000"))
         self.assertEqual(self.total(), D("1000"))                        # el valor programado es solo financiero
         self.assertContains(self.guardar({self.casilla(): ""}), "Guardado: 1 borrados.")
         self.assertFalse(ProgramacionFisica.objects.exists())
         self.assertTrue(ProgramacionFinanciera.objects.exists())
 
-    def test_quitar_la_meta_de_una_vigencia_no_toca_la_otra(self):
-        bloques = {ANIO: [self.meta], ANIO + 1: [self.meta]}
+    def test_quitar_el_indicador_de_una_vigencia_no_toca_la_otra(self):
+        bloques = {ANIO: [self.km], ANIO + 1: [self.km]}
         respuesta = self.client.get(self.matriz, self.estado(bloques, **{
-            self.casilla(): "3", self.casilla(ANIO + 1): "4", "quitar_meta": self.meta.pk, "en": ANIO + 1}))
+            self.casilla(): "3", self.casilla(ANIO + 1): "4", "quitar_indicador": self.km.pk, "en": ANIO + 1}))
         self.assertContains(respuesta, 'value="3"')
         self.assertNotContains(respuesta, f'name="{self.casilla(ANIO + 1)}"')
 
@@ -404,16 +448,21 @@ class Fisica(Base):
         self.assertFalse(ProgramacionFisica.objects.exists())
 
     def test_al_abrir_trae_lo_guardado(self):
-        ProgramacionFisica.objects.create(proyecto=self.proy, vigencia=ANIO + 1, meta=self.meta2, valor=D("7"))
+        self.fisica("7", indicador=self.puentes, vigencia=ANIO + 1)
         respuesta = self.client.get(self.url, {"panel": "fisica"})
         self.assertContains(respuesta, f"Vigencia {ANIO + 1}")
-        self.assertContains(respuesta, f'name="{self.casilla(ANIO + 1, self.meta2)}"')
+        self.assertContains(respuesta, f'name="{self.casilla(ANIO + 1, self.puentes)}"')
         self.assertContains(respuesta, 'value="7"')
+
+    def test_los_indicadores_del_producto_financiero_van_primero(self):
+        self.programar("1000", producto=self.puente)
+        html = self.client.get(self.elegir, self.estado({ANIO: []}, tipo="indicador", en=ANIO,
+                                                        solo="resultados")).content.decode()
+        self.assertTrue(html[html.index("<b>"):].startswith("<b>999010200</b>"))
 
 
 class Coincidencia(Base):
-    """Las metas de la financiera y de la fisica deben ser las mismas en el proyecto, no en cada
-    vigencia."""
+    """La financiera y la fisica deben coincidir por producto en el proyecto, no en cada vigencia."""
 
     def setUp(self):
         self.client.force_login(self.admin)
@@ -421,25 +470,19 @@ class Coincidencia(Base):
         self.guardar_url = reverse("admin:siifweb_proyecto_pf_guardar", args=(self.proy.pk,))
         self.matriz = reverse("admin:siifweb_proyecto_pf_matriz", args=(self.proy.pk,))
 
-    def fisica(self, valor, meta=None, vigencia=ANIO):
-        return ProgramacionFisica.objects.create(proyecto=self.proy, vigencia=vigencia, meta=meta or self.meta,
-                                                 valor=D(valor))
-
-    def test_la_fisica_trae_las_metas_de_la_financiera_y_avisa(self):
+    def test_la_fisica_avisa_el_producto_sin_indicador(self):
         self.programar("1000")
         respuesta = self.client.get(self.url, {"panel": "fisica"})
         self.assertContains(respuesta, "Sin vigencias.")
-        self.assertContains(respuesta, "Las metas no coinciden con la programación financiera")
-        self.assertContains(respuesta, "sin valor físico MT001")
-        nueva = self.client.get(self.matriz, {"panel": "fisica", "agregar_vigencia": ANIO})   # trae MT001
-        self.assertContains(nueva, f'name="v-{ANIO}-{self.meta.pk}"')
+        self.assertContains(respuesta, "No coincide con la programación financiera")
+        self.assertContains(respuesta, "productos sin indicador en la física 9990101")
 
-    def test_la_financiera_trae_las_de_la_fisica_y_avisa(self):
-        self.fisica("5", meta=self.meta2)
+    def test_la_financiera_trae_el_producto_de_la_fisica_y_avisa(self):
+        self.fisica("5", indicador=self.puentes)
         respuesta = self.client.get(self.url)
-        self.assertContains(respuesta, "sin valor financiero MT002")
-        nueva = self.client.get(self.matriz, {"agregar_vigencia": ANIO})                     # trae MT002
-        self.assertContains(nueva, "<b>MT002</b>")
+        self.assertContains(respuesta, "indicadores sin valor financiero de su producto 999010200")
+        nueva = self.client.get(self.matriz, {"agregar_vigencia": ANIO})                     # trae 9990102
+        self.assertContains(nueva, "<b>9990102</b>")
 
     def test_cuando_coinciden_no_avisa(self):
         self.programar("1000")
@@ -449,14 +492,13 @@ class Coincidencia(Base):
                 self.assertNotContains(self.client.get(self.url, {"panel": panel}), "no coinciden")
 
     def test_quitar_en_una_no_borra_la_otra_y_al_guardar_avisa(self):
-        """Si alguien quita por error una meta en la fisica, la financiera queda intacta."""
+        """Si alguien quita por error un indicador en la fisica, la financiera queda intacta."""
         self.programar("1000")
         self.programar("2000", fuente=self.otra)
         self.fisica("5")
         respuesta = self.client.post(self.guardar_url, {"panel": "fisica", "vigencias": [ANIO]})
         self.assertContains(respuesta, "Guardado: 1 borrados.")
-        self.assertContains(respuesta, "no coinciden")
-        self.assertContains(respuesta, "no coinciden en ninguna vigencia: sin valor físico MT001")
+        self.assertContains(respuesta, "no coinciden en ninguna vigencia: productos sin indicador en la física 9990101")
         self.assertFalse(ProgramacionFisica.objects.exists())
         self.assertEqual(ProgramacionFinanciera.objects.count(), 2)
         self.assertEqual(self.total(), D("3000"))
@@ -467,35 +509,36 @@ class Coincidencia(Base):
         respuesta = self.client.post(self.guardar_url, {"panel": "financiera"})
         self.assertFalse(ProgramacionFinanciera.objects.exists())
         self.assertTrue(ProgramacionFisica.objects.exists())
-        self.assertContains(respuesta, "sin valor financiero MT001")
+        self.assertContains(respuesta, "indicadores sin valor financiero de su producto 999010100")
 
     def test_guardar_sin_coincidir_guarda_y_avisa(self):
         """Se puede llenar primero cualquiera: guarda, pero advierte."""
         respuesta = self.client.post(self.guardar_url, {"panel": "fisica", "vigencias": [ANIO],
-                                                        f"metas-{ANIO}": [self.meta2.pk], f"v-{ANIO}-{self.meta2.pk}": "4"})
+                                                        f"indicadores-{ANIO}": [self.puentes.pk],
+                                                        f"v-{ANIO}-{self.puentes.pk}": "4"})
         self.assertContains(respuesta, "Guardado: 1 nuevos.")
-        self.assertContains(respuesta, "sin valor financiero MT002")
+        self.assertContains(respuesta, "indicadores sin valor financiero de su producto 999010200")
         self.assertTrue(ProgramacionFisica.objects.exists())
 
     def test_guardar_coincidiendo_no_avisa(self):
         self.programar("1000")
         respuesta = self.client.post(self.guardar_url, {"panel": "fisica", "vigencias": [ANIO],
-                                                        f"metas-{ANIO}": [self.meta.pk], f"v-{ANIO}-{self.meta.pk}": "4"})
+                                                        f"indicadores-{ANIO}": [self.km.pk], f"v-{ANIO}-{self.km.pk}": "4"})
         self.assertContains(respuesta, "Guardado: 1 nuevos.")
         self.assertNotContains(respuesta, "no coinciden")
 
     def test_lo_que_la_otra_guardo_mientras_tanto_no_se_borra(self):
-        """Guardar la fisica sin haber visto una meta de la financiera no la borra de alla."""
+        """Guardar la fisica sin haber visto un producto de la financiera no lo borra de alla."""
         self.programar("1000")
         self.client.post(self.guardar_url, {"panel": "fisica", "vigencias": [ANIO]})
         self.assertTrue(ProgramacionFinanciera.objects.exists())
 
-    def test_agregar_una_vigencia_trae_las_metas_de_la_otra(self):
-        self.fisica("5", meta=self.meta2, vigencia=ANIO + 1)
-        respuesta = self.client.get(self.matriz, {"panel": "financiera", "vigencias": [ANIO], f"fuentes-{ANIO}": [],
-                                                  f"metas-{ANIO}": [], "agregar_vigencia": ANIO + 1})
-        self.assertContains(respuesta, f'name="metas-{ANIO + 1}" value="{self.meta2.pk}"')
-        self.assertNotContains(respuesta, f'name="metas-{ANIO}" value="{self.meta2.pk}"')   # la que ya estaba
+    def test_agregar_una_vigencia_financiera_trae_los_productos_de_la_fisica(self):
+        self.fisica("5", indicador=self.puentes, vigencia=ANIO + 1)
+        respuesta = self.client.get(self.matriz, {"panel": "financiera", "vigencias": [ANIO], f"productos-{ANIO}": [],
+                                                  "agregar_vigencia": ANIO + 1})
+        self.assertContains(respuesta, f'name="productos-{ANIO + 1}" value="{self.puente.pk}"')
+        self.assertNotContains(respuesta, f'name="productos-{ANIO}" value="{self.puente.pk}"')   # la que ya estaba
 
     def test_las_vigencias_de_las_dos_pestanas_no_tienen_que_coincidir(self):
         """El caso real: fuentes programadas en dos vigencias y la meta fisica en la de en medio."""
@@ -513,17 +556,17 @@ class Coincidencia(Base):
                 for v in ajenas:
                     self.assertNotContains(respuesta, f'name="vigencias" value="{v}"')
         respuesta = self.client.post(self.guardar_url, {"panel": "fisica", "vigencias": [ANIO + 1],
-                                                        f"metas-{ANIO + 1}": [self.meta.pk],
-                                                        f"v-{ANIO + 1}-{self.meta.pk}": "6"})
+                                                        f"indicadores-{ANIO + 1}": [self.km.pk],
+                                                        f"v-{ANIO + 1}-{self.km.pk}": "6"})
         self.assertContains(respuesta, "Guardado: 1 cambiados.")
         self.assertNotContains(respuesta, "no coinciden")
 
     def test_descuadres(self):
         self.programar("1000")
-        self.fisica("5", meta=self.meta2)
-        self.assertEqual(pf.descuadres(self.proy), {"sin_fisica": ["MT001"], "sin_financiera": ["MT002"]})
+        self.fisica("5", indicador=self.puentes)
+        self.assertEqual(pf.descuadres(self.proy), {"sin_fisica": ["9990101"], "sin_financiera": ["999010200"]})
         self.fisica("6")
-        self.programar("7", meta=self.meta2)
+        self.programar("7", producto=self.puente)
         self.assertEqual(pf.descuadres(self.proy), {})
 
 
@@ -560,8 +603,9 @@ class Permisos(Base):
         self.assertNotContains(respuesta, "hx-post")
         self.assertNotContains(respuesta, ">Guardar<")
         guardar = reverse("admin:siifweb_proyecto_pf_guardar", args=(self.proy.pk,))
-        casilla = f"v-{ANIO}-{self.fuente.pk}-{self.meta.pk}"
-        respuesta = self.client.post(guardar, {"vigencias": [ANIO], f"fuentes-{ANIO}": [self.fuente.pk],
-                                               f"metas-{ANIO}": [self.meta.pk], casilla: "5"})
+        casilla = f"v-{ANIO}-{self.entidad.pk}-{self.fuente.pk}-{self.via.pk}"
+        respuesta = self.client.post(guardar, {"vigencias": [ANIO], f"entidades-{ANIO}": [self.entidad.pk],
+                                               f"fuentes-{ANIO}-{self.entidad.pk}": [self.fuente.pk],
+                                               f"productos-{ANIO}": [self.via.pk], casilla: "5"})
         self.assertEqual(respuesta.status_code, 403)
         self.assertEqual(ProgramacionFinanciera.objects.get().valor, D("10"))

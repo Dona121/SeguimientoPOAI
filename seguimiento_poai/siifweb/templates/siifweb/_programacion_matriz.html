@@ -1,11 +1,12 @@
 {% comment %}
 La programacion financiera como formulario: un bloque por vigencia, cada uno con sus entidades
-aportantes, las fuentes de cada una (filas) y sus metas (columnas). Agregar o quitar no guarda;
+aportantes, las fuentes de cada una (filas) y sus productos (columnas). Agregar o quitar no guarda;
 el boton Guardar deja la programacion del proyecto como se ve. Lo que no tiene entidad aportante
 (lo programado antes de que existiera el campo) sale primero, con un boton para asignarla.
-Ver siifweb/programacion_financiera.py.
+La misma en SIIFWEB y regalias (30/11/2026). Ver siifweb/programacion_financiera.py.
 {% endcomment %}
-{% url 'admin:siifweb_proyecto_pf_matriz' proyecto.pk as u_matriz %}{% url 'admin:siifweb_proyecto_pf_guardar' proyecto.pk as u_guardar %}{% url 'admin:siifweb_proyecto_pf_elegir' proyecto.pk as u_elegir %}
+{% load admin_urls %}
+{% url opts|admin_urlname:'pf_matriz' proyecto.pk as u_matriz %}{% url opts|admin_urlname:'pf_guardar' proyecto.pk as u_guardar %}{% url opts|admin_urlname:'pf_elegir' proyecto.pk as u_elegir %}
 <form class="pf-matriz" id="pf-matriz" autocomplete="off"{% if editable %} hx-post="{{ u_guardar }}" hx-target="this" hx-swap="outerHTML"{% else %} onsubmit="return false"{% endif %}>
   {# Lo que se ve: viaja en cada pedido para no perder lo agregado sin guardar #}
   <div hidden>
@@ -14,7 +15,7 @@ Ver siifweb/programacion_financiera.py.
     <input type="hidden" name="vigencias" value="{{ b.vigencia }}">
     {% for g in b.grupos %}<input type="hidden" name="entidades-{{ b.vigencia }}" value="{{ g.id }}">
     {% for f in g.fuentes %}<input type="hidden" name="fuentes-{{ b.vigencia }}-{{ g.id }}" value="{{ f }}">{% endfor %}{% endfor %}
-    {% for x in b.metas %}<input type="hidden" name="metas-{{ b.vigencia }}" value="{{ x }}">{% endfor %}
+    {% for x in b.productos %}<input type="hidden" name="productos-{{ b.vigencia }}" value="{{ x }}">{% endfor %}
     {% endfor %}
   </div>
 
@@ -24,7 +25,7 @@ Ver siifweb/programacion_financiera.py.
       {% if m.bloques|length > 1 %}<span class="dato">Total en pantalla <b class="num">{{ m.total|floatformat:"2g" }}</b></span>{% endif %}
       {% if editable %}
       <span class="acciones">
-        <button type="button" class="boton gris" hx-get="{{ u_elegir }}?tipo=vigencia" hx-include="#pf-matriz"
+        <button type="button" class="boton gris" hx-get="{{ u_elegir }}?tipo=vigencia&panel=financiera" hx-include="#pf-matriz"
                 hx-target="#pf-elegir" hx-swap="innerHTML"><span class="material-symbols-outlined">add</span>Vigencia</button>
         <button type="submit" class="boton"><span class="material-symbols-outlined">save</span>Guardar</button>
       </span>
@@ -40,9 +41,9 @@ Ver siifweb/programacion_financiera.py.
     </p>
     {% endif %}
     {% if m.descuadre and not advertencia %}
-    <p class="aviso pendiente">Las metas no coinciden con la programación física en ninguna vigencia:
-      {% if m.descuadre.sin_fisica %}sin valor físico {{ m.descuadre.sin_fisica|join:", " }}{% endif %}{% if m.descuadre.sin_fisica and m.descuadre.sin_financiera %}; {% endif %}
-      {% if m.descuadre.sin_financiera %}sin valor financiero {{ m.descuadre.sin_financiera|join:", " }}{% endif %}.</p>
+    <p class="aviso pendiente">No coincide con la programación física en ninguna vigencia:
+      {% if m.descuadre.sin_fisica %}productos sin indicador en la física {{ m.descuadre.sin_fisica|join:", " }}{% endif %}{% if m.descuadre.sin_fisica and m.descuadre.sin_financiera %}; {% endif %}
+      {% if m.descuadre.sin_financiera %}indicadores sin valor financiero de su producto {{ m.descuadre.sin_financiera|join:", " }}{% endif %}.</p>
     {% endif %}
     {% if not m.bloques %}<p class="vacio">Sin vigencias.{% if editable %} Agregue una con el botón de arriba.{% endif %}</p>{% endif %}
   </section>
@@ -60,16 +61,16 @@ Ver siifweb/programacion_financiera.py.
       <span class="acciones">
         <button type="button" class="boton gris" hx-get="{{ u_elegir }}?tipo=entidad&en={{ b.vigencia }}" hx-include="#pf-matriz"
                 hx-target="#pf-elegir" hx-swap="innerHTML"><span class="material-symbols-outlined">add</span>Entidad aportante</button>
-        <button type="button" class="boton gris" hx-get="{{ u_elegir }}?tipo=meta&en={{ b.vigencia }}" hx-include="#pf-matriz"
-                hx-target="#pf-elegir" hx-swap="innerHTML"><span class="material-symbols-outlined">add</span>Meta</button>
+        <button type="button" class="boton gris" hx-get="{{ u_elegir }}?tipo=producto&en={{ b.vigencia }}" hx-include="#pf-matriz"
+                hx-target="#pf-elegir" hx-swap="innerHTML"><span class="material-symbols-outlined">add</span>Producto</button>
       </span>
       {% endif %}
     </div>
 
     {% if not b.grupos or not b.columnas %}
     <p class="vacio">
-      {% if not b.grupos and not b.columnas %}Sin entidades aportantes ni metas.{% elif not b.columnas %}Sin metas.{% else %}Agrega una entidad aportante y una fuente.{% endif %}
-      {% if b.columnas and not b.grupos %}{% for c in b.columnas %}{% if forloop.first %}Metas: {% endif %}<b>{{ c.meta.codigo }}</b>{% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %}
+      {% if not b.grupos and not b.columnas %}Sin entidades aportantes ni productos.{% elif not b.columnas %}Sin productos.{% else %}Agrega una entidad aportante y una fuente.{% endif %}
+      {% if b.columnas and not b.grupos %}{% for c in b.columnas %}{% if forloop.first %}Productos: {% endif %}<b>{{ c.producto.codigo }}</b>{% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %}
     </p>
     {% endif %}
 
@@ -80,14 +81,13 @@ Ver siifweb/programacion_financiera.py.
           <tr>
             <th>Entidad aportante y fuente</th>
             {% for c in b.columnas %}
-            <th class="meta" title="{{ c.meta.descripcion }}">
-              <b>{{ c.meta.codigo }}</b>
-              {% if editable %}<button type="button" class="quitar" title="Quitar la meta {{ c.meta.codigo }} de {{ b.vigencia }}"
-                aria-label="Quitar la meta {{ c.meta.codigo }} de {{ b.vigencia }}"
-                hx-get="{{ u_matriz }}" hx-vals='{"quitar_meta": "{{ c.meta.pk }}", "en": "{{ b.vigencia }}"}' hx-include="#pf-matriz"
+            <th class="meta" title="{{ c.producto.nombre }}">
+              <b>{{ c.producto.codigo }}</b>
+              {% if editable %}<button type="button" class="quitar" title="Quitar el producto {{ c.producto.codigo }} de {{ b.vigencia }}"
+                aria-label="Quitar el producto {{ c.producto.codigo }} de {{ b.vigencia }}"
+                hx-get="{{ u_matriz }}" hx-vals='{"quitar_producto": "{{ c.producto.pk }}", "en": "{{ b.vigencia }}"}' hx-include="#pf-matriz"
                 hx-target="#pf-matriz" hx-swap="outerHTML">×</button>{% endif %}
-              {% if c.programada %}<span class="sugerida" title="El proyecto está programado en esta meta para {{ b.vigencia }} en Programación de proyectos">programada</span>{% endif %}
-              <span class="desc">{{ c.meta.descripcion|truncatechars:90 }}</span>
+              <span class="desc">{{ c.producto.nombre|truncatechars:90 }}</span>
             </th>
             {% endfor %}
             <th class="num">Total</th>
@@ -113,17 +113,17 @@ Ver siifweb/programacion_financiera.py.
           {% for f in g.filas %}
           <tr>
             <td class="fuente">
-              {% if editable %}<button type="button" class="quitar" title="Quitar la fuente {{ f.fuente.etiqueta }} de {{ b.vigencia }}"
-                aria-label="Quitar la fuente {{ f.fuente.etiqueta }} de {{ b.vigencia }}"
+              {% if editable %}<button type="button" class="quitar" title="Quitar la fuente {{ f.fuente.nombre }} de {{ b.vigencia }}"
+                aria-label="Quitar la fuente {{ f.fuente.nombre }} de {{ b.vigencia }}"
                 hx-get="{{ u_matriz }}" hx-vals='{"quitar_fuente": "{{ f.fuente.pk }}", "en": "{{ b.vigencia }}", "entidad": "{{ g.id }}"}' hx-include="#pf-matriz"
                 hx-target="#pf-matriz" hx-swap="outerHTML">×</button>{% endif %}
-              <b>{{ f.fuente.etiqueta }}</b>{{ f.fuente.nombre }}
+              {% if f.fuente.codigo %}<b>{{ f.fuente.codigo }}</b>{{ f.fuente.nombre }}{% else %}{{ f.fuente.nombre }} <span class="clase-fuente">{{ f.fuente.etiqueta }}</span>{% endif %}
             </td>
             {% for c in f.celdas %}
             <td class="num">
               <input class="entrada{% if c.con %} con{% endif %}{% if c.cambio and editable %} cambio{% endif %}{% if c.error %} mal{% endif %}"
                      name="{{ c.nombre }}" id="pf-{{ c.nombre }}" value="{{ c.texto }}" inputmode="decimal"
-                     aria-label="Vigencia {{ b.vigencia }}, {% if g.entidad %}entidad {{ g.entidad.nombre }}{% else %}sin entidad aportante{% endif %}, fuente {{ f.fuente.codigo }}, meta {{ c.meta.codigo }}"
+                     aria-label="Vigencia {{ b.vigencia }}, {% if g.entidad %}entidad {{ g.entidad.nombre }}{% else %}sin entidad aportante{% endif %}, fuente {{ f.fuente.nombre }}, producto {{ c.producto.codigo }}"
                      {% if c.error %}title="{{ c.error }}" aria-invalid="true"{% endif %}{% if not editable %} disabled{% endif %}>
             </td>
             {% endfor %}
@@ -134,7 +134,7 @@ Ver siifweb/programacion_financiera.py.
         {% endfor %}
         <tfoot>
           <tr>
-            <td>Total meta</td>
+            <td>Total producto</td>
             {% for c in b.columnas %}<td class="num">{{ c.total|floatformat:"2g" }}</td>{% endfor %}
             <td class="num">{{ b.total|floatformat:"2g" }}</td>
           </tr>

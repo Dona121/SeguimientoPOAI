@@ -1,10 +1,13 @@
 {% extends "admin/base_site.html" %}
 {% comment %}
-Programacion del proyecto en dos pestanas (?panel=financiera|fisica). La financiera: un bloque por vigencia, fuentes en filas, metas en
-columnas y el valor en cada cruce. Agregar o quitar vigencias, fuentes y metas no guarda; el
-boton Guardar si (HTMX, que unfold ya carga). Vistas en ProyectoAdmin; logica en
+Programacion del proyecto en dos pestanas (?panel=financiera|fisica). La financiera: un bloque por
+vigencia, fuentes en filas, productos del catalogo PIIP en columnas y el valor en cada cruce; la
+fisica: indicadores del catalogo PIIP. Agregar o quitar no guarda; el boton Guardar si (HTMX, que
+unfold ya carga). La misma en SIIFWEB y regalias (30/11/2026): regalias/programacion.html solo
+cambia el bloque encabezado_programacion. Vistas en siifweb/programacion_admin.py; logica en
 siifweb/programacion_financiera.py.
 {% endcomment %}
+{% load admin_urls %}
 
 {% block title %}Programación {{ proyecto.bpin }} | POAI{% endblock %}
 
@@ -14,9 +17,9 @@ siifweb/programacion_financiera.py.
     <ul class="flex flex-wrap text-sm">
       <li><a href="{% url 'admin:index' %}" class="font-medium text-primary-600">Inicio</a></li>
       <li class="mx-2">/</li>
-      <li><a href="{% url 'admin:siifweb_proyecto_changelist' %}" class="font-medium text-primary-600">Proyectos</a></li>
+      <li><a href="{% url opts|admin_urlname:'changelist' %}" class="font-medium text-primary-600">{{ opts.verbose_name_plural|capfirst }}</a></li>
       <li class="mx-2">/</li>
-      <li><a href="{% url 'admin:siifweb_proyecto_change' proyecto.pk %}" class="font-medium text-primary-600">{{ proyecto.bpin|default:proyecto.pk }}</a></li>
+      <li><a href="{% url opts|admin_urlname:'change' proyecto.pk %}" class="font-medium text-primary-600">{{ proyecto.bpin|default:proyecto.pk }}</a></li>
       <li class="mx-2">/</li>
       <li>Programación</li>
     </ul>
@@ -98,7 +101,7 @@ siifweb/programacion_financiera.py.
   .dark .pf tr.entidad.sin-entidad td { background:#451a03; }
   .pf tr.entidad .nota { margin-left:.5rem; padding:0; }
   .pf .boton.chico { padding:.15rem .55rem; font-size:.75rem; margin-left:.5rem; vertical-align:middle; }
-  /* La ventana para agregar una fuente o una meta */
+  /* La ventana para agregar una fuente, un producto o un indicador */
   .pf .fondo { position:fixed; inset:0; background:rgba(15,23,42,.45); z-index:60; display:flex;
                align-items:flex-start; justify-content:center; padding:6vh 1rem; }
   .pf .ventana { background:#fff; border-radius:8px; width:min(48rem, 100%); max-height:82vh; display:flex;
@@ -115,15 +118,21 @@ siifweb/programacion_financiera.py.
   .pf .nota { font-size:.8rem; color:var(--color-base-500); padding:.4rem 0; }
   .pf .paginas { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding-top:.6rem; }
   .pf .paginas .boton:disabled { opacity:.45; cursor:default; }
+  /* Las fuentes sin codigo (regalias y otras) llevan su clasificacion despues del nombre */
+  .pf .clase-fuente { margin-left:.25rem; font-weight:700; }
+  /* Las versiones del catalogo MGA del producto o indicador (29/11/2026): en gris y sin cursiva */
+  .pf .opcion .version { font-style:normal; color:var(--color-base-500); font-size:.75rem; white-space:nowrap; }
 </style>
 
 <div class="pf" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
   <section class="caja">
     <div class="cab">
+      {% block encabezado_programacion %}
       <h2>{{ proyecto.bpin|default:"Sin BPIN" }} - {{ proyecto.nombre|default:"(sin nombre)" }}</h2>
       {% if proyecto.dependencia_responsable %}<span class="dato">Responsable <b>{{ proyecto.dependencia_responsable }}</b></span>{% endif %}
-      <a href="{% url 'admin:siifweb_proyecto_change' proyecto.pk %}" class="border font-medium px-3 py-2 rounded-default text-sm
+      <a href="{% url opts|admin_urlname:'change' proyecto.pk %}" class="border font-medium px-3 py-2 rounded-default text-sm
          text-base-700 dark:text-base-300 dark:border-base-700" style="margin-left:auto">Volver al detalle</a>
+      {% endblock %}
     </div>
     {% if panel == "financiera" %}
     <div class="cab" style="padding-top:0">

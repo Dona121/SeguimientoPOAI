@@ -1683,11 +1683,13 @@ class MetaVigenciaIndicador(Fechas):
         return f"{self.indicador_proyecto} - {self.vigencia}: {self.meta}"
 
 
-# 9 - Programacion financiera: los recursos de cada proyecto por vigencia, fuente y meta
+# 9 - Programacion financiera: los recursos de cada proyecto por vigencia, fuente y producto
 #
 # A principios de anio (o durante el anio, si cambian los recursos) el equipo programa cuanto
-# va de cada fuente de SIIFWEB a cada meta del plan en el proyecto. Se diligencia en la
-# pantalla "Programacion financiera" del proyecto (siifweb/programacion_financiera.py).
+# va de cada fuente a cada producto del catalogo PIIP en el proyecto. Se diligencia en la
+# pantalla "Programacion" del proyecto (siifweb/programacion_financiera.py, la misma de regalias).
+# Hasta el 30/11/2026 iba por meta del plan de desarrollo: se cambio al catalogo PIIP porque hay
+# proyectos formulados con indicadores que no estan en el plan, y para que sea igual a regalias.
 
 class EntidadAportante(Fechas):
     """Quien pone los recursos de un proyecto: el Departamento, la Nacion, un municipio... Un
@@ -1706,6 +1708,8 @@ class EntidadAportante(Fechas):
 
 
 class ProgramacionFinanciera(Fechas):
+    """Cuanto pone cada entidad aportante, de cada fuente, a cada producto del catalogo PIIP del
+    proyecto en una vigencia. Igual a regalias.ProgramacionFinancieraRegalias."""
     proyecto = models.ForeignKey(Proyecto, on_delete=models.CASCADE, related_name="programacion_financiera",
                                  verbose_name="Proyecto")
     vigencia = models.IntegerField(choices=listado_vigencias_metas, verbose_name="Vigencia")
@@ -1715,24 +1719,24 @@ class ProgramacionFinanciera(Fechas):
                                           related_name="programacion_financiera", verbose_name="Entidad aportante")
     fuente = models.ForeignKey(Fuente, on_delete=models.PROTECT, related_name="programacion_financiera",
                                verbose_name="Fuente")
-    meta = models.ForeignKey(MetaIndicador, on_delete=models.PROTECT, related_name="programacion_financiera",
-                             verbose_name="Meta")
+    producto = models.ForeignKey(ProductoCatalogo, on_delete=models.PROTECT, related_name="programacion_siifweb",
+                                 verbose_name="Producto")
     # 20 digitos: 15 enteros y 5 decimales
     valor = models.DecimalField(max_digits=20, decimal_places=5, verbose_name="Valor")
 
     class Meta:
         verbose_name = "Programación financiera"
         verbose_name_plural = "Programación financiera"
-        ordering = ("proyecto__bpin", "-vigencia", "entidad_aportante__nombre", "fuente__codigo", "meta__codigo")
-        constraints = [models.UniqueConstraint(fields=["proyecto", "vigencia", "entidad_aportante", "fuente", "meta"],
+        ordering = ("proyecto__bpin", "-vigencia", "entidad_aportante__nombre", "fuente__codigo", "producto__codigo")
+        constraints = [models.UniqueConstraint(fields=["proyecto", "vigencia", "entidad_aportante", "fuente", "producto"],
                                                name="programacion_financiera_unica",
                                                violation_error_message="Ya hay un valor programado para ese "
-                                               "proyecto, vigencia, entidad aportante, fuente y meta.")]
+                                               "proyecto, vigencia, entidad aportante, fuente y producto.")]
 
     def __str__(self):
         entidad = self.entidad_aportante or "sin entidad aportante"
         return (f"{self.proyecto.bpin} - {self.vigencia} - {entidad} - {self.fuente.etiqueta} - "
-                f"{self.meta.codigo}: {self.valor}")
+                f"{self.producto.codigo}: {self.valor}")
 
     def clean(self):
         if self.valor is not None and self.valor < 0:
@@ -1740,28 +1744,28 @@ class ProgramacionFinanciera(Fechas):
 
 
 class ProgramacionFisica(Fechas):
-    """Lo que el proyecto programa avanzar en cada meta del plan, por vigencia: como la
-    programacion financiera, pero sin fuente. Se diligencia en la pestana Fisica de la pantalla
-    de programacion del proyecto."""
+    """Lo que el proyecto programa avanzar en cada indicador del catalogo PIIP, por vigencia. Se
+    diligencia en la pestana Fisica de la pantalla de programacion del proyecto. Igual a
+    regalias.ProgramacionFisicaRegalias."""
     proyecto = models.ForeignKey(Proyecto, on_delete=models.CASCADE, related_name="programacion_fisica",
                                  verbose_name="Proyecto")
     vigencia = models.IntegerField(choices=listado_vigencias_metas, verbose_name="Vigencia")
-    meta = models.ForeignKey(MetaIndicador, on_delete=models.PROTECT, related_name="programacion_fisica",
-                             verbose_name="Meta")
+    indicador = models.ForeignKey(IndicadorCatalogo, on_delete=models.PROTECT, related_name="programacion_siifweb",
+                                  verbose_name="Indicador")
     # Como la financiera: 20 digitos, 15 enteros y 5 decimales
     valor = models.DecimalField(max_digits=20, decimal_places=5, verbose_name="Valor")
 
     class Meta:
         verbose_name = "Programación física"
         verbose_name_plural = "Programación física"
-        ordering = ("proyecto__bpin", "-vigencia", "meta__codigo")
-        constraints = [models.UniqueConstraint(fields=["proyecto", "vigencia", "meta"],
+        ordering = ("proyecto__bpin", "-vigencia", "indicador__codigo")
+        constraints = [models.UniqueConstraint(fields=["proyecto", "vigencia", "indicador"],
                                                name="programacion_fisica_unica",
                                                violation_error_message="Ya hay un valor programado para ese "
-                                               "proyecto, vigencia y meta.")]
+                                               "proyecto, vigencia e indicador.")]
 
     def __str__(self):
-        return f"{self.proyecto.bpin} - {self.vigencia} - {self.meta.codigo}: {self.valor}"
+        return f"{self.proyecto.bpin} - {self.vigencia} - {self.indicador.codigo}: {self.valor}"
 
     def clean(self):
         if self.valor is not None and self.valor < 0:

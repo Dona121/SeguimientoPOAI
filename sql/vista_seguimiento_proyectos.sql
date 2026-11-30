@@ -35,7 +35,9 @@
 -- - PROGRAMACION FINANCIERA: una linea por vigencia, fuente, meta del PDD y valor (como
 --   fuentes_programadas_por_proyecto de la consulta original). VALOR PROGRAMADO: el total de
 --   todas las vigencias (Proyecto.valor_programado).
--- - META VIGENCIA PROGRAMADA: la programacion fisica, una linea por vigencia y meta del PDD.
+-- - META VIGENCIA PROGRAMADA: la programacion fisica, una linea por vigencia e indicador del
+--   catalogo PIIP (hasta el 30/11/2026 era por meta del PDD). PROGRAMACION FINANCIERA va por
+--   producto del catalogo PIIP.
 -- - SOPORTE ...: Si / No (el archivo esta en el almacenamiento privado, no se abre desde Excel).
 -- - Los procesos y contratos de SECOP II cancelados se incluyen: el estado va en el texto.
 -- - En CONTRATOS SIIFWEB, PROCESOS CONTRACTUALES SECOP II y CONTRATOS SECOP II cada elemento
@@ -51,21 +53,21 @@ with
 vigencia_actual as (
   select extract(year from (now() at time zone 'America/Bogota'))::int as anio
 ),
-programacion_financiera as (                 -- vigencia - fuente - meta PDD - valor
+programacion_financiera as (                 -- vigencia - fuente - producto PIIP - valor
   select spf.proyecto_id,
-         string_agg(concat(spf.vigencia, ' - ', sf.nombre, ' - ', smi.codigo, ' - ', round(spf.valor, 2)), E'\n'
-                    order by spf.vigencia, sf.nombre, smi.codigo) as texto
+         string_agg(concat(spf.vigencia, ' - ', sf.nombre, ' - ', spr.codigo, ' - ', round(spf.valor, 2)), E'\n'
+                    order by spf.vigencia, sf.nombre, spr.codigo) as texto
   from siifweb_programacionfinanciera spf
   join siifweb_fuente sf on sf.id = spf.fuente_id
-  join siifweb_metaindicador smi on smi.id = spf.meta_id
+  join siifweb_productocatalogo spr on spr.id = spf.producto_id
   group by spf.proyecto_id
 ),
-programacion_fisica as (                     -- vigencia - meta PDD - meta fisica
+programacion_fisica as (                     -- vigencia - indicador PIIP - meta fisica
   select spf.proyecto_id,
-         string_agg(concat(spf.vigencia, ' - ', smi.codigo, ' - ', round(spf.valor, 2)), E'\n'
-                    order by spf.vigencia, smi.codigo) as texto
+         string_agg(concat(spf.vigencia, ' - ', sic.codigo, ' - ', round(spf.valor, 2)), E'\n'
+                    order by spf.vigencia, sic.codigo) as texto
   from siifweb_programacionfisica spf
-  join siifweb_metaindicador smi on smi.id = spf.meta_id
+  join siifweb_indicadorcatalogo sic on sic.id = spf.indicador_id
   group by spf.proyecto_id
 ),
 metas_piip as (                              -- metas por vigencia de la ficha PIIP

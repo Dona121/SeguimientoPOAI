@@ -7,9 +7,8 @@ from django.contrib.admin import helpers
 from django.contrib.admin.views.main import SEARCH_VAR
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Q, prefetch_related_objects
-from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseRedirect
+from django.http import Http404, HttpResponse, HttpResponseRedirect
 from django.shortcuts import redirect
-from django.template.loader import render_to_string
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
 from django.utils.formats import number_format
@@ -21,7 +20,7 @@ from unfold.decorators import action, display
 
 from siifweb.admin import SoloLectura, VariosFilter, hash_archivo, pesos
 from siifweb.lista_propia import ListaPropiaMixin, cantidad, fechas_en_columnas, nombres_cortos
-from siifweb.models import EntidadAportante
+from siifweb.programacion_admin import ProgramacionDelProyectoMixin
 
 from django.utils import timezone
 
@@ -182,7 +181,7 @@ DE_LA_PROGRAMACION = ("fuentes", "valor_sgr", "valor_nacion", "valor_otros", "va
                       "valor_total", "indicadores_mga")
 
 
-class ProyectoRegaliasAdmin(ListaPropiaMixin, ModelAdmin):
+class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, ModelAdmin):
     """Lo comun a las tres hojas de la matriz. Cada proxy fija su clasificacion.
 
     Las tres muestran todos los campos: los de las tres hojas son editables en cualquiera.
@@ -376,142 +375,34 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ModelAdmin):
         servicios.registrar_cambios(form.instance, antes, servicios.foto(form.instance), usuario=request.user,
                                     origen=CambioProyectoRegalias.Origen.EDICION)
 
-    # -- Programacion: pantalla propia con HTMX, copia adaptada de la de SIIFWEB (ProyectoAdmin).
-    # Logica en regalias/programacion.py. Ver pide view de cada programacion; guardar, agregar,
-    # cambiar y borrar. Al guardar, el proyecto se recalcula y el cambio queda en el historial.
+    # -- Programacion: la misma pantalla de SIIFWEB (siifweb/programacion_admin.py, 30/11/2026), con
+    # las fuentes de regalias primero (regalias/programacion.py). Ver pide view de cada programacion;
+    # guardar, agregar, cambiar y borrar. Al guardar, el proyecto se recalcula y el cambio queda en
+    # el historial.
 
     PANELES_PROGRAMACION = (("financiera", "Financiera", "programacionfinancieraregalias"),
                             ("fisica", "Física", "programacionfisicaregalias"))
+    PLANTILLA_PROGRAMACION = "regalias/programacion.html"
+    RUTA_PROGRAMACION = "programacion"
+    logica_pf = programacion
 
     def get_urls(self):
         info = (self.model._meta.app_label, self.model._meta.model_name)
         propias = [
-            path("<int:pk>/programacion/matriz/", self.admin_site.admin_view(self.pf_matriz),
-                 name="%s_%s_pf_matriz" % info),
-            path("<int:pk>/programacion/guardar/", self.admin_site.admin_view(self.pf_guardar),
-                 name="%s_%s_pf_guardar" % info),
-            path("<int:pk>/programacion/elegir/", self.admin_site.admin_view(self.pf_elegir),
-                 name="%s_%s_pf_elegir" % info),
+            *self.urls_de_programacion(),
             path("descargar-matriz/", self.admin_site.admin_view(self.descargar_matriz),
                  name="%s_%s_descargar_matriz" % info),
         ]
         return propias + super().get_urls()
 
-    def _paneles_pf(self, request):
-        return [(clave, titulo) for clave, titulo, modelo in self.PANELES_PROGRAMACION
-                if request.user.has_perm(f"regalias.view_{modelo}")]
-
-    def has_ver_programacion_permission(self, request, object_id=None):
-        return bool(self._paneles_pf(request))
-
-    def _panel_pf(self, request, datos):
-        paneles = [clave for clave, _ in self._paneles_pf(request)]
-        if not paneles:
-            raise PermissionDenied
-        return datos.get("panel") if datos.get("panel") in paneles else paneles[0]
-
-    def _puede_programar(self, request, panel):
-        modelo = {clave: modelo for clave, _, modelo in self.PANELES_PROGRAMACION}[panel]
-        return all(request.user.has_perm(f"regalias.{p}_{modelo}") for p in ("add", "change", "delete"))
-
-    def _proyecto_programable(self, request, object_id):
-        if not self.has_ver_programacion_permission(request):
-            raise PermissionDenied
-        proyecto = self.get_object(request, str(object_id))
-        if proyecto is None:
-            raise Http404("No hay proyecto con ese id en esta lista.")
-        return proyecto
-
-    def _contexto_pf(self, request, proyecto, panel, mensaje="", parcial=False, advertencia="", **kwargs):
-        matriz = programacion.matriz_fisica if panel == "fisica" else programacion.matriz
-        return {"opts": self.model._meta, "proyecto": proyecto, "panel": panel, "m": matriz(proyecto, **kwargs),
-                "mensaje": mensaje, "advertencia": advertencia, "parcial": parcial,
-                "editable": self._puede_programar(request, panel)}
-
-    def _matriz_pf(self, request, proyecto, panel, **kwargs):
-        contexto = self._contexto_pf(request, proyecto, panel, parcial=True, **kwargs)
-        plantilla = "regalias/_programacion_fisica.html" if panel == "fisica" else "regalias/_programacion_matriz.html"
-        return HttpResponse(render_to_string(plantilla, contexto, request=request))
-
     @action(description="Programación", url_path="programacion", icon="account_balance_wallet",
             permissions=["ver_programacion"])
     def programacion(self, request, object_id):
         """La programacion del proyecto por vigencia: financiera (fuente por producto) y fisica (indicador)."""
-        proyecto = self._proyecto_programable(request, object_id)
-        panel = self._panel_pf(request, request.GET)
-        return TemplateResponse(request, "regalias/programacion.html", {
-            **self.admin_site.each_context(request), "title": f"Programación {proyecto.bpin}",
-            "paneles": self._paneles_pf(request), **self._contexto_pf(request, proyecto, panel)})
+        return self.pagina_de_programacion(request, object_id)
 
-    def pf_matriz(self, request, pk):
-        """La pestana otra vez, sin guardar, con lo agregado o quitado y lo ya digitado."""
-        proyecto = self._proyecto_programable(request, pk)
-        datos = request.GET
-        panel = self._panel_pf(request, datos)
-        fisica = panel == "fisica"
-        digitados = programacion.digitados_de(datos)
-        estado = programacion.cambiar_estado(programacion.estado_de(datos, fisica), datos, proyecto=proyecto,
-                                             fisica=fisica, digitados=digitados)
-        return self._matriz_pf(request, proyecto, panel, estado=estado, digitados=digitados)
-
-    def pf_guardar(self, request, pk):
-        """Deja la pestana como se ve y recalcula el proyecto. Con un error no guarda nada."""
-        proyecto = self._proyecto_programable(request, pk)
-        if request.method != "POST":
-            return HttpResponseBadRequest("Solo POST")
-        panel = self._panel_pf(request, request.POST)
-        if not self._puede_programar(request, panel):
-            raise PermissionDenied
-        fisica = panel == "fisica"
-        estado = programacion.estado_de(request.POST, fisica)
-        digitados = programacion.digitados_de(request.POST)
-        guardar = programacion.guardar_fisica if fisica else programacion.guardar
-        errores, mensaje = guardar(proyecto, estado, digitados)
-        if errores:
-            return self._matriz_pf(request, proyecto, panel, estado=estado, digitados=digitados, errores=errores)
+    def despues_de_guardar_pf(self, request, proyecto):
         servicios.guardar_proyecto(proyecto, usuario=request.user, origen=CambioProyectoRegalias.Origen.PROGRAMACION)
-        # Guarda aunque no coincida con la otra pestana (se puede llenar cualquiera primero), pero avisa
-        return self._matriz_pf(request, proyecto, panel, mensaje=mensaje, estado=estado,
-                               advertencia=programacion.mensaje_descuadre(proyecto))
-
-    def pf_elegir(self, request, pk):
-        """La ventana para agregar una vigencia, o una fuente, un producto o un indicador a una
-        vigencia (en=). Con solo=resultados devuelve solo el listado."""
-        proyecto = self._proyecto_programable(request, pk)
-        datos = request.GET
-        panel = self._panel_pf(request, datos)
-        fisica = panel == "fisica"
-        validos = ("vigencia", "indicador") if fisica else ("vigencia", "entidad", "fuente", "producto")
-        tipo = datos.get("tipo") if datos.get("tipo") in validos else ("indicador" if fisica else "fuente")
-        estado = programacion.estado_de(datos, fisica)
-        en = datos.get("en", "")
-        en = int(en) if en.isdigit() and int(en) in estado else None
-        entidad, marcados = None, set()
-        if tipo == "vigencia":
-            presentes = list(estado)
-        else:
-            if en is None:
-                return HttpResponseBadRequest("Falta la vigencia")
-            if tipo == "fuente":
-                entidad = datos.get("entidad", "")
-                entidad = int(entidad) if entidad.isdigit() else None
-                if entidad is None or entidad == programacion.SIN_ENTIDAD or entidad not in estado[en]["entidades"]:
-                    return HttpResponseBadRequest("Falta la entidad aportante")
-                presentes = estado[en]["fuentes"].get(entidad, [])
-            else:
-                presentes = estado[en][programacion.PLURAL[tipo]]
-                marcados = programacion.marcadas(proyecto, tipo)
-        asignar = tipo == "entidad" and datos.get("asignar") == "1"
-        texto = datos.get("q", "")
-        opciones = programacion.opciones(tipo, texto, presentes, datos.get("pagina", 1), marcados)
-        contexto = {"opts": self.model._meta, "proyecto": proyecto, "tipo": tipo, "texto": texto, "en": en or "",
-                    "entidad": entidad or "",
-                    "nombre_entidad": EntidadAportante.objects.filter(pk=entidad).first() if entidad else None,
-                    "asignar": "1" if asignar else "", "accion": "asignar_entidad" if asignar else f"agregar_{tipo}",
-                    **opciones}
-        plantilla = "regalias/_programacion_opciones.html" if datos.get("solo") == "resultados" \
-            else "regalias/_programacion_elegir.html"
-        return HttpResponse(render_to_string(plantilla, contexto, request=request))
 
     def has_ver_comentarios_permission(self, request, object_id=None):
         return request.user.has_perm("regalias.view_comentarioproyectoregalias")

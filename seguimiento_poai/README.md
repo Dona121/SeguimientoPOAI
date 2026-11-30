@@ -764,7 +764,7 @@ paginas y las acciones de Unfold. Por proyecto:
 - valores: programado, CDP, RP y obligado;
 - hasta ocho fechas en una columna: radicacion, registro, primer CDP, primer RP, primera
   obligacion, estudios previos, radicado en contratacion y terminacion;
-- metas con su programacion fisica, a quien la puede ver;
+- indicadores del catalogo PIIP con su programacion fisica, a quien la puede ver;
 - ficha PIIP: los indicadores de la formulacion con su meta por vigencia.
 Los BPIN mas nuevos primero, los sin BPIN al final.
 
@@ -778,36 +778,38 @@ los inlines traen datos.
 ### Programacion financiera y fisica
 
 Boton **Programacion** del detalle (`<id>/programacion-financiera/`). Dos pestanas sobre la
-misma URL (`?panel=financiera|fisica`), como la ficha de ejecucion. Logica en
-`siifweb/programacion_financiera.py`.
+misma URL (`?panel=financiera|fisica`), como la ficha de ejecucion. Desde el 30/11/2026 va por el
+catalogo PIIP (antes por meta del plan) y es la misma pantalla de regalias: logica en
+`siifweb/programacion_financiera.py`, vistas en `siifweb/programacion_admin.py`.
 
 - **Financiera**: un bloque por vigencia, independiente. En las filas van las entidades
-  aportantes y, debajo de cada una, sus fuentes; en las columnas, las metas. El valor va en cada
-  cruce, con totales por entidad, por fuente, por meta y de la vigencia.
+  aportantes y, debajo de cada una, sus fuentes; en las columnas, los productos del catalogo
+  PIIP. El valor va en cada cruce, con totales por entidad, por fuente, por producto y de la
+  vigencia.
   `Proyecto.valor_programado` suma todas las vigencias.
-  - La llave es proyecto, vigencia, entidad aportante, fuente y meta: un proyecto puede tener
+  - La llave es proyecto, vigencia, entidad aportante, fuente y producto: un proyecto puede tener
     recursos de varias entidades.
   - Las entidades son un catalogo del equipo (Configuracion y parametrizacion -> Entidades
     aportantes, que ve tambien el rol Regalias); la ventana de agregar trae el enlace "Agregar
     entidad aportante".
   - Lo programado antes de que existiera la entidad sale como "Sin entidad aportante", con el
     boton "Asignar entidad". Mientras tenga valor, la pestana no se guarda.
-- **Fisica**: un bloque por vigencia con sus metas y un valor por meta, con la unidad de
-  medida; sin totales (cada meta tiene su unidad).
-- Se agregan vigencias, fuentes y metas con una ventana de busqueda (50 por pagina, Anterior /
-  Siguiente) y se quitan con la x, solo de su vigencia. Las metas en que el proyecto esta
-  programado (Programacion de proyectos, por el BPIN) salen primero en el listado, marcadas;
-  no se agregan solas.
+- **Fisica**: un bloque por vigencia con sus indicadores del catalogo PIIP y un valor por
+  indicador, con su producto y su unidad de medida; sin totales (cada indicador tiene su unidad).
+- Se agregan vigencias, entidades, fuentes, productos e indicadores con una ventana de busqueda
+  (50 por pagina, Anterior / Siguiente) y se quitan con la x, solo de su vigencia. Productos e
+  indicadores: todo el catalogo, con las versiones del catalogo MGA en que estan; primero los de
+  la otra pestana. Un indicador que no esta en el plan de desarrollo se programa igual.
 - **Nada se guarda hasta oprimir Guardar**, que deja la pestana como se ve (crea, cambia y
   borra vacios, ceros y lo quitado). Con un error en alguna casilla no se guarda nada. Hay
   aviso de cambios sin guardar y el navegador pide confirmar al salir con cambios.
 - Los valores se escriben como en las distribuciones del CUIPO: sin separador de miles y con
   punto decimal (`siifweb.cargas.decimal`); los totales se muestran como en el CUIPO.
-- **Mismas metas en las dos pestanas**, en el proyecto y no por vigencia (un proyecto puede
-  tener las fuentes en 2025 y 2027 y la meta fisica en 2026). Cada pestana muestra solo sus
-  vigencias; una vigencia nueva trae las metas que la otra tiene guardadas; la pestana avisa
-  las metas que no tienen valor en la otra en ninguna vigencia, y al guardar sale una
-  advertencia. Quitar en una nunca borra la otra.
+- **Las dos pestanas coinciden por producto**, en el proyecto y no por vigencia (un proyecto
+  puede tener las fuentes en 2025 y 2027 y la meta fisica en 2026). Cada pestana muestra solo sus
+  vigencias; una vigencia financiera nueva trae los productos de los indicadores de la fisica; la
+  pestana avisa los productos sin indicador en la fisica y los indicadores sin valor financiero
+  de su producto, y al guardar sale una advertencia. Quitar en una nunca borra la otra.
 - Permisos: cada pestana se ve con el permiso de ver de su modelo y se edita con agregar,
   cambiar y borrar. Las listas `/admin/siifweb/programacionfinanciera/` y
   `/admin/siifweb/programacionfisica/` no estan en el menu.

@@ -10,7 +10,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import (Case, Count, DateField, DecimalField, Exists, F, IntegerField, OuterRef,
                               Prefetch, Q, Subquery, Sum, Value, When)
-from django.http import Http404, HttpResponse, HttpResponseBadRequest, HttpResponseRedirect, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.template.loader import render_to_string
 from django.template.response import TemplateResponse
 from django.urls import path, reverse
@@ -28,8 +28,9 @@ from unfold.decorators import action, display
 from unfold.sections import TableSection
 from unfold.widgets import UnfoldAdminFileFieldWidget
 
-from . import cargas, programacion_financiera, tablero
+from . import cargas, tablero
 from .lista_propia import ListaDeMetas, ListaDeProgramacion, ListaDeProyectosSiifweb
+from .programacion_admin import ProgramacionDelProyectoMixin
 from .models import (BpinProceso, CargaReporte, Cdp, CdpImputacion, CentroCosto, Clasificacion,
                      Compromiso, CompromisoImputacion, Contrato, ContratoActa, ContratoImputacion,
                      ContratoSecop, DependenciaResponsable, Fuente, Obligacion, ObligacionImputacion,
@@ -608,7 +609,7 @@ class SoporteSinLimpiar(UnfoldAdminFileFieldWidget):
 
 
 @admin.register(Proyecto)
-class ProyectoAdmin(ListaDeProyectosSiifweb, ModelAdmin):
+class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, ModelAdmin):
     compressed_fields = False
     list_fullwidth = True
     # La tabla de la lista es propia (siifweb.lista_propia, 28/11/2026): list_display da el orden de
@@ -1352,12 +1353,7 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ModelAdmin):
             path("<path:object_id>/ficha-ejecucion/",
                  self.admin_site.admin_view(self.ficha_ejecucion),
                  name="siifweb_proyecto_ficha_ejecucion"),
-            path("<int:pk>/programacion-financiera/matriz/", self.admin_site.admin_view(self.pf_matriz),
-                 name="siifweb_proyecto_pf_matriz"),
-            path("<int:pk>/programacion-financiera/guardar/", self.admin_site.admin_view(self.pf_guardar),
-                 name="siifweb_proyecto_pf_guardar"),
-            path("<int:pk>/programacion-financiera/elegir/", self.admin_site.admin_view(self.pf_elegir),
-                 name="siifweb_proyecto_pf_elegir"),
+            *self.urls_de_programacion(),
             path("<path:object_id>/programacion-financiera/",
                  self.admin_site.admin_view(self.programacion_financiera),
                  name="siifweb_proyecto_programacion_financiera"),
@@ -1366,10 +1362,9 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ModelAdmin):
         ]
         return propia + super().get_urls()
 
-    # -- Programacion financiera: pantalla propia con HTMX, como las distribuciones del CUIPO,
-    # pero con un boton Guardar y con las vigencias como un listado mas (vigencias, fuentes y
-    # metas). Logica en siifweb/programacion_financiera.py. Ver pide view_programacionfinanciera;
-    # guardar, agregar, cambiar y borrar.
+    # -- Programacion: pantalla propia con HTMX y un boton Guardar, la misma de regalias
+    # (siifweb/programacion_admin.py; logica en siifweb/programacion_financiera.py). Financiera por
+    # producto y fisica por indicador del catalogo PIIP desde el 30/11/2026.
 
     # -- Observaciones del proyecto: pantalla propia (no un inline: el detalle solo edita el
     # proyecto). Ver pide view_observacionproyectosiifweb; agregar, editar y borrar, su permiso.
@@ -1426,132 +1421,13 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ModelAdmin):
                     "proyecto": proyecto, "observaciones": observaciones, "puede": puede}
         return TemplateResponse(request, "siifweb/observaciones_proyecto.html", contexto)
 
-    # Las pestanas de la pantalla de programacion: (clave, titulo, modelo de sus permisos)
-    PANELES_PROGRAMACION = (("financiera", "Financiera", "programacionfinanciera"),
-                            ("fisica", "Física", "programacionfisica"))
-
-    def _paneles_pf(self, request):
-        """Las pestanas que el usuario puede ver."""
-        return [(clave, titulo) for clave, titulo, modelo in self.PANELES_PROGRAMACION
-                if request.user.has_perm(f"siifweb.view_{modelo}")]
-
-    def has_ver_programacion_permission(self, request, object_id=None):
-        return bool(self._paneles_pf(request))
-
-    def _panel_pf(self, request, datos):
-        """La pestana pedida si el usuario la puede ver; si no, la primera que pueda."""
-        paneles = [clave for clave, _ in self._paneles_pf(request)]
-        if not paneles:
-            raise PermissionDenied
-        return datos.get("panel") if datos.get("panel") in paneles else paneles[0]
-
-    def _puede_programar(self, request, panel="financiera"):
-        modelo = {clave: modelo for clave, _, modelo in self.PANELES_PROGRAMACION}[panel]
-        return all(request.user.has_perm(f"siifweb.{p}_{modelo}") for p in ("add", "change", "delete"))
-
-    def _proyecto_programable(self, request, object_id):
-        if not self.has_ver_programacion_permission(request):
-            raise PermissionDenied
-        proyecto = self.get_object(request, str(object_id))
-        if proyecto is None:
-            raise Http404("No hay proyecto con ese id.")
-        return proyecto
-
-    def _contexto_pf(self, request, proyecto, panel, mensaje="", parcial=False, advertencia="", **kwargs):
-        matriz = programacion_financiera.matriz_fisica if panel == "fisica" else programacion_financiera.matriz
-        return {"proyecto": proyecto, "panel": panel, "m": matriz(proyecto, **kwargs), "mensaje": mensaje,
-                "advertencia": advertencia, "parcial": parcial, "editable": self._puede_programar(request, panel)}
-
-    def _matriz_pf(self, request, proyecto, panel, **kwargs):
-        contexto = self._contexto_pf(request, proyecto, panel, parcial=True, **kwargs)
-        plantilla = "siifweb/_programacion_fisica.html" if panel == "fisica" else "siifweb/_programacion_matriz.html"
-        return HttpResponse(render_to_string(plantilla, contexto, request=request))
-
     @action(description="Programación", url_path="programacion-financiera", icon="account_balance_wallet",
             permissions=["ver_programacion"])
     def programacion_financiera(self, request, object_id):
-        """La programacion del proyecto por vigencia, en dos pestanas: financiera (fuente por meta)
-        y fisica (valor por meta)."""
-        proyecto = self._proyecto_programable(request, object_id)
-        panel = self._panel_pf(request, request.GET)
-        proyecto.refresh_from_db(fields=["valor_programado"])
-        contexto = {**self.admin_site.each_context(request), "title": f"Programación {proyecto.bpin or ''}",
-                    "paneles": self._paneles_pf(request), **self._contexto_pf(request, proyecto, panel)}
-        return TemplateResponse(request, "siifweb/programacion_financiera.html", contexto)
+        """La programacion del proyecto por vigencia, en dos pestanas: financiera (fuente por
+        producto) y fisica (indicador), del catalogo PIIP."""
+        return self.pagina_de_programacion(request, object_id)
 
-    def pf_matriz(self, request, pk):
-        """La pestana otra vez, sin guardar: con una vigencia agregada o quitada, o una fuente o
-        meta agregada o quitada en una vigencia (en=<vigencia>), y con lo que ya se habia digitado."""
-        proyecto = self._proyecto_programable(request, pk)
-        datos = request.GET
-        panel = self._panel_pf(request, datos)
-        digitados = programacion_financiera.digitados_de(datos)
-        estado = programacion_financiera.cambiar_estado(programacion_financiera.estado_de(datos), datos,
-                                                        proyecto=proyecto, fisica=panel == "fisica",
-                                                        digitados=digitados)
-        return self._matriz_pf(request, proyecto, panel, estado=estado, digitados=digitados)
-
-    def pf_guardar(self, request, pk):
-        """Deja la programacion de la pestana como se ve. Con un error en alguna casilla no guarda nada."""
-        proyecto = self._proyecto_programable(request, pk)
-        if request.method != "POST":
-            return HttpResponseBadRequest("Solo POST")
-        panel = self._panel_pf(request, request.POST)
-        if not self._puede_programar(request, panel):
-            raise PermissionDenied
-        estado = programacion_financiera.estado_de(request.POST)
-        digitados = programacion_financiera.digitados_de(request.POST)
-        guardar = programacion_financiera.guardar_fisica if panel == "fisica" else programacion_financiera.guardar
-        errores, mensaje = guardar(proyecto, estado, digitados)
-        proyecto.refresh_from_db(fields=["valor_programado"])
-        if errores:
-            return self._matriz_pf(request, proyecto, panel, estado=estado, digitados=digitados, errores=errores)
-        # Guarda aunque las metas no coincidan con la otra pestana (se puede llenar cualquiera
-        # primero), pero lo advierte
-        return self._matriz_pf(request, proyecto, panel, mensaje=mensaje, estado=estado,
-                               advertencia=programacion_financiera.mensaje_descuadre(proyecto))
-
-    def pf_elegir(self, request, pk):
-        """La ventana para agregar una vigencia; en una vigencia (en=), una entidad aportante, una
-        meta o una fuente de una entidad (entidad=); o para asignar la entidad a lo que no la tiene
-        (tipo=entidad&asignar=1). Buscador y listado por paginas. Con solo=resultados devuelve solo
-        el listado."""
-        proyecto = self._proyecto_programable(request, pk)
-        datos = request.GET
-        self._panel_pf(request, datos)
-        tipo = datos.get("tipo")
-        tipo = tipo if tipo in ("vigencia", "entidad", "meta") else "fuente"
-        estado = programacion_financiera.estado_de(datos)
-        en = datos.get("en", "")
-        en = int(en) if en.isdigit() and int(en) in estado else None
-        entidad, programadas = None, set()
-        if tipo == "vigencia":
-            presentes = list(estado)
-        else:
-            if en is None:
-                return HttpResponseBadRequest("Falta la vigencia")
-            bloque = estado[en]
-            if tipo == "entidad":
-                presentes = bloque["entidades"]
-            elif tipo == "fuente":
-                entidad = datos.get("entidad", "")
-                entidad = int(entidad) if entidad.isdigit() else None
-                if entidad is None or entidad == programacion_financiera.SIN_ENTIDAD or entidad not in bloque["entidades"]:
-                    return HttpResponseBadRequest("Falta la entidad aportante")
-                presentes = bloque["fuentes"].get(entidad, [])
-            else:
-                presentes = bloque["metas"]
-                programadas = programacion_financiera.metas_programadas(proyecto, en)
-        asignar = tipo == "entidad" and datos.get("asignar") == "1"
-        texto = datos.get("q", "")
-        opciones = programacion_financiera.opciones(tipo, texto, presentes, datos.get("pagina", 1), programadas)
-        contexto = {"proyecto": proyecto, "tipo": tipo, "texto": texto, "en": en or "", "entidad": entidad or "",
-                    "nombre_entidad": EntidadAportante.objects.filter(pk=entidad).first() if entidad else None,
-                    "asignar": "1" if asignar else "", "accion": "asignar_entidad" if asignar else f"agregar_{tipo}",
-                    **opciones}
-        plantilla = "siifweb/_programacion_opciones.html" if datos.get("solo") == "resultados" \
-            else "siifweb/_programacion_elegir.html"
-        return HttpResponse(render_to_string(plantilla, contexto, request=request))
 
 
 @admin.register(Tercero)
@@ -2954,21 +2830,25 @@ class ObservacionProyectoSiifwebAdmin(ModelAdmin):
 
 @admin.register(ProgramacionFisica)
 class ProgramacionFisicaAdmin(ModelAdmin):
-    """Todos los valores fisicos programados. Se diligencian en la pestana Fisica de la pantalla
-    de programacion de cada proyecto; aqui se revisan."""
+    """Todos los valores fisicos programados, por indicador del catalogo PIIP (30/11/2026). Se
+    diligencian en la pestana Fisica de la pantalla de programacion de cada proyecto; aqui se revisan."""
     compressed_fields = True
     list_fullwidth = True
-    list_display = ("proyecto_bpin", "vigencia", "meta", "valor_texto", "fecha_actualizacion")
+    list_display = ("proyecto_bpin", "vigencia", "indicador_corto", "valor_texto", "fecha_actualizacion")
     list_filter = (("vigencia", ChoicesDropdownFilter),)
     list_filter_submit = True
-    search_fields = ("proyecto__bpin", "proyecto__nombre", "meta__codigo")
-    list_select_related = ("proyecto", "meta")
-    autocomplete_fields = ("proyecto", "meta")
-    fields = ("proyecto", "vigencia", "meta", "valor")
+    search_fields = ("proyecto__bpin", "proyecto__nombre", "indicador__codigo", "indicador__nombre")
+    list_select_related = ("proyecto", "indicador")
+    autocomplete_fields = ("proyecto", "indicador")
+    fields = ("proyecto", "vigencia", "indicador", "valor")
 
     @display(description="Proyecto", ordering="proyecto__bpin")
     def proyecto_bpin(self, obj):
         return corto(str(obj.proyecto), 90)
+
+    @display(description="Indicador", ordering="indicador__codigo")
+    def indicador_corto(self, obj):
+        return corto(str(obj.indicador), 90)
 
     @display(description="Valor", ordering="valor")
     def valor_texto(self, obj):
@@ -2987,24 +2867,29 @@ class EntidadAportanteAdmin(ModelAdmin):
 
 @admin.register(ProgramacionFinanciera)
 class ProgramacionFinancieraAdmin(ModelAdmin):
-    """Todos los valores programados. Se diligencian en la pantalla de cada proyecto; aqui se
-    revisan. Al guardar o borrar, el proyecto recalcula su valor programado (senales del modelo)."""
+    """Todos los valores programados, por producto del catalogo PIIP (30/11/2026). Se diligencian en
+    la pantalla de cada proyecto; aqui se revisan. Al guardar o borrar, el proyecto recalcula su
+    valor programado (senales del modelo)."""
     compressed_fields = True
     list_fullwidth = True
-    list_display = ("proyecto_bpin", "vigencia", "entidad_aportante", "fuente", "meta", "valor_texto",
+    list_display = ("proyecto_bpin", "vigencia", "entidad_aportante", "fuente", "producto_corto", "valor_texto",
                     "fecha_actualizacion")
     list_filter = (("vigencia", ChoicesDropdownFilter), ("entidad_aportante", RelatedDropdownFilter),
                    ("fuente", RelatedDropdownFilter))
     list_filter_submit = True
-    search_fields = ("proyecto__bpin", "proyecto__nombre", "meta__codigo", "fuente__codigo", "fuente__nombre",
-                     "entidad_aportante__nombre")
-    list_select_related = ("proyecto", "entidad_aportante", "fuente", "meta")
-    autocomplete_fields = ("proyecto", "entidad_aportante", "fuente", "meta")
-    fields = ("proyecto", "vigencia", "entidad_aportante", "fuente", "meta", "valor")
+    search_fields = ("proyecto__bpin", "proyecto__nombre", "producto__codigo", "producto__nombre", "fuente__codigo",
+                     "fuente__nombre", "entidad_aportante__nombre")
+    list_select_related = ("proyecto", "entidad_aportante", "fuente", "producto")
+    autocomplete_fields = ("proyecto", "entidad_aportante", "fuente", "producto")
+    fields = ("proyecto", "vigencia", "entidad_aportante", "fuente", "producto", "valor")
 
     @display(description="Proyecto", ordering="proyecto__bpin")
     def proyecto_bpin(self, obj):
         return corto(str(obj.proyecto), 90)
+
+    @display(description="Producto", ordering="producto__codigo")
+    def producto_corto(self, obj):
+        return corto(str(obj.producto), 90)
 
     @display(description="Valor", ordering="valor")
     def valor_texto(self, obj):

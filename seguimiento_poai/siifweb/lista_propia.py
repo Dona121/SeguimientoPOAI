@@ -111,8 +111,9 @@ class ListaDeProyectosSiifweb(ListaPropiaMixin):
 
     Columnas: proyecto (con la carpeta del expediente y cuantos contratos de SIIFWEB tiene),
     contratos (el que inicio primero y el ultimo en terminar),
-    valores (programado y la cadena CDP, RP, obligacion), fechas, metas con su programacion fisica
-    e indicadores de la ficha PIIP con su meta por vigencia. Sin conteos arriba (decision del
+    valores (programado y la cadena CDP, RP, obligacion), fechas, indicadores con su programacion
+    fisica (del catalogo PIIP desde el 30/11/2026, como regalias) e indicadores de la ficha PIIP con
+    su meta por vigencia. Sin conteos arriba (decision del
     usuario, 28/11/2026). Los valores y las primeras fechas los anota ProyectoAdmin.get_queryset."""
     change_list_template = "siifweb/proyectos_lista.html"
     # Los BPIN mas nuevos primero, como en regalias; los proyectos sin BPIN, al final
@@ -142,13 +143,14 @@ class ListaDeProyectosSiifweb(ListaPropiaMixin):
                   .values("proyecto_id", "contrato_id", "contrato__nro_contrato", "contrato__fecha_inicio",
                           "contrato__fecha_final").distinct()):
             contratos.setdefault(c["proyecto_id"], {})[c["contrato_id"]] = c
-        # Las metas con lo programado en cada vigencia, a quien puede ver la programacion fisica
-        ver_metas = request.user.has_perm("siifweb.view_programacionfisica")
+        # Los indicadores con lo programado en cada vigencia, a quien puede ver la programacion fisica
+        ver_indicadores = request.user.has_perm("siifweb.view_programacionfisica")
         programado = {}
-        if ver_metas:
+        if ver_indicadores:
             for f in (ProgramacionFisica.objects.filter(proyecto_id__in=ids)
-                      .select_related("meta__indicador_mga__unidad_medida").order_by("meta__codigo", "vigencia")):
-                programado.setdefault(f.proyecto_id, {}).setdefault(f.meta, []).append((f.vigencia, cantidad(f.valor)))
+                      .select_related("indicador__unidad_medida").order_by("indicador__codigo", "vigencia")):
+                programado.setdefault(f.proyecto_id, {}).setdefault(f.indicador, []).append(
+                    (f.vigencia, cantidad(f.valor)))
         # Los indicadores de la formulacion en PIIP con la meta de cada vigencia, como el panel
         # Ficha PIIP del expediente (lo ve quien ve el proyecto)
         piip = {}
@@ -170,10 +172,10 @@ class ListaDeProyectosSiifweb(ListaPropiaMixin):
             p.programado_txt, p.cdp_txt, p.rp_txt, p.obligado_txt = (
                 pesos_enteros(v) for v in (p.valor_programado or None, p.disp_def, p.comp, p.oblig))
             p.fechas = fechas_en_columnas(p, self.FECHAS_DE_LA_LISTA, por_columna=len(self.FECHAS_DE_LA_LISTA))
-            p.programacion = [(m.codigo, m.descripcion, m.indicador_mga.unidad_medida if m.indicador_mga_id else None,
-                               valores) for m, valores in programado.get(p.pk, {}).items()]
+            p.programacion = [(i.codigo, i.nombre, i.unidad_medida, valores)
+                              for i, valores in programado.get(p.pk, {}).items()]
             p.ficha_piip = piip.get(p.pk, [])
-        return {"ver_metas": ver_metas}
+        return {"ver_indicadores": ver_indicadores}
 
 
 def _cifra(valor):

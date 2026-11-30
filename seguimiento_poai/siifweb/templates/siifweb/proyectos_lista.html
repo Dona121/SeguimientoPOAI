@@ -10,7 +10,7 @@ siifweb.lista_propia.ListaDeProyectosSiifweb.datos_de_la_lista.
   <th>Contratos</th>
   <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Valores" enlaces=orden.valores %}</th>
   <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Fechas" enlaces=orden.fechas %}</th>
-  {% if ver_metas %}<th>Metas y programación</th>{% endif %}
+  {% if ver_indicadores %}<th>Indicadores y programación</th>{% endif %}
   <th>Ficha PIIP</th>
 {% endblock %}
 
@@ -47,7 +47,7 @@ siifweb.lista_propia.ListaDeProyectosSiifweb.datos_de_la_lista.
     </dl>
   </td>
   <td>{% include "siifweb/lista/_fechas.html" with fechas=p.fechas %}</td>
-  {% if ver_metas %}
+  {% if ver_indicadores %}
     <td class="programacion">{% include "siifweb/lista/_programacion.html" with programacion=p.programacion %}</td>
   {% endif %}
   <td class="programacion">{% include "siifweb/lista/_programacion.html" with programacion=p.ficha_piip %}</td>

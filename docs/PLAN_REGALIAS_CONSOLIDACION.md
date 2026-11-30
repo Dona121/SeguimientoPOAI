@@ -15,6 +15,11 @@ construirán sobre la tabla de proyectos de este plan.
 
 ### Estado al 28 de noviembre de 2026 y cómo retomar
 
+> **30/11/2026:** la programación de regalías y la de SIIFWEB son la misma: lógica en
+> `siifweb/programacion_financiera.py`, vistas en `siifweb/programacion_admin.py` y plantillas
+> parciales en `siifweb/` (`docs/CAMBIOS_2026-10.md` §36). `regalias/programacion.py` solo ordena
+> las fuentes. Lo que este plan dice de una "copia adaptada" es la versión anterior.
+>
 > **29/11/2026:** `FuenteSGR` ya no existe. Las fuentes de la programación son las de
 > `siifweb.Fuente`, de tipo regalías, SIIFWEB u otra (ver `docs/CAMBIOS_2026-10.md` §35). Lo que
 > este plan dice de `FuenteSGR` es la versión anterior.

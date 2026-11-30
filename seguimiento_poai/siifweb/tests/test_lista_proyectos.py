@@ -12,7 +12,7 @@ from django.contrib.auth.models import Group
 from django.test import TestCase
 from django.urls import reverse
 
-from siifweb.models import (Contrato, FormulacionProyecto, IndicadorCatalogo, IndicadorProyecto, MedidaTiempo, MetaIndicador,
+from siifweb.models import (Contrato, FormulacionProyecto, IndicadorCatalogo, IndicadorProyecto, MedidaTiempo,
                             MetaVigenciaIndicador, ProductoCatalogo, ProgramacionFisica, Proyecto, UnidadMedida)
 
 from .fabricas import cadena, contrato_siifweb, proyecto
@@ -37,12 +37,13 @@ class LaTabla(TestCase):
         Contrato.objects.filter(pk=diez.pk).update(fecha_inicio=date(2025, 3, 1), fecha_final=date(2025, 12, 31))
         Contrato.objects.filter(pk=once.pk).update(fecha_inicio=date(2025, 5, 1), fecha_final=date(2026, 6, 30))
         cls.vacio = proyecto("202500000000001", "Proyecto sin nada")
-        cls.meta = MetaIndicador.objects.select_related("indicador_mga").filter(codigo__isnull=False).first()
-        unidad = UnidadMedida.objects.get_or_create(nombre="Número")[0]
-        cls.meta.indicador_mga.unidad_medida = unidad
-        cls.meta.indicador_mga.save()
+        # La programacion fisica va por indicador del catalogo PIIP (30/11/2026)
+        cls.indicador = IndicadorCatalogo.objects.order_by("codigo").first()
+        cls.indicador.unidad_medida = UnidadMedida.objects.get_or_create(nombre="Número")[0]
+        cls.indicador.save()
         for vigencia, valor in ((2026, "3.5"), (2025, "1")):
-            ProgramacionFisica.objects.create(proyecto=cls.via, vigencia=vigencia, meta=cls.meta, valor=Decimal(valor))
+            ProgramacionFisica.objects.create(proyecto=cls.via, vigencia=vigencia, indicador=cls.indicador,
+                                              valor=Decimal(valor))
 
     def setUp(self):
         self.client.force_login(self.usuario)
@@ -78,10 +79,10 @@ class LaTabla(TestCase):
         respuesta = self.client.get(LISTA, TODAS)
         self.assertContains(respuesta, reverse("admin:siifweb_proyecto_ficha_ejecucion", args=[self.via.pk]))
 
-    def test_las_metas_con_lo_programado_por_vigencia(self):
+    def test_los_indicadores_con_lo_programado_por_vigencia(self):
         respuesta = self.client.get(LISTA, TODAS)
-        self.assertContains(respuesta, "Metas y programación")
-        self.assertContains(respuesta, f"{self.meta.codigo} - ")
+        self.assertContains(respuesta, "Indicadores y programación")
+        self.assertContains(respuesta, f"{self.indicador.codigo} - {self.indicador.nombre}")
         self.assertContains(respuesta, "<div>2025 - 1 Número</div><div>2026 - 3,5 Número</div>")
 
     def test_la_ficha_piip_con_la_meta_por_vigencia(self):
@@ -126,7 +127,7 @@ class LaTabla(TestCase):
 
 
 class LosRoles(TestCase):
-    """Los roles del equipo ven la lista igual; las metas, solo quien ve la programacion fisica."""
+    """Los roles del equipo ven la lista igual; la programacion fisica, solo quien la puede ver."""
 
     @classmethod
     def setUpTestData(cls):
@@ -146,5 +147,5 @@ class LosRoles(TestCase):
                 respuesta = self.client.get(LISTA, TODAS)
                 self.assertEqual(respuesta.status_code, 200)
                 self.assertContains(respuesta, '<table class="lp result-list">')
-                self.assertEqual("Metas y programación" in respuesta.content.decode(),
+                self.assertEqual("Indicadores y programación" in respuesta.content.decode(),
                                  persona.has_perm("siifweb.view_programacionfisica"))

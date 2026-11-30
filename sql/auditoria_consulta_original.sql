@@ -23,17 +23,19 @@
 --      proyecto sin BPIN, sus valores quedarian fuera (null no cruza con null). Por id ademas no
 --      hace falta unir cada bloque con siifweb_proyecto. SECOP II si va por BPIN: BpinProceso
 --      guarda siempre el BPIN, pero su proyecto puede quedar vacio.
+--   30/11/2026: la programacion financiera va por producto del catalogo PIIP (antes por meta del
+--   PDD); el codigo de la meta se cambio por el del producto.
 --   Otras: los valores de CDP, RP y obligacion suman todas las vigencias (2022 a 2026); los
 --   procesos y contratos de SECOP II cancelados se incluyen (el estado queda en el texto); las
 --   columnas soporte_* traen la ruta del archivo en el almacenamiento, no un enlace.
 -- ============================================================================================
 
 with fuentes_programadas_por_proyecto as ( -- fuentes programados de forma manual desde la secciónd de programación en la sección de programación financiera
-  select sp.bpin, string_agg(concat(spf.vigencia,' - ', sf.nombre, ' - ' ,smi.codigo, ' - ' , cast(round(spf.valor,2) as text) ), E'\n'
-                             order by spf.vigencia, sf.nombre, smi.codigo) as prog_financiera
+  select sp.bpin, string_agg(concat(spf.vigencia,' - ', sf.nombre, ' - ' ,spr.codigo, ' - ' , cast(round(spf.valor,2) as text) ), E'\n'
+                             order by spf.vigencia, sf.nombre, spr.codigo) as prog_financiera
   from siifweb_programacionfinanciera as spf
   inner join siifweb_fuente as sf on spf.fuente_id = sf.id
-  inner join siifweb_metaindicador as smi on spf.meta_id = smi.id
+  inner join siifweb_productocatalogo as spr on spf.producto_id = spr.id
   inner join siifweb_proyecto as sp on spf.proyecto_id = sp.id
   group by sp.bpin
 ),
