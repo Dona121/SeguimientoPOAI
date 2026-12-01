@@ -1,16 +1,19 @@
-"""La pantalla Seguimiento fisico del proyecto de regalias (1/12/2026): cada mes, el avance de los
-indicadores frente a su meta de la programacion fisica, con sus evidencias. Se abre con el boton del
-formulario del proyecto o con el icono de la lista. Plantilla: regalias/seguimiento_fisico.html.
+"""La pantalla Seguimiento fisico del proyecto de regalias (1/12/2026): el avance de los indicadores
+frente a su meta de la programacion fisica, con sus evidencias. Se abre con el boton del formulario del
+proyecto o con el icono de la lista. Plantilla: regalias/seguimiento_fisico.html.
 
-- Un seguimiento por proyecto, vigencia y mes (restriccion seguimiento_fisico_regalias_por_mes): el
-  formulario lo avisa antes de llegar a la base.
-- El avance va por indicador, en su unidad y acumulado en la vigencia (decision del usuario, 1/12/2026),
-  y se compara con la meta de la vigencia del reporte cuando la hay. Una casilla por indicador de la
-  programacion fisica del proyecto; no todos se reportan cada mes (decision del usuario, 1/12/2026),
-  pero va al menos uno. La vigencia del reporte puede no ser una programada (decision del usuario,
-  1/12/2026): va hasta la del año en curso.
-- Como las observaciones: solo quien reporto el seguimiento lo modifica (vigencia, mes, avances, evidencias o
-  borrarlo), y solo durante los dias de PlazoModificacion (5 por defecto) desde que lo creo.
+- Cada seguimiento tiene la vigencia y el mes del reporte, y la vigencia programada sobre la que se
+  reporta (decision del usuario, 1/12/2026: un indicador puede programarse en varias vigencias). La del
+  reporte va hasta la del año en curso; la programada es una de la programacion fisica del proyecto, y
+  el formulario muestra solo los indicadores programados en ella, con su meta.
+- Un indicador tiene un solo avance por proyecto, vigencia del reporte y mes (decision del usuario,
+  1/12/2026): en un mes puede haber varios seguimientos (sobre distintas vigencias programadas), pero
+  no dos avances del mismo indicador.
+- El avance va en la unidad del indicador y es acumulado (decision del usuario, 1/12/2026): se compara
+  con la meta de la vigencia programada. No todos los indicadores se reportan cada vez, pero va al
+  menos uno.
+- Como las observaciones: solo quien reporto el seguimiento lo modifica (vigencias, mes, avances,
+  evidencias o borrarlo), y solo durante los dias de PlazoModificacion (5 por defecto) desde que lo creo.
 - Una evidencia no se carga dos veces en el proyecto: ni con el mismo nombre de archivo (sin importar
   mayusculas) ni con el mismo contenido (hash SHA-256), tampoco dos veces en el mismo envio.
 - Un seguimiento con evidencias no se borra: primero se borran sus evidencias. Al borrar una
@@ -43,74 +46,101 @@ def permiso(modelo, accion):
     return f"regalias.{accion}_{modelo._meta.model_name}"
 
 
-def indicadores_del_proyecto(proyecto):
-    """{indicador: [(vigencia, meta)]} de la programacion fisica del proyecto, en cualquier vigencia: por
-    codigo del indicador y de la vigencia mas antigua a la mas reciente."""
-    indicadores = {}
+def metas_del_proyecto(proyecto):
+    """{vigencia: [(indicador, meta)]} de la programacion fisica del proyecto, de la vigencia mas reciente
+    a la mas antigua y por codigo del indicador."""
+    metas = {}
     for f in (ProgramacionFisicaRegalias.objects.filter(proyecto=proyecto)
-              .select_related("indicador__unidad_medida").order_by("indicador__codigo", "vigencia")):
-        indicadores.setdefault(f.indicador, []).append((f.vigencia, f.valor))
-    return indicadores
+              .select_related("indicador__unidad_medida").order_by("-vigencia", "indicador__codigo")):
+        metas.setdefault(f.vigencia, []).append((f.indicador, f.valor))
+    return metas
 
 
 class SeguimientoForm(forms.ModelForm):
-    """Vigencia y mes de un seguimiento, y el avance de cada indicador del proyecto. La vigencia del
-    reporte puede no ser una programada (decision del usuario, 1/12/2026): va de la primera hasta la del
-    año en curso, y los indicadores son los de toda la programacion fisica, con sus metas por vigencia.
-    Los avances, con punto decimal y sin miles, como el resto del sistema."""
+    """Vigencia y mes del reporte, vigencia programada y el avance de cada indicador programado en ella.
+    Un bloque de indicadores por vigencia programada: la plantilla muestra el de la elegida. Los avances,
+    con punto decimal y sin miles, como el resto del sistema."""
 
     class Meta:
         model = SeguimientoFisicoRegalias
-        fields = ("vigencia", "mes")
+        fields = ("vigencia", "mes", "vigencia_programada")
 
-    def __init__(self, *args, proyecto, indicadores, **kwargs):
+    def __init__(self, *args, proyecto, metas, **kwargs):
         super().__init__(*args, **kwargs)
         self.proyecto = proyecto
         self.instance.proyecto = proyecto
-        self.indicadores = indicadores
-        # La mas reciente primero; hasta el año en curso (listado_vigencias)
+        self.metas = metas
+        self.programada_antes = self.instance.vigencia_programada if self.instance.pk else None
+        # Las del reporte, la mas reciente primero y hasta el año en curso (listado_vigencias); las
+        # programadas, solo las de la programacion fisica
         self.fields["vigencia"].choices = [("", "---------")] + sorted(
             (c for c in self.fields["vigencia"].choices if c[0] != ""), reverse=True)
+        # La del seguimiento sigue en la lista aunque ya no tenga programacion
+        programadas = sorted({*metas, *([self.programada_antes] if self.programada_antes else [])}, reverse=True)
+        self.fields["vigencia_programada"].choices = [("", "---------")] + [(v, v) for v in programadas]
         actuales = {a.indicador_id: a.avance_fisico for a in self.instance.avances.all()} if self.instance.pk else {}
-        for indicador in indicadores:
-            nombre = self.nombre_del_avance(indicador)
-            self.fields[nombre] = forms.DecimalField(
-                max_digits=20, decimal_places=5, min_value=0, required=False, label=f"Avance {indicador.codigo}",
-                widget=forms.TextInput(attrs={"inputmode": "decimal"}))
-            if indicador.pk in actuales:
-                self.initial[nombre] = f"{actuales[indicador.pk].normalize():f}"
+        for vigencia, filas in metas.items():
+            for indicador, _meta in filas:
+                nombre = self.nombre_del_avance(vigencia, indicador)
+                self.fields[nombre] = forms.DecimalField(
+                    max_digits=20, decimal_places=5, min_value=0, required=False, label=f"Avance {indicador.codigo}",
+                    widget=forms.TextInput(attrs={"inputmode": "decimal"}))
+                if vigencia == self.programada_antes and indicador.pk in actuales:
+                    self.initial[nombre] = f"{actuales[indicador.pk].normalize():f}"
 
     @staticmethod
-    def nombre_del_avance(indicador):
-        return f"avance_{indicador.pk}"
+    def nombre_del_avance(vigencia, indicador):
+        return f"avance_{vigencia}_{indicador.pk}"
 
-    def filas(self):
-        """[(indicador, [(vigencia, meta)], casilla)] para la plantilla."""
-        return [(indicador, [(v, cantidad(meta)) for v, meta in metas], self[self.nombre_del_avance(indicador)])
-                for indicador, metas in self.indicadores.items()]
+    def bloques(self):
+        """[(vigencia, visible, [(indicador, meta, casilla)])] para la plantilla: se ve el bloque de la
+        vigencia programada elegida."""
+        elegida = str(self["vigencia_programada"].value() or "")
+        return [(vigencia, str(vigencia) == elegida,
+                 [(indicador, cantidad(meta), self[self.nombre_del_avance(vigencia, indicador)])
+                  for indicador, meta in filas])
+                for vigencia, filas in self.metas.items()]
+
+    def _avances_elegidos(self, datos):
+        """[(indicador, nombre de la casilla, avance)] de la vigencia programada elegida."""
+        programada = datos.get("vigencia_programada")
+        return [(indicador, self.nombre_del_avance(programada, indicador),
+                 datos.get(self.nombre_del_avance(programada, indicador)))
+                for indicador, _meta in self.metas.get(programada, [])]
 
     def clean(self):
         datos = super().clean()
-        vigencia, mes = datos.get("vigencia"), datos.get("mes")
-        # La restriccion lleva el proyecto, que no esta en el formulario: Django no la revisa
-        if vigencia and mes and (SeguimientoFisicoRegalias.objects.filter(proyecto=self.proyecto, vigencia=vigencia,
-                                                                          mes=mes)
-                                 .exclude(pk=self.instance.pk).exists()):
-            raise forms.ValidationError(f"Ya hay un seguimiento de {Mes(mes).label} {vigencia} en este proyecto.")
-        # No todos los indicadores se reportan cada mes, pero va al menos uno (o uno que ya tenia y ya no
-        # esta programado)
-        nombres = [self.nombre_del_avance(i) for i in self.indicadores]
-        otros = self.instance.pk and self.instance.avances.exclude(
-            indicador_id__in=[i.pk for i in self.indicadores]).exists()
-        if not otros and not any(n in self.errors for n in nombres) and all(datos.get(n) is None for n in nombres):
+        vigencia, mes, programada = datos.get("vigencia"), datos.get("mes"), datos.get("vigencia_programada")
+        if not programada:
+            return datos
+        elegidos = self._avances_elegidos(datos)
+        # Un avance por indicador en el mes del reporte, en todo el proyecto
+        if vigencia and mes:
+            previos = {a.indicador_id: a.seguimiento for a in AvanceIndicadorRegalias.objects.filter(
+                seguimiento__proyecto=self.proyecto, seguimiento__vigencia=vigencia, seguimiento__mes=mes,
+                indicador__in=[i for i, _n, avance in elegidos if avance is not None],
+            ).exclude(seguimiento=self.instance.pk).select_related("seguimiento")}
+            for indicador, nombre, _avance in elegidos:
+                if indicador.pk in previos:
+                    self.add_error(nombre, f"Ya tiene avance en {Mes(mes).label} {vigencia}, en el seguimiento "
+                                           f"de lo programado en {previos[indicador.pk].vigencia_programada}.")
+        # No todos los indicadores se reportan cada vez, pero va al menos uno (o uno que ya tenia y ya no
+        # esta programado, si la vigencia programada no cambio)
+        otros = (self.instance.pk and programada == self.programada_antes and self.instance.avances.exclude(
+            indicador_id__in=[i.pk for i, _n, _a in elegidos]).exists())
+        if not otros and not any(n in self.errors for _i, n, _a in elegidos) and all(
+                avance is None for _i, _n, avance in elegidos):
             raise forms.ValidationError("Escriba el avance de al menos un indicador.")
         return datos
 
     def guardar_avances(self):
-        """El avance de cada indicador: el que queda vacio no se reporto este mes (si tenia, se quita).
-        Los de indicadores que ya no estan programados se dejan como estan: se siguen viendo, sin meta."""
-        for indicador in self.indicadores:
-            avance = self.cleaned_data[self.nombre_del_avance(indicador)]
+        """El avance de cada indicador de la vigencia programada: el que queda vacio no se reporto (si
+        tenia, se quita). Si cambio la vigencia programada, salen los de indicadores que no estan en la
+        nueva; si no, los de indicadores que ya no estan programados se dejan: se siguen viendo, sin meta."""
+        elegidos = self._avances_elegidos(self.cleaned_data)
+        if self.programada_antes is not None and self.programada_antes != self.instance.vigencia_programada:
+            self.instance.avances.exclude(indicador__in=[i for i, _n, _a in elegidos]).delete()
+        for indicador, _nombre, avance in elegidos:
             if avance is None:
                 AvanceIndicadorRegalias.objects.filter(seguimiento=self.instance, indicador=indicador).delete()
             else:
@@ -138,12 +168,12 @@ class EvidenciaForm(forms.ModelForm):
                             .select_related("seguimiento"))
             previa = del_proyecto.filter(hash=digest).first()
             if previa:
-                raise forms.ValidationError(f"Este archivo ya está cargado en {previa.seguimiento.periodo}, "
+                raise forms.ValidationError(f"Este archivo ya está cargado en {previa.seguimiento.nombre}, "
                                             f"como {previa.nombre_archivo}.")
             previa = del_proyecto.filter(nombre_archivo__iexact=nombre).first()
             if previa:
                 raise forms.ValidationError(f"Ya hay una evidencia llamada {previa.nombre_archivo} en "
-                                            f"{previa.seguimiento.periodo}.")
+                                            f"{previa.seguimiento.nombre}.")
             self.instance.nombre_archivo, self.instance.hash = nombre, digest
         return archivo
 
@@ -191,11 +221,11 @@ def _borrar_archivo(almacenamiento, nombre):
 
 
 def _avances_del_seguimiento(seguimiento, meta_de):
-    """[(indicador, avance, meta, porcentaje)] ya escritos; meta y porcentaje vacios si el indicador no
-    tiene meta en la vigencia del reporte."""
+    """[(indicador, avance, meta, porcentaje)] ya escritos, frente a la meta de la vigencia programada;
+    meta y porcentaje vacios si el indicador ya no esta programado en ella."""
     filas = []
     for a in seguimiento.avances.all():
-        meta = meta_de.get((seguimiento.vigencia, a.indicador_id))
+        meta = meta_de.get((seguimiento.vigencia_programada, a.indicador_id))
         porcentaje = cantidad(a.avance_fisico * 100 / meta) if meta else ""
         filas.append((a.indicador, cantidad(a.avance_fisico), cantidad(meta) if meta is not None else "", porcentaje))
     return filas
@@ -221,12 +251,11 @@ class SeguimientoFisicoMixin:
             "evidencias": usuario.has_perm(permiso(EvidenciaSeguimientoRegalias, "add")),
             "borrar_evidencia": usuario.has_perm(permiso(EvidenciaSeguimientoRegalias, "delete")),
         }
-        indicadores = indicadores_del_proyecto(proyecto)
+        metas = metas_del_proyecto(proyecto)
         dias = PlazoModificacion.dias_de(PlazoModificacion.Reporte.SEGUIMIENTO_FISICO)
         ahora = timezone.now()
         # Sin programacion fisica no hay indicadores que reportar: no se ofrece agregar
-        nuevo = (SeguimientoForm(proyecto=proyecto, indicadores=indicadores, prefix="nuevo")
-                 if puede["agregar"] and indicadores else None)
+        nuevo = SeguimientoForm(proyecto=proyecto, metas=metas, prefix="nuevo") if puede["agregar"] and metas else None
         nuevas = evidencias_formset(proyecto, "nuevo-ev") if nuevo and puede["evidencias"] else None
         # Los formularios de un seguimiento con errores, para volver a abrir su ventana con ellos
         abierto, con_errores = None, {}
@@ -235,7 +264,7 @@ class SeguimientoFisicoMixin:
             if accion not in puede or not puede[accion]:
                 raise PermissionDenied
             if accion == "agregar":
-                nuevo = SeguimientoForm(request.POST, proyecto=proyecto, indicadores=indicadores, prefix="nuevo")
+                nuevo = SeguimientoForm(request.POST, proyecto=proyecto, metas=metas, prefix="nuevo")
                 nuevas = evidencias_formset(proyecto, "nuevo-ev", request) if puede["evidencias"] else None
                 if nuevo.is_valid() & (nuevas is None or nuevas.is_valid()):
                     with transaction.atomic():
@@ -245,7 +274,7 @@ class SeguimientoFisicoMixin:
                         nuevo.guardar_avances()
                         n = nuevas.guardar(seguimiento, usuario) if nuevas else 0
                     con = f" con {n} evidencia{'s' if n != 1 else ''}" if n else ""
-                    self.message_user(request, f"Seguimiento de {seguimiento.periodo} agregado{con}.", messages.SUCCESS)
+                    self.message_user(request, f"Seguimiento de {seguimiento.nombre} agregado{con}.", messages.SUCCESS)
                     return HttpResponseRedirect(request.path)
             elif accion == "borrar_evidencia":
                 evidencia = (EvidenciaSeguimientoRegalias.objects.filter(seguimiento__proyecto=proyecto,
@@ -259,7 +288,7 @@ class SeguimientoFisicoMixin:
                 evidencia.delete()
                 transaction.on_commit(lambda: _borrar_archivo(almacenamiento, nombre))
                 self.message_user(request, f"Evidencia {evidencia.nombre_archivo} borrada de "
-                                           f"{evidencia.seguimiento.periodo}.", messages.SUCCESS)
+                                           f"{evidencia.seguimiento.nombre}.", messages.SUCCESS)
                 return HttpResponseRedirect(request.path)
             else:
                 seguimiento = proyecto.seguimientos_fisicos.filter(pk=request.POST.get("id") or 0).first()
@@ -269,20 +298,20 @@ class SeguimientoFisicoMixin:
                     return HttpResponseRedirect(request.path)
                 if accion == "borrar":
                     if seguimiento.evidencias.exists():
-                        self.message_user(request, f"El seguimiento de {seguimiento.periodo} tiene evidencias: "
+                        self.message_user(request, f"El seguimiento de {seguimiento.nombre} tiene evidencias: "
                                                    f"bórrelas antes de borrarlo.", messages.ERROR)
                     else:
                         seguimiento.delete()
-                        self.message_user(request, f"Seguimiento de {seguimiento.periodo} borrado.", messages.SUCCESS)
+                        self.message_user(request, f"Seguimiento de {seguimiento.nombre} borrado.", messages.SUCCESS)
                     return HttpResponseRedirect(request.path)
                 if accion == "cambiar":
-                    form = SeguimientoForm(request.POST, instance=seguimiento, proyecto=proyecto,
-                                           indicadores=indicadores, prefix=f"s{seguimiento.pk}")
+                    form = SeguimientoForm(request.POST, instance=seguimiento, proyecto=proyecto, metas=metas,
+                                           prefix=f"s{seguimiento.pk}")
                     if form.is_valid():
                         with transaction.atomic():
                             form.save()
                             form.guardar_avances()
-                        self.message_user(request, f"Seguimiento de {seguimiento.periodo} guardado.", messages.SUCCESS)
+                        self.message_user(request, f"Seguimiento de {seguimiento.nombre} guardado.", messages.SUCCESS)
                         return HttpResponseRedirect(request.path)
                     con_errores[seguimiento.pk] = {"form": form}
                 else:   # evidencias
@@ -292,16 +321,16 @@ class SeguimientoFisicoMixin:
                         if n:
                             plural = "s" if n != 1 else ""
                             self.message_user(request, f"{n} evidencia{plural} cargada{plural} en "
-                                                       f"{seguimiento.periodo}.", messages.SUCCESS)
+                                                       f"{seguimiento.nombre}.", messages.SUCCESS)
                             return HttpResponseRedirect(request.path)
                         formset = evidencias_formset(proyecto, f"ev{seguimiento.pk}")
                         self.message_user(request, "Elija al menos un archivo con su descripción.", messages.ERROR)
                     con_errores[seguimiento.pk] = {"formset": formset}
                 abierto = seguimiento.pk
-        meta_de = {(v, indicador.pk): meta for indicador, metas in indicadores.items() for v, meta in metas}
+        meta_de = {(v, indicador.pk): meta for v, filas in metas.items() for indicador, meta in filas}
         seguimientos = list(proyecto.seguimientos_fisicos.select_related("usuario")
                             .prefetch_related("avances__indicador__unidad_medida", "evidencias__usuario")
-                            .order_by("-vigencia", "-mes"))
+                            .order_by("-vigencia", "-mes", "-vigencia_programada"))
         for s in seguimientos:
             s.filas_avance = _avances_del_seguimiento(s, meta_de)
             s.lista_evidencias = list(s.evidencias.all())
@@ -310,7 +339,7 @@ class SeguimientoFisicoMixin:
             s.mio = s.es_de(usuario)
             s.modificable = s.mio and ahora <= s.hasta
             errores = con_errores.get(s.pk, {})
-            s.form = errores.get("form") or (SeguimientoForm(instance=s, proyecto=proyecto, indicadores=indicadores,
+            s.form = errores.get("form") or (SeguimientoForm(instance=s, proyecto=proyecto, metas=metas,
                                                              prefix=f"s{s.pk}")
                                              if puede["cambiar"] and s.modificable else None)
             s.formset = errores.get("formset") or (evidencias_formset(proyecto, f"ev{s.pk}")
@@ -318,7 +347,7 @@ class SeguimientoFisicoMixin:
         return TemplateResponse(request, "regalias/seguimiento_fisico.html", {
             **self.admin_site.each_context(request), "title": f"Seguimiento físico {proyecto.bpin}",
             "opts": self.model._meta, "proyecto": proyecto, "seguimientos": seguimientos, "puede": puede,
-            "nuevo": nuevo, "nuevas": nuevas, "abierto": abierto, "sin_metas": puede["agregar"] and not indicadores,
+            "nuevo": nuevo, "nuevas": nuevas, "abierto": abierto, "sin_metas": puede["agregar"] and not metas,
             "dias": dias})
 
     def _se_puede_modificar(self, request, seguimiento, dias, ahora):

@@ -1,8 +1,9 @@
 {% extends "admin/base_site.html" %}
 {% comment %}
-Seguimiento fisico de un proyecto de regalias (1/12/2026): arriba el formulario para agregar un mes,
-con el avance de cada indicador de la vigencia frente a su meta y las evidencias; abajo los
-seguimientos, del mas reciente al mas antiguo, con el avance de cada indicador en la fila; cada uno
+Seguimiento fisico de un proyecto de regalias (1/12/2026): arriba el formulario para agregar un
+seguimiento (vigencia y mes del reporte, vigencia programada), con el avance de cada indicador programado
+en ella frente a su meta y las evidencias; abajo los seguimientos, del mas reciente al mas antiguo, con
+el avance de cada indicador en la fila; cada uno
 abre una ventana con sus evidencias, para cargar mas, cambiar los avances o borrar: solo su autor y dentro del plazo de
 modificacion, como las observaciones. Vista en
 regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_proyecto.html.
@@ -79,8 +80,11 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
   .sf-modal .campo.con-error input, .sf-modal .campo.con-error select, .sf-modal .campo.con-error textarea { border-color:#b42318; }
   .sf .error, .sf .errorlist, .sf-modal .error, .sf-modal .errorlist { color:#b42318; font-size:.8rem; margin-top:.25rem; }
   .sf .otra, .sf-modal .otra { margin-top:.75rem; }
-  .sf .indicador, .sf-modal .indicador { display:grid; grid-template-columns:minmax(0, 1fr) 11rem; gap:.75rem 1rem; align-items:start; }
-  .sf .indicador + .indicador, .sf-modal .indicador + .indicador { margin-top:.75rem; }
+  /* Una linea arriba de cada indicador y abajo del ultimo: con varios, se ve que casilla va con cual */
+  .sf .indicador, .sf-modal .indicador { display:grid; grid-template-columns:minmax(0, 1fr) 11rem; gap:.75rem 1rem; align-items:center;
+                                         padding:.75rem 0; border-top:1px solid var(--color-base-200); }
+  .sf .indicador:last-child, .sf-modal .indicador:last-child { border-bottom:1px solid var(--color-base-200); }
+  .dark .sf .indicador, .dark .sf-modal .indicador { border-color:var(--color-base-700); }
   .sf .indicador .nombre, .sf-modal .indicador .nombre { font-size:.85rem; line-height:1.4; }
   .sf .indicador .meta, .sf-modal .indicador .meta { font-size:.75rem; color:var(--color-base-500); margin-top:.2rem; }
   .sf .nota, .sf-modal .nota { font-size:.8rem; color:var(--color-base-500); }
@@ -91,7 +95,7 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
   /* Tabla: cada fila es un boton que abre su ventana; encabezado y filas comparten las columnas */
   .sf .tabla { overflow-x:auto; }
   .sf .fila { display:grid; align-items:center; gap:0 .75rem; padding:.6rem 1rem; min-width:min-content;
-              grid-template-columns:9rem minmax(16rem,2fr) 6.5rem minmax(8rem,1fr) 6.5rem; }
+              grid-template-columns:9rem 6rem minmax(16rem,2fr) 6.5rem minmax(8rem,1fr) 6.5rem; }
   .sf .encabezado { font-size:.75rem; font-weight:600; color:var(--color-base-500); border-bottom:1px solid var(--color-base-200); }
   .dark .sf .encabezado { border-color:var(--color-base-800); }
   .sf .seguimiento { width:100%; border:0; border-bottom:1px solid var(--color-base-100); background:none; text-align:left;
@@ -161,6 +165,7 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
         <div class="rejilla">
           {% include "regalias/_campo_seguimiento.html" with campo=nuevo.vigencia %}
           {% include "regalias/_campo_seguimiento.html" with campo=nuevo.mes %}
+          {% include "regalias/_campo_seguimiento.html" with campo=nuevo.vigencia_programada %}
         </div>
       </div>
       <div class="grupo">
@@ -186,13 +191,14 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
     {% if seguimientos %}
     <div class="tabla">
       <div class="fila encabezado">
-        <span>Mes del reporte ({{ seguimientos|length }})</span><span>Avance de los indicadores</span>
+        <span>Mes del reporte ({{ seguimientos|length }})</span><span>Programada</span><span>Avance de los indicadores</span>
         <span class="cifra">Evidencias</span><span>Reportó</span><span>Fecha</span>
       </div>
       {% for s in seguimientos %}
       <button type="button" class="fila seguimiento" onclick="document.getElementById('sf-{{ s.pk }}').showModal()"
-              title="Ver el seguimiento de {{ s.periodo }}">
+              title="Ver el seguimiento de {{ s.nombre }}">
         <span class="periodo">{{ s.periodo }}</span>
+        <span>{{ s.vigencia_programada }}</span>
         <span class="avances">
           {% for indicador, avance, meta, porcentaje in s.filas_avance %}
           <span class="corto" title="{{ indicador.codigo }} - {{ indicador.nombre }}">{{ indicador.codigo }}: {{ avance }}{% if meta %} de {{ meta }}{% endif %}{% if indicador.unidad_medida %} {{ indicador.unidad_medida }}{% endif %}{% if porcentaje %} ({{ porcentaje }} %){% endif %}</span>
@@ -211,6 +217,7 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
           <div style="min-width:0">
             <div class="fuente">Seguimiento físico</div>
             <h2 id="sf-{{ s.pk }}-titulo">{{ s.periodo }}</h2>
+            <div class="sub">Programada {{ s.vigencia_programada }}</div>
             <div class="sub">{{ s.lista_evidencias|length }} evidencia{{ s.lista_evidencias|length|pluralize }}{% if s.usuario %} - {{ s.usuario }}{% endif %} - {{ s.fecha_creacion|date:"d/m/Y H:i" }}</div>
             {% if s.modificable %}<div class="sub">Se puede modificar hasta el {{ s.hasta|date:"d/m/Y H:i" }}</div>{% endif %}
           </div>
@@ -259,6 +266,7 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
               <div class="rejilla">
                 {% include "regalias/_campo_seguimiento.html" with campo=s.form.vigencia %}
                 {% include "regalias/_campo_seguimiento.html" with campo=s.form.mes %}
+                {% include "regalias/_campo_seguimiento.html" with campo=s.form.vigencia_programada %}
               </div>
               <div style="margin-top:1rem">{% include "regalias/_avances_por_indicador.html" with form=s.form %}</div>
               <div class="acciones"><button class="boton" type="submit">Guardar</button></div>
@@ -270,7 +278,7 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
             {% if s.lista_evidencias %}
             <p class="nota">Para borrar el seguimiento, borre antes sus evidencias.</p>
             {% else %}
-            <form method="post" onsubmit="return confirm('¿Borrar el seguimiento de {{ s.periodo }}?');">{% csrf_token %}
+            <form method="post" onsubmit="return confirm('¿Borrar el seguimiento de {{ s.nombre }}?');">{% csrf_token %}
               <input type="hidden" name="accion" value="borrar"><input type="hidden" name="id" value="{{ s.pk }}">
               <button type="submit" class="boton gris">Borrar el seguimiento</button>
             </form>
@@ -292,6 +300,15 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
   document.querySelectorAll(".sf-modal").forEach(function (ventana) {
     ventana.addEventListener("click", function (evento) { if (evento.target === ventana) ventana.close(); });
     if (ventana.hasAttribute("data-abrir")) ventana.showModal();
+  });
+  // Los indicadores que se ven son los de la vigencia programada elegida
+  document.querySelectorAll("select[name$='-vigencia_programada']").forEach(function (lista) {
+    lista.addEventListener("change", function () {
+      lista.form.querySelectorAll(".bloque-vigencia").forEach(function (bloque) {
+        bloque.hidden = bloque.dataset.vigencia !== lista.value;
+      });
+      lista.form.querySelector(".sin-programada").hidden = lista.value !== "";
+    });
   });
   // Otra evidencia: una fila mas desde la plantilla vacia del formset
   document.querySelectorAll(".otra").forEach(function (boton) {

@@ -511,29 +511,40 @@ class PlazoModificacion(Fechas):
 
 
 class SeguimientoFisicoRegalias(Fechas):
-    """El reporte de un proyecto en un mes de una vigencia: uno solo por proyecto, vigencia y mes. El
-    avance va por indicador (AvanceIndicadorRegalias) y los soportes en EvidenciaSeguimientoRegalias.
-    Solo quien lo reporto lo modifica, durante los dias de su PlazoModificacion."""
+    """El reporte de un proyecto en un mes de una vigencia (la del reporte), sobre lo programado en una
+    vigencia de la programacion fisica (la programada; desde el 1/12/2026, porque un indicador puede
+    programarse en varias). El avance va por indicador (AvanceIndicadorRegalias) y los soportes en
+    EvidenciaSeguimientoRegalias.
+
+    En un mes puede haber varios (por ejemplo sobre lo programado en 2025 y en 2026), pero un indicador
+    tiene un solo avance por proyecto, vigencia del reporte y mes (decision del usuario, 1/12/2026): lo
+    revisa el formulario (regalias.seguimiento), porque esos datos estan en el seguimiento y el
+    indicador en el avance. Solo quien lo reporto lo modifica, durante los dias de su PlazoModificacion."""
     proyecto = models.ForeignKey(ProyectoRegalias, on_delete=models.CASCADE, related_name="seguimientos_fisicos",
                                  verbose_name="Proyecto")
     vigencia = models.IntegerField(choices=listado_vigencias, verbose_name="Vigencia del reporte")
     mes = models.IntegerField(choices=Mes.choices, verbose_name="Mes del reporte")
+    # Una de las vigencias de la programacion fisica del proyecto; puede ser anterior a la del reporte
+    vigencia_programada = models.IntegerField(choices=listado_vigencias_metas, verbose_name="Vigencia programada")
     usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                 related_name="seguimientos_regalias", verbose_name="Usuario")
 
     class Meta:
         verbose_name = "Seguimiento físico de regalías"
         verbose_name_plural = "Seguimiento físico de regalías"
-        ordering = ("proyecto__bpin", "-vigencia", "-mes")
-        constraints = [models.UniqueConstraint(fields=["proyecto", "vigencia", "mes"],
-                                               name="seguimiento_fisico_regalias_por_mes")]
+        ordering = ("proyecto__bpin", "-vigencia", "-mes", "-vigencia_programada")
 
     def __str__(self):
-        return f"{self.proyecto.bpin} - {self.periodo}"
+        return f"{self.proyecto.bpin} - {self.nombre}"
 
     @property
     def periodo(self):
         return f"{self.get_mes_display()} {self.vigencia}"
+
+    @property
+    def nombre(self):
+        """Octubre 2026 (programada 2025): en un mes puede haber varios."""
+        return f"{self.periodo} (programada {self.vigencia_programada})"
 
     def es_de(self, usuario):
         """Lo reporto ese usuario. Los que no tienen usuario nadie los modifica."""

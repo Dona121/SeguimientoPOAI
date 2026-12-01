@@ -1454,11 +1454,19 @@ y mes de reporte, con sus evidencias. Se ajusto en la misma sesion:
 - no todos los indicadores se reportan cada mes;
 - el seguimiento se modifica durante un plazo, como las observaciones, y ese plazo es un modelo;
 - la vigencia del reporte puede no ser una programada: va hasta la del año en curso (despues del
-  despliegue de `cbd9830`, sin migracion).
+  despliegue de `cbd9830`, sin migracion);
+- cada seguimiento lleva tambien la vigencia programada sobre la que se reporta, porque un indicador
+  puede programarse en varias vigencias (migraciones 0023 a 0025). Lo unico pasa a ser el avance de un
+  indicador por proyecto, vigencia del reporte y mes.
 
 - **Modelos** (`regalias/models.py`, migracion 0019):
-  - `SeguimientoFisicoRegalias`: proyecto, vigencia del reporte (hasta el año en curso), mes y
-    usuario. Uno solo por proyecto, vigencia y mes (restriccion `seguimiento_fisico_regalias_por_mes`).
+  - `SeguimientoFisicoRegalias`: proyecto, vigencia del reporte (hasta el año en curso), mes,
+    vigencia programada y usuario. La restriccion `seguimiento_fisico_regalias_por_mes` (uno por
+    proyecto, vigencia y mes) salio con la 0023: en un mes puede haber varios, sobre distintas
+    vigencias programadas.
+  - Migraciones 0023 a 0025: la 0023 agrega `vigencia_programada` vacia y quita la restriccion; la 0024
+    la llena en los que ya habia (en produccion, ninguno): la del reporte si esta programada, si no la
+    mas reciente anterior, si no la mas reciente; la 0025 la deja obligatoria.
   - `AvanceIndicadorRegalias`: el avance de cada indicador en el seguimiento, en la unidad del
     indicador, con `_valor_programado` (20 digitos, 5 decimales) y sin negativos. Uno por indicador en
     cada seguimiento (`avance_indicador_regalias_unico`).
@@ -1468,18 +1476,24 @@ y mes de reporte, con sus evidencias. Se ajusto en la misma sesion:
     cuantos dias despues de creado su autor lo puede modificar. La 0022 deja 5 dias; si falta, son 5.
     Esta en el menu de Regalias; el rol Regalias lo ve y no lo cambia.
 - **Decisiones del usuario:**
-  - El avance va por indicador dentro del seguimiento del mes: uno por cada indicador programado en
-    la vigencia (programacion fisica), al lado de su meta.
-  - Es acumulado en la vigencia: se compara directo con la meta (`12,5 de 20 Kilometros (62,5 %)`).
+  - El avance va por indicador dentro del seguimiento: uno por cada indicador programado en la
+    vigencia programada elegida, al lado de su meta.
+  - Es acumulado: se compara directo con la meta de la vigencia programada (`12,5 de 20 Kilometros
+    (62,5 %)`).
+  - Un indicador tiene un solo avance por proyecto, vigencia del reporte y mes, en cualquier
+    seguimiento. Lo revisa el formulario: la vigencia y el mes estan en el seguimiento y el indicador
+    en el avance.
 - **Reglas** (`regalias/seguimiento.py`):
   - La vigencia del reporte va de 2017 hasta la del año en curso (`listado_vigencias`), programada o
-    no. Los indicadores son los de toda la programacion fisica del proyecto, cada uno con sus metas
-    por vigencia; el porcentaje sale cuando la vigencia del reporte tiene meta. Sin programacion
-    fisica no hay indicadores: la pantalla lo avisa y no ofrece agregar.
+    no. La vigencia programada es una de la programacion fisica del proyecto, y el formulario muestra
+    solo los indicadores programados en ella, con su meta (un bloque por vigencia programada; el
+    script muestra el de la elegida). Sin programacion fisica no hay indicadores: la pantalla lo
+    avisa y no ofrece agregar.
   - Un indicador puede no reportarse en un mes (queda vacio), pero va al menos uno. El avance puede
     pasar la meta.
-  - Al cambiar un seguimiento se cambian la vigencia, el mes y los avances. Vaciar un avance lo
-    quita. El avance de un indicador que se quito de la programacion se conserva, sin meta.
+  - Al cambiar un seguimiento se cambian las dos vigencias, el mes y los avances. Vaciar un avance lo
+    quita. Si cambia la vigencia programada, salen los avances de los indicadores que no estan en la
+    nueva; si no, el avance de un indicador que se quito de la programacion se conserva, sin meta.
   - Como las observaciones: solo quien lo reporto lo modifica (mes, avances, cargar o borrar
     evidencias, borrarlo), y solo durante los dias de su plazo de modificacion. La ventana dice hasta
     cuando.
@@ -1493,10 +1507,11 @@ y mes de reporte, con sus evidencias. Se ajusto en la misma sesion:
   y el boton de elegir visible: el preflight de Tailwind les quitaba borde y fondo. Arriba el formulario para agregar (vigencia, mes, avances de los indicadores
   de la vigencia elegida y evidencias, con "Otra evidencia"); abajo los seguimientos, con el avance de
   cada indicador en la fila, y cada uno abre una ventana con sus evidencias para cargar mas, cambiar o
-  borrar. La ventana no repite el avance de los indicadores (pedido del usuario).
+  borrar. La ventana no repite el avance de los indicadores (pedido del usuario). Una linea separa cada
+  indicador en los formularios (pedido del usuario), y la tabla tiene la columna Programada.
 - **Permisos** (migracion 0020): el rol Regalias agrega, cambia, ve y borra el seguimiento; agrega, ve
   y borra evidencias.
 
-**Pruebas.** `regalias/tests/test_seguimiento_fisico.py`: la combinacion unica, los avances por
-indicador y vigencia (no todos, al menos uno), las evidencias repetidas (nombre, contenido, mismo
+**Pruebas.** `regalias/tests/test_seguimiento_fisico.py`: la vigencia programada y sus indicadores,
+un avance por indicador en el mes, la migracion 0024, los avances (no todos, al menos uno), las evidencias repetidas (nombre, contenido, mismo
 envio, otro proyecto), cambiar y borrar, el plazo y el autor, la lista y los permisos. `test_roles.py`, con los permisos nuevos.

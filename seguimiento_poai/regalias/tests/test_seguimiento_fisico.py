@@ -1,11 +1,13 @@
 """La pantalla Seguimiento fisico de cada proyecto (ProyectoRegaliasAdmin.seguimiento_fisico, 1/12/2026).
 
-Se abre con el icono de la lista o con el boton del formulario. Un seguimiento por proyecto, vigencia
-y mes, con el avance acumulado de cada indicador programado en la vigencia (en su unidad, frente a su
-meta) y las evidencias; ninguna evidencia se carga dos veces en el proyecto, ni por nombre ni por
+Se abre con el icono de la lista o con el boton del formulario. Cada seguimiento lleva la vigencia y
+el mes del reporte, la vigencia programada y el avance acumulado de cada indicador programado en ella
+(en su unidad, frente a su meta), y las evidencias. Un indicador tiene un solo avance por proyecto,
+vigencia del reporte y mes; ninguna evidencia se carga dos veces en el proyecto, ni por nombre ni por
 contenido. Solo quien lo reporto lo modifica, durante los dias del plazo de modificacion.
 """
 import hashlib
+from importlib import import_module
 from datetime import timedelta
 from decimal import Decimal
 
@@ -56,11 +58,12 @@ def programar(p, vigencia, ind, meta):
     ProgramacionFisicaRegalias.objects.create(proyecto=p, vigencia=vigencia, indicador=ind, valor=Decimal(meta))
 
 
-def agregar(vigencia=2026, mes=10, avances=None, evidencias=()):
-    """avances: {indicador: texto}; sin ellos, los dos de 2026 de ConElRol."""
-    datos = {"accion": "agregar", "nuevo-vigencia": vigencia, "nuevo-mes": mes, **filas("nuevo-ev", evidencias)}
+def agregar(vigencia=2026, mes=10, avances=None, evidencias=(), programada=2026):
+    """avances: {indicador: texto} de la vigencia programada."""
+    datos = {"accion": "agregar", "nuevo-vigencia": vigencia, "nuevo-mes": mes, "nuevo-vigencia_programada": programada,
+             **filas("nuevo-ev", evidencias)}
     for ind, avance in (avances if avances is not None else {}).items():
-        datos[f"nuevo-avance_{ind.pk}"] = avance
+        datos[f"nuevo-avance_{programada}_{ind.pk}"] = avance
     return datos
 
 
@@ -68,8 +71,10 @@ def cargar(s, *evidencias):
     return {"accion": "evidencias", "id": s.pk, **filas(f"ev{s.pk}", evidencias)}
 
 
-def seguimiento(p, vigencia=2026, mes=9, avances=None, usuario=None):
-    s = Seguimiento.objects.create(proyecto=p, vigencia=vigencia, mes=mes, usuario=usuario)
+def seguimiento(p, vigencia=2026, mes=9, avances=None, usuario=None, programada=None):
+    """Sin vigencia programada, la del reporte."""
+    s = Seguimiento.objects.create(proyecto=p, vigencia=vigencia, mes=mes, vigencia_programada=programada or vigencia,
+                                   usuario=usuario)
     for ind, avance in (avances or {}).items():
         Avance.objects.create(seguimiento=s, indicador=ind, avance_fisico=Decimal(avance))
     return s
@@ -108,14 +113,25 @@ class ConElRol(TestCase):
         return {self.via: via, self.puente: puente}
 
 
+class LaMigracionDeLaVigenciaProgramada(TestCase):
+    """0024: la de los seguimientos que ya habia (en produccion no habia ninguno)."""
+
+    def test_elige_la_del_reporte_o_la_anterior_mas_reciente(self):
+        elegir = import_module("regalias.migrations.0024_datos_seguimiento_vigencia_programada").elegir
+        self.assertEqual(elegir(2026, {2025, 2026}), 2026)
+        self.assertEqual(elegir(2026, {2024, 2025, 2027}), 2025)
+        self.assertEqual(elegir(2026, {2027, 2028}), 2028)
+        self.assertEqual(elegir(2026, set()), 2026)
+
+
 class Agregar(ConElRol):
     def test_agrega_el_seguimiento_con_los_avances_y_las_evidencias(self):
         respuesta = self.post(agregar(avances=self.avances_2026(),
                                       evidencias=[("Acta de avance", archivo("Acta de avance.pdf", b"acta")),
                                                   ("Fotos", archivo("fotos.zip", b"fotos"))]), follow=True)
-        self.assertContains(respuesta, "Seguimiento de Octubre 2026 agregado con 2 evidencias.")
+        self.assertContains(respuesta, "Seguimiento de Octubre 2026 (programada 2026) agregado con 2 evidencias.")
         s = Seguimiento.objects.get(proyecto=self.proyecto)
-        self.assertEqual((s.vigencia, s.mes, s.usuario), (2026, 10, self.usuario))
+        self.assertEqual((s.vigencia, s.mes, s.vigencia_programada, s.usuario), (2026, 10, 2026, self.usuario))
         self.assertEqual({a.indicador: a.avance_fisico for a in s.avances.all()},
                          {self.via: Decimal("12.5"), self.puente: Decimal(1)})
         evidencias = list(s.evidencias.order_by("pk"))
@@ -131,18 +147,37 @@ class Agregar(ConElRol):
         self.post(agregar(avances=self.avances_2026(), evidencias=[("", None)]))
         self.assertEqual(Seguimiento.objects.get(proyecto=self.proyecto).evidencias.count(), 0)
 
-    def test_la_vigencia_del_reporte_puede_no_ser_una_programada(self):
-        """Los indicadores son los de toda la programacion, con sus metas por vigencia; sin meta en la
-        vigencia del reporte, el avance sale sin porcentaje."""
+    def test_la_vigencia_programada_es_una_de_la_programacion(self):
+        """Solo las vigencias de la programacion fisica, y en cada una sus indicadores con su meta; se ve
+        el bloque de la elegida."""
+        programar(self.proyecto, 2023, self.puente, "1")
         respuesta = self.client.get(url(self.proyecto))
-        self.assertContains(respuesta, "Meta 2025: 8 - 2026: 20 Kilómetros")
+        nuevo = respuesta.context["nuevo"]
+        self.assertEqual([v for v, _ in nuevo.fields["vigencia_programada"].choices], ["", 2026, 2025, 2023])
+        self.assertEqual([(v, visible, [i.codigo for i, _m, _c in filas]) for v, visible, filas in nuevo.bloques()],
+                         [(2026, False, ["2402041", "2402114"]), (2025, False, ["2402114"]),
+                          (2023, False, ["2402041"])])
+        self.assertContains(respuesta, "Elija la vigencia programada para ver sus indicadores.")
+        self.assertContains(respuesta, "Meta 2025: 8 Kilómetros")
         self.assertContains(respuesta, "Meta 2026: 2 Número")
-        self.post(agregar(2024, 12, avances={self.via: "3", self.puente: "1"}))
+        self.assertEqual(self.post(agregar(2026, 10, avances={self.via: "1"}, programada=2024)).status_code, 200)
+        self.assertFalse(Seguimiento.objects.exists())
+
+    def test_reporta_sobre_lo_programado_en_otra_vigencia(self):
+        """El avance va frente a la meta de la vigencia programada, aunque el reporte sea de otra."""
+        self.post(agregar(2026, 3, avances={self.via: "7"}, programada=2025))
         s = Seguimiento.objects.get(proyecto=self.proyecto)
-        self.assertEqual((s.vigencia, {a.indicador: a.avance_fisico for a in s.avances.all()}),
-                         (2024, {self.via: Decimal(3), self.puente: Decimal(1)}))
+        self.assertEqual((s.vigencia, s.mes, s.vigencia_programada), (2026, 3, 2025))
+        self.assertEqual([(a.indicador, a.avance_fisico) for a in s.avances.all()], [(self.via, Decimal(7))])
         respuesta = self.client.get(url(self.proyecto))
-        self.assertContains(respuesta, "2402114: 3 Kilómetros</span>")
+        self.assertContains(respuesta, "2402114: 7 de 8 Kilómetros (87,5 %)")
+        self.assertContains(respuesta, "Programada 2025")
+
+    def test_solo_guarda_los_indicadores_de_la_vigencia_programada(self):
+        datos = agregar(2026, 10, avances={self.via: "7"}, programada=2025)
+        datos[f"nuevo-avance_2026_{self.puente.pk}"] = "1"   # de otro bloque: no se guarda
+        self.post(datos)
+        self.assertEqual([a.indicador for a in Avance.objects.all()], [self.via])
 
     def test_no_todos_los_indicadores_se_reportan_cada_mes(self):
         self.post(agregar(avances={self.via: "12.5", self.puente: ""}))
@@ -166,7 +201,7 @@ class Agregar(ConElRol):
         respuesta = self.client.get(url(self.proyecto))
         self.assertEqual([v for v, _ in respuesta.context["nuevo"].fields["vigencia"].choices],
                          ["", *range(año, 2016, -1)])
-        self.assertEqual(self.post(agregar(año + 1, 1, avances={self.via: "1"})).status_code, 200)
+        self.assertEqual(self.post(agregar(año + 1, 1, avances={self.via: "1"}, programada=2030)).status_code, 200)
         self.assertFalse(Seguimiento.objects.exists())
 
     def test_sin_programacion_fisica_no_se_agrega(self):
@@ -176,21 +211,30 @@ class Agregar(ConElRol):
         self.assertNotContains(respuesta, "Agregar seguimiento")
         self.assertContains(respuesta, "Sin programación física: programe")
 
-    def test_un_solo_seguimiento_por_proyecto_vigencia_y_mes(self):
-        seguimiento(self.proyecto, 2026, 10)
+    def test_un_indicador_tiene_un_solo_avance_en_el_mes(self):
+        """Aunque sea sobre otra vigencia programada (decision del usuario, 1/12/2026)."""
+        seguimiento(self.proyecto, 2026, 10, {self.via: "5"}, programada=2025)
         respuesta = self.post(agregar(2026, 10, avances=self.avances_2026(), evidencias=[("Acta", archivo())]))
         self.assertEqual(respuesta.status_code, 200)
-        self.assertContains(respuesta, "Ya hay un seguimiento de Octubre 2026 en este proyecto.")
+        self.assertContains(respuesta, "Ya tiene avance en Octubre 2026, en el seguimiento de lo programado en 2025.")
         self.assertEqual(Seguimiento.objects.filter(proyecto=self.proyecto).count(), 1)
         self.assertFalse(Evidencia.objects.exists())
 
-    def test_la_base_tampoco_deja_repetir_el_mes(self):
-        seguimiento(self.proyecto, 2026, 10)
-        with self.assertRaises(IntegrityError), transaction.atomic():
-            seguimiento(self.proyecto, 2026, 10)
+    def test_en_el_mismo_mes_otros_indicadores_si(self):
+        seguimiento(self.proyecto, 2026, 10, {self.via: "5"}, programada=2025)
+        self.post(agregar(2026, 10, avances={self.puente: "1"}))
+        seguimiento(self.proyecto, 2026, 11, {self.via: "5"})
+        self.post(agregar(2026, 11, avances={self.puente: "1"}))
+        self.assertEqual(Seguimiento.objects.filter(proyecto=self.proyecto).count(), 4)
+        self.assertEqual(Avance.objects.filter(indicador=self.puente).count(), 2)
+
+    def test_el_mismo_indicador_en_el_mismo_mes_de_otra_vigencia_del_reporte_si(self):
+        seguimiento(self.proyecto, 2025, 10, {self.via: "5"}, programada=2025)
+        self.post(agregar(2026, 10, avances={self.via: "6"}, programada=2025))
+        self.assertEqual(Seguimiento.objects.filter(proyecto=self.proyecto).count(), 2)
 
     def test_el_mismo_mes_en_otro_proyecto_si(self):
-        seguimiento(self.otro, 2026, 10)
+        seguimiento(self.otro, 2026, 10, {self.via: "1"})
         self.post(agregar(2026, 10, avances=self.avances_2026()))
         self.assertTrue(Seguimiento.objects.filter(proyecto=self.proyecto, vigencia=2026, mes=10).exists())
 
@@ -221,12 +265,12 @@ class EvidenciasRepetidas(ConElRol):
 
     def test_el_mismo_archivo_con_otro_nombre_no(self):
         respuesta = self.post(cargar(self.septiembre, ("Copia", archivo("copia.pdf", b"contenido 1"))))
-        self.assertContains(respuesta, "Este archivo ya está cargado en Septiembre 2026, como Acta de obra.pdf.")
+        self.assertContains(respuesta, "Este archivo ya está cargado en Septiembre 2026 (programada 2026), como Acta de obra.pdf.")
         self.assertEqual(Evidencia.objects.count(), 1)
 
     def test_el_mismo_nombre_con_otro_contenido_no(self):
         respuesta = self.post(cargar(self.septiembre, ("Otra acta", archivo("ACTA DE OBRA.pdf", b"otro"))))
-        self.assertContains(respuesta, "Ya hay una evidencia llamada Acta de obra.pdf en Septiembre 2026.")
+        self.assertContains(respuesta, "Ya hay una evidencia llamada Acta de obra.pdf en Septiembre 2026 (programada 2026).")
         self.assertEqual(Evidencia.objects.count(), 1)
 
     def test_tampoco_en_otro_mes_del_proyecto(self):
@@ -249,7 +293,7 @@ class EvidenciasRepetidas(ConElRol):
 
     def test_carga_mas_evidencias_en_un_seguimiento(self):
         respuesta = self.post(cargar(self.septiembre, ("Informe", archivo("informe.pdf", b"informe"))), follow=True)
-        self.assertContains(respuesta, "1 evidencia cargada en Septiembre 2026.")
+        self.assertContains(respuesta, "1 evidencia cargada en Septiembre 2026 (programada 2026).")
         self.assertEqual(self.septiembre.evidencias.count(), 2)
 
     def test_sin_archivos_avisa_y_vuelve_a_abrir_la_ventana(self):
@@ -264,20 +308,29 @@ class CambiarYBorrar(ConElRol):
         self.septiembre = seguimiento(self.proyecto, 2026, 9, {self.via: "10", self.puente: "0"}, self.usuario)
         self.octubre = seguimiento(self.proyecto, 2026, 10, {self.via: "12", self.puente: "1"}, self.usuario)
 
-    def cambiar(self, s, mes, via, puente, vigencia=2026):
+    def cambiar(self, s, mes, via, puente, vigencia=2026, programada=2026):
         p = f"s{s.pk}"
         return self.post({"accion": "cambiar", "id": s.pk, f"{p}-vigencia": vigencia, f"{p}-mes": mes,
-                          f"{p}-avance_{self.via.pk}": via, f"{p}-avance_{self.puente.pk}": puente})
+                          f"{p}-vigencia_programada": programada, f"{p}-avance_{programada}_{self.via.pk}": via,
+                          f"{p}-avance_{programada}_{self.puente.pk}": puente})
 
     def test_cambia_la_vigencia_el_mes_y_los_avances(self):
         respuesta = self.client.get(url(self.proyecto))
         form = next(s.form for s in respuesta.context["seguimientos"] if s.pk == self.octubre.pk)
-        self.assertEqual(form.initial[f"avance_{self.via.pk}"], "12")
+        self.assertEqual(form.initial[f"avance_2026_{self.via.pk}"], "12")
+        self.assertNotIn(f"avance_2025_{self.via.pk}", form.initial)
         self.assertEqual(self.cambiar(self.octubre, 11, "14.125", "2", vigencia=2025).status_code, 302)
         self.octubre.refresh_from_db()
         self.assertEqual((self.octubre.vigencia, self.octubre.mes), (2025, 11))
         self.assertEqual({a.indicador: a.avance_fisico for a in self.octubre.avances.all()},
                          {self.via: Decimal("14.125"), self.puente: Decimal(2)})
+
+    def test_cambia_la_vigencia_programada(self):
+        """Salen los avances de los indicadores que no estan programados en la nueva."""
+        self.assertEqual(self.cambiar(self.octubre, 10, "7", "", programada=2025).status_code, 302)
+        self.octubre.refresh_from_db()
+        self.assertEqual(self.octubre.vigencia_programada, 2025)
+        self.assertEqual([(a.indicador, a.avance_fisico) for a in self.octubre.avances.all()], [(self.via, Decimal(7))])
 
     def test_el_avance_que_se_vacia_se_quita(self):
         self.assertEqual(self.cambiar(self.octubre, 10, "13", "").status_code, 302)
@@ -293,13 +346,14 @@ class CambiarYBorrar(ConElRol):
         respuesta = self.client.get(url(self.proyecto))
         self.assertContains(respuesta, "2402041: 1 Número</span>")   # sin meta ni porcentaje
         self.post({"accion": "cambiar", "id": self.octubre.pk, f"s{self.octubre.pk}-vigencia": 2026,
-                   f"s{self.octubre.pk}-mes": 10, f"s{self.octubre.pk}-avance_{self.via.pk}": "13"})
+                   f"s{self.octubre.pk}-mes": 10, f"s{self.octubre.pk}-vigencia_programada": 2026,
+                   f"s{self.octubre.pk}-avance_2026_{self.via.pk}": "13"})
         self.assertEqual(self.octubre.avances.get(indicador=self.puente).avance_fisico, Decimal(1))
         self.assertEqual(self.octubre.avances.get(indicador=self.via).avance_fisico, Decimal(13))
 
-    def test_no_pasa_a_un_mes_que_ya_esta(self):
+    def test_no_pasa_a_un_mes_donde_el_indicador_ya_tiene_avance(self):
         respuesta = self.cambiar(self.octubre, 9, "12", "1")
-        self.assertContains(respuesta, "Ya hay un seguimiento de Septiembre 2026 en este proyecto.")
+        self.assertContains(respuesta, "Ya tiene avance en Septiembre 2026, en el seguimiento de lo programado en 2026.")
         self.assertContains(respuesta, f'id="sf-{self.octubre.pk}" aria-labelledby="sf-{self.octubre.pk}-titulo" data-abrir')
         self.octubre.refresh_from_db()
         self.assertEqual(self.octubre.mes, 10)
@@ -309,14 +363,15 @@ class CambiarYBorrar(ConElRol):
         almacenamiento, nombre = e.evidencia.storage, e.evidencia.name
         with self.captureOnCommitCallbacks(execute=True):
             respuesta = self.post({"accion": "borrar_evidencia", "id": e.pk}, follow=True)
-        self.assertContains(respuesta, "Evidencia foto.jpg borrada de Octubre 2026.")
+        self.assertContains(respuesta, "Evidencia foto.jpg borrada de Octubre 2026 (programada 2026).")
         self.assertFalse(Evidencia.objects.exists())
         self.assertFalse(almacenamiento.exists(nombre))
 
     def test_no_borra_un_seguimiento_con_evidencias(self):
         evidencia(self.octubre, "foto.jpg", b"foto")
         respuesta = self.post({"accion": "borrar", "id": self.octubre.pk}, follow=True)
-        self.assertContains(respuesta, "El seguimiento de Octubre 2026 tiene evidencias: bórrelas antes de borrarlo.")
+        self.assertContains(respuesta, "El seguimiento de Octubre 2026 (programada 2026) tiene evidencias: "
+                                       "bórrelas antes de borrarlo.")
         self.assertTrue(Seguimiento.objects.filter(pk=self.octubre.pk).exists())
 
     def test_borra_un_seguimiento_sin_evidencias(self):
@@ -390,7 +445,8 @@ class PlazoDeModificacion(ConElRol):
     def modificaciones(self):
         """Cambiar, cargar evidencias, borrar una evidencia y borrar el seguimiento."""
         return [{"accion": "cambiar", "id": self.octubre.pk, f"s{self.octubre.pk}-vigencia": 2026,
-                 f"s{self.octubre.pk}-mes": 11, f"s{self.octubre.pk}-avance_{self.via.pk}": "15"},
+                 f"s{self.octubre.pk}-mes": 11, f"s{self.octubre.pk}-vigencia_programada": 2026,
+                 f"s{self.octubre.pk}-avance_2026_{self.via.pk}": "15"},
                 cargar(self.octubre, ("Informe", archivo("informe.pdf", b"informe"))),
                 {"accion": "borrar_evidencia", "id": self.foto.pk},
                 {"accion": "borrar", "id": self.octubre.pk}]
