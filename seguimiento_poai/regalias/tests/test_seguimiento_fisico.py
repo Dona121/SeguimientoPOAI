@@ -282,7 +282,7 @@ class CambiarYBorrar(ConElRol):
     def test_el_avance_de_un_indicador_que_ya_no_esta_programado_se_conserva(self):
         ProgramacionFisicaRegalias.objects.filter(proyecto=self.proyecto, vigencia=2026, indicador=self.puente).delete()
         respuesta = self.client.get(url(self.proyecto))
-        self.assertContains(respuesta, "1 Número - sin meta en 2026")
+        self.assertContains(respuesta, "2402041: 1 Número</span>")   # sin meta ni porcentaje
         self.post({"accion": "cambiar", "id": self.octubre.pk, f"s{self.octubre.pk}-mes": 10,
                    f"s{self.octubre.pk}-avance_2026_{self.via.pk}": "13"})
         self.assertEqual(self.octubre.avances.get(indicador=self.puente).avance_fisico, Decimal(1))
@@ -338,7 +338,7 @@ class LaPantalla(ConElRol):
         # Acumulado: el avance frente a la meta de la vigencia, en la unidad del indicador
         self.assertContains(respuesta, "2402114: 12,5 de 20 Kilómetros (62,5 %)")
         self.assertContains(respuesta, "2402041: 1 de 2 Número (50 %)")
-        self.assertContains(respuesta, "12,5 Kilómetros de 20 de meta en 2026 (62,5 %)")
+        self.assertNotContains(respuesta, "de meta en 2026")   # la ventana no lo repite (1/12/2026)
         self.assertContains(respuesta, "Acta de avance.pdf")
         self.assertNotContains(respuesta, "Noviembre 2026")
 

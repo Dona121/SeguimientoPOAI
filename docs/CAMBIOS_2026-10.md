@@ -1486,8 +1486,9 @@ y mes de reporte, con sus evidencias. Se ajusto en la misma sesion:
 - **Pantalla:** boton "Seguimiento fisico" en el formulario del proyecto y un "+" sin texto junto al
   BPIN en la lista (el ultimo mes reportado, al pasar el mouse). La casilla del archivo lleva su recuadro
   y el boton de elegir visible: el preflight de Tailwind les quitaba borde y fondo. Arriba el formulario para agregar (vigencia, mes, avances de los indicadores
-  de la vigencia elegida y evidencias, con "Otra evidencia"); abajo los seguimientos, y cada uno abre
-  una ventana con sus avances y evidencias para cargar mas, cambiar o borrar.
+  de la vigencia elegida y evidencias, con "Otra evidencia"); abajo los seguimientos, con el avance de
+  cada indicador en la fila, y cada uno abre una ventana con sus evidencias para cargar mas, cambiar o
+  borrar. La ventana no repite el avance de los indicadores (pedido del usuario).
 - **Permisos** (migracion 0020): el rol Regalias agrega, cambia, ve y borra el seguimiento; agrega, ve
   y borra evidencias.
 

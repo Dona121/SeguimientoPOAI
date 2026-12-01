@@ -2,8 +2,8 @@
 {% comment %}
 Seguimiento fisico de un proyecto de regalias (1/12/2026): arriba el formulario para agregar un mes,
 con el avance de cada indicador de la vigencia frente a su meta y las evidencias; abajo los
-seguimientos, del mas reciente al mas antiguo, y cada uno abre una ventana con sus avances y
-evidencias, para cargar mas, cambiar los avances o borrar: solo su autor y dentro del plazo de
+seguimientos, del mas reciente al mas antiguo, con el avance de cada indicador en la fila; cada uno
+abre una ventana con sus evidencias, para cargar mas, cambiar los avances o borrar: solo su autor y dentro del plazo de
 modificacion, como las observaciones. Vista en
 regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_proyecto.html.
 {% endcomment %}
@@ -135,7 +135,6 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
   .sf-modal .quien { font-size:.75rem; color:var(--color-base-500); margin-top:.2rem; }
   .sf-modal .quitar { color:var(--color-base-500); background:none; border:0; cursor:pointer; padding:0; }
   .sf-modal .quitar:hover { color:#b42318; }
-  .sf-modal .dato { font-size:.875rem; margin-top:.25rem; font-variant-numeric:tabular-nums; }
   @media (max-width:640px) {
     .sf .evidencia-fila, .sf-modal .evidencia-fila, .sf .indicador, .sf-modal .indicador { grid-template-columns:1fr; } }
 </style>
@@ -222,17 +221,6 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
             <i class="material-symbols-outlined">close</i></button>
         </div>
         <div class="cuerpo">
-          <section>
-            <div class="seccion">Avance acumulado de los indicadores</div>
-            {% for indicador, avance, meta, porcentaje in s.filas_avance %}
-            <div class="celda">
-              <div class="texto">{{ indicador.codigo }} - {{ indicador.nombre }}</div>
-              <div class="dato">{{ avance }}{% if indicador.unidad_medida %} {{ indicador.unidad_medida }}{% endif %}{% if meta %} de {{ meta }} de meta en {{ s.vigencia }} ({{ porcentaje }} %){% else %} - sin meta en {{ s.vigencia }}{% endif %}</div>
-            </div>
-            {% empty %}
-            <p class="nota">Sin avances.</p>
-            {% endfor %}
-          </section>
           <section>
             <div class="seccion">Evidencias ({{ s.lista_evidencias|length }})</div>
             {% for e in s.lista_evidencias %}
