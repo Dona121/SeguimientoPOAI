@@ -1402,3 +1402,31 @@ el equipo se determino que no es necesario. La de SIIFWEB sigue por producto.
 
 Probado en la sqlite local con dos filas de prueba en otros productos de una misma fuente. La
 suma quedo en la fila original y despues se le devolvio su valor.
+
+## 45. Fuentes de regalias: Incluida SUIFP (30 de noviembre)
+
+Pedido del usuario: en el formulario de las fuentes de regalias, una casilla "Incluida SUIFP". En
+GESPROY las fuentes que no son de regalias se marcan con Si cuando hacen parte del SUIFP.
+
+- **Campo:** `Fuente.incluida_suifp` (booleano, por defecto no).
+  - El formulario de Fuentes solo lo muestra cuando el tipo es "Fuente de regalias", como la
+    clasificacion de regalias.
+  - La lista de fuentes tiene la columna "Incluida SUIFP", vacia en las que no son de regalias.
+- **Decisiones del usuario:**
+  - Es **informativo**: la columna de la matriz de regalias sigue saliendo de la clasificacion.
+  - Solo en las de regalias.
+- **Reglas:**
+  - Una fuente de "Otras fuentes no SUIFP" no se puede marcar: `Fuente.clean` lo dice en el campo, y
+    la base lo exige con la restriccion `fuente_incluida_suifp_solo_regalias`, que tampoco lo deja en
+    las SIIFWEB ni en las de otro tipo.
+  - `Fuente.clean` lo desmarca si la fuente cambia a otro tipo.
+- **Migraciones:**
+  - `siifweb/0037_fuente_incluida_suifp`: el campo y la restriccion.
+  - `0038_datos_incluida_suifp`: marca la fuente de regalias "Propios incluidos en SUIFP". Las demas
+    quedan sin marcar para que el equipo las revise.
+
+**Pruebas.** `siifweb/tests/test_fuentes.py`:
+- la restriccion y `clean`;
+- que no cambia la columna de la matriz;
+- la migracion de datos;
+- el formulario (marcar, y el error en "Otras fuentes no SUIFP") y la columna de la lista.

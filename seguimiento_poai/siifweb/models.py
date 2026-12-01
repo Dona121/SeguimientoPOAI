@@ -110,6 +110,10 @@ class Fuente(Fechas):
     regalias, que dice en que columna de la matriz de regalias suma su valor; las otras, ninguna.
     Las de regalias y las otras van sin codigo: asi nunca se confunden con una que llegue en un
     reporte de SIIFWEB.
+
+    Las de regalias se pueden marcar "Incluida SUIFP" (30/11/2026), como en GESPROY, donde las fuentes
+    que no son de regalias se marcan si hacen parte del SUIFP. Es informativo: la columna de la matriz
+    sigue saliendo de la clasificacion, y una de "Otras fuentes no SUIFP" no se puede marcar.
     """
 
     class Tipo(models.TextChoices):
@@ -132,6 +136,7 @@ class Fuente(Fechas):
                                               verbose_name="Clasificación de la fuente SIIFWEB")
     clasificacion_regalias = models.CharField(max_length=10, choices=ClasificacionRegalias.choices, blank=True,
                                               verbose_name="Clasificación de regalías")
+    incluida_suifp = models.BooleanField(default=False, verbose_name="Incluida SUIFP")
 
     class Meta:
         verbose_name = "Fuente"
@@ -145,6 +150,11 @@ class Fuente(Fechas):
                            | models.Q(tipo="otra", codigo__isnull=True, clasificacion_siifweb__isnull=True,
                                       clasificacion_regalias="")),
                 name="fuente_un_tipo_con_su_clasificacion"),
+            # Incluida SUIFP solo en las de regalias, y nunca en las de "Otras fuentes no SUIFP"
+            models.CheckConstraint(
+                condition=models.Q(incluida_suifp=False)
+                          | models.Q(tipo="regalias") & ~models.Q(clasificacion_regalias="no_suifp"),
+                name="fuente_incluida_suifp_solo_regalias"),
             # Las que no traen codigo no se repiten por nombre
             models.UniqueConstraint(fields=["nombre"], condition=models.Q(codigo__isnull=True),
                                     name="fuente_sin_codigo_nombre_unico"),
@@ -168,6 +178,10 @@ class Fuente(Fechas):
                 errores["clasificacion_regalias"] = "Una fuente de regalías lleva su clasificación de regalías."
             if self.tipo == self.Tipo.OTRA:
                 self.clasificacion_regalias = ""
+        if self.tipo != self.Tipo.REGALIAS:
+            self.incluida_suifp = False
+        elif self.incluida_suifp and self.clasificacion_regalias == self.ClasificacionRegalias.NO_SUIFP:
+            errores["incluida_suifp"] = "Una fuente de Otras fuentes no SUIFP no puede estar incluida en SUIFP."
         if errores:
             raise ValidationError(errores)
 

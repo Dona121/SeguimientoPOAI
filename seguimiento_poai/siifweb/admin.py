@@ -1538,20 +1538,21 @@ class FuenteAdmin(ModelAdmin):
 
     El tipo es uno solo (opciones de radio) y de el dependen los demas campos: las SIIFWEB llevan
     codigo y clasificacion SIIFWEB; las de regalias, su clasificacion de regalias; las otras,
-    ninguna (Fuente.clean y la restriccion de la base). Con la columna Homologado (CUIPO): si el
-    recurso tiene fuente CUIPO para la vigencia que se esta reportando."""
+    ninguna (Fuente.clean y la restriccion de la base). Las de regalias llevan ademas "Incluida
+    SUIFP" (30/11/2026, informativo). Con la columna Homologado (CUIPO): si el recurso tiene fuente
+    CUIPO para la vigencia que se esta reportando."""
     compressed_fields = True
     list_fullwidth = True
-    list_display = ("codigo", "nombre", "tipo", "clasificacion", "homologado", "fuente_cuipo")
+    list_display = ("codigo", "nombre", "tipo", "clasificacion", "incluida", "homologado", "fuente_cuipo")
     list_filter_submit = True
     list_filter = (("tipo", ChoicesDropdownFilter), ("clasificacion_siifweb", VariosFilter),
                    ("clasificacion_regalias", ChoicesDropdownFilter), HomologadoCUIPO, RecursoEnElCorte)
     search_fields = ("codigo", "nombre")
     list_select_related = ("clasificacion_siifweb",)
-    fields = ("tipo", "codigo", "nombre", "clasificacion_siifweb", "clasificacion_regalias")
+    fields = ("tipo", "codigo", "nombre", "clasificacion_siifweb", "clasificacion_regalias", "incluida_suifp")
     radio_fields = {"tipo": admin.HORIZONTAL}
     conditional_fields = {"codigo": "tipo == 'siifweb'", "clasificacion_siifweb": "tipo == 'siifweb'",
-                          "clasificacion_regalias": "tipo == 'regalias'"}
+                          "clasificacion_regalias": "tipo == 'regalias'", "incluida_suifp": "tipo == 'regalias'"}
 
     COLUMNAS_CUIPO = ("homologado", "fuente_cuipo")
 
@@ -1573,6 +1574,11 @@ class FuenteAdmin(ModelAdmin):
         if obj.tipo == Fuente.Tipo.SIIFWEB:
             return obj.clasificacion_siifweb or "Sin clasificar"
         return obj.get_clasificacion_regalias_display() or "-"
+
+    @display(description="Incluida SUIFP", boolean=True, ordering="incluida_suifp")
+    def incluida(self, obj):
+        # Solo las de regalias se marcan
+        return obj.incluida_suifp if obj.tipo == Fuente.Tipo.REGALIAS else None
 
     def get_queryset(self, request):
         from cuipo.derivacion import vigencia_de_trabajo

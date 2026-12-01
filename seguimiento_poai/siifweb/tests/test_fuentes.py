@@ -4,10 +4,12 @@ Una sola tabla (siifweb.Fuente) para las fuentes SIIFWEB, las de regalias y las 
 fuente es de un solo tipo y lleva solo lo de su tipo: las SIIFWEB, su codigo y su clasificacion
 SIIFWEB (ICDE, ICLD, SGP...); las de regalias, su clasificacion de regalias; las otras, nada. En la
 matriz de regalias, la de regalias suma en la columna de su clasificacion, la SIIFWEB en Valor otros
-y la de otro tipo en Valor otras fuentes no SUIFP.
+y la de otro tipo en Valor otras fuentes no SUIFP. Las de regalias se marcan "Incluida SUIFP"
+(30/11/2026, informativo).
 """
 import importlib
 
+from django.apps import apps as django_apps
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
@@ -20,6 +22,7 @@ from siifweb.models import ClasificacionFuenteSiifweb, Fuente
 
 T, C = Fuente.Tipo, Fuente.ClasificacionRegalias
 datos_clasificacion = importlib.import_module("siifweb.migrations.0033_datos_clasificacion_fuentes")
+datos_suifp = importlib.import_module("siifweb.migrations.0038_datos_incluida_suifp")
 
 
 class UnSoloTipoConLoSuyo(TestCase):
@@ -63,6 +66,49 @@ class UnSoloTipoConLoSuyo(TestCase):
         self.assertEqual([str(f) for f in (siifweb, regalias)], ["17 - ICLD", "SGR - Asignaciones directas"])
 
 
+class IncluidaSuifp(TestCase):
+    """Como en GESPROY (30/11/2026): solo en las de regalias, nunca en las de Otras fuentes no SUIFP, y
+    sin cambiar la columna de la matriz."""
+
+    def guardar_y_fallar(self, **campos):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Fuente.objects.create(nombre="Una fuente", incluida_suifp=True, **campos)
+
+    def test_la_base_solo_la_acepta_en_las_de_regalias(self):
+        self.guardar_y_fallar(tipo=T.SIIFWEB, codigo="97")
+        self.guardar_y_fallar(tipo=T.OTRA)
+        self.guardar_y_fallar(tipo=T.REGALIAS, clasificacion_regalias=C.NO_SUIFP)
+        propios = Fuente.objects.create(nombre="Propios", tipo=T.REGALIAS, clasificacion_regalias=C.OTROS,
+                                        incluida_suifp=True)
+        self.assertTrue(propios.incluida_suifp)
+
+    def test_clean_la_quita_fuera_de_regalias_y_avisa_en_no_suifp(self):
+        otra = Fuente(nombre="X", tipo=T.OTRA, incluida_suifp=True)
+        otra.clean()
+        self.assertFalse(otra.incluida_suifp)
+        with self.assertRaises(ValidationError) as error:
+            Fuente(nombre="X", tipo=T.REGALIAS, clasificacion_regalias=C.NO_SUIFP, incluida_suifp=True).clean()
+        self.assertEqual(error.exception.message_dict["incluida_suifp"],
+                         ["Una fuente de Otras fuentes no SUIFP no puede estar incluida en SUIFP."])
+
+    def test_no_cambia_la_columna_de_la_matriz(self):
+        for clasificacion in (C.SGR, C.NACION, C.OTROS):
+            fuente = Fuente(nombre="X", tipo=T.REGALIAS, clasificacion_regalias=clasificacion, incluida_suifp=True)
+            self.assertEqual(fuente.columna_regalias, clasificacion)
+
+    def test_la_migracion_marca_propios_incluidos_en_suifp(self):
+        propios = Fuente.objects.create(nombre=datos_suifp.NOMBRE, tipo=T.REGALIAS, clasificacion_regalias=C.OTROS)
+        otra = Fuente.objects.create(nombre="Propios NO incluidos en SUIFP", tipo=T.REGALIAS,
+                                     clasificacion_regalias=C.NO_SUIFP)
+        datos_suifp.marcar(django_apps, None)
+        propios.refresh_from_db()
+        otra.refresh_from_db()
+        self.assertEqual((propios.incluida_suifp, otra.incluida_suifp), (True, False))
+        datos_suifp.desmarcar(django_apps, None)
+        propios.refresh_from_db()
+        self.assertFalse(propios.incluida_suifp)
+
+
 class LasClasificacionesDelEquipo(TestCase):
     def test_estan_las_siete_y_el_archivo_trae_72_fuentes(self):
         self.assertEqual(sorted(ClasificacionFuenteSiifweb.objects.values_list("nombre", flat=True)),
@@ -94,6 +140,22 @@ class ElAdmin(TestCase):
         self.assertEqual(respuesta.status_code, 302)
         fuente = Fuente.objects.get(nombre="SGR - Asignaciones directas")
         self.assertEqual((fuente.codigo, fuente.tipo, fuente.clasificacion_regalias), (None, T.REGALIAS, C.SGR))
+
+    def test_la_de_regalias_se_marca_incluida_suifp(self):
+        formulario = self.client.get(reverse("admin:siifweb_fuente_add"))
+        self.assertContains(formulario, 'name="incluida_suifp"')
+        self.assertContains(formulario, "Incluida SUIFP")
+        respuesta = self.client.post(reverse("admin:siifweb_fuente_add"), {
+            "tipo": T.REGALIAS, "codigo": "", "nombre": "Propios incluidos en SUIFP", "clasificacion_siifweb": "",
+            "clasificacion_regalias": C.OTROS, "incluida_suifp": "on"})
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertTrue(Fuente.objects.get(nombre="Propios incluidos en SUIFP").incluida_suifp)
+        respuesta = self.client.post(reverse("admin:siifweb_fuente_add"), {
+            "tipo": T.REGALIAS, "codigo": "", "nombre": "Propios NO incluidos", "clasificacion_siifweb": "",
+            "clasificacion_regalias": C.NO_SUIFP, "incluida_suifp": "on"})
+        self.assertContains(respuesta, "Una fuente de Otras fuentes no SUIFP no puede estar incluida en SUIFP.")
+        listado = self.client.get(reverse("admin:siifweb_fuente_changelist"))
+        self.assertIn("incluida", listado.context["cl"].list_display)
 
     def test_una_siifweb_sin_codigo_no_se_guarda(self):
         respuesta = self.client.post(reverse("admin:siifweb_fuente_add"), {

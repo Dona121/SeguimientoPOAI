@@ -45,6 +45,7 @@ exige un solo tipo con sus campos.
 | tipo | CharField(choices) | siifweb / regalias / otra |
 | clasificacion_siifweb | FK → ClasificacionFuenteSiifweb, null | solo en las SIIFWEB (ICDE, ICLD, SGP...); la asigna el equipo |
 | clasificacion_regalias | CharField(choices), blank | sgr / nacion / otros / no_suifp; obligatoria en las de regalias, vacia en las demas |
+| incluida_suifp | BooleanField, default False | "Incluida SUIFP" (30/11/2026), como en GESPROY. Solo en las de regalias y nunca con no_suifp (restriccion `fuente_incluida_suifp_solo_regalias`). Informativo: la columna de la matriz sale de la clasificacion |
 
 ### ClasificacionFuenteSiifweb
 | campo | tipo | nota |

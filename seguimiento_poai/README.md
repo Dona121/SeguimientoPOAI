@@ -897,6 +897,9 @@ en `docs/PLAN_REGALIAS_CONSOLIDACION.md`. Desde el 27/11/2026 esta en la rama `r
     otros, otras no SUIFP), el total y el indicador MGA. Lo registra en el historial. La fuente
     de regalias suma en su clasificacion; la SIIFWEB, en otros; la de otro tipo, en otras no SUIFP.
   - Las fuentes las mantiene el equipo en Configuracion -> Fuentes; el rol Regalias solo las ve.
+    Las de regalias llevan la casilla **Incluida SUIFP** (como en GESPROY, donde las fuentes que no
+    son de regalias se marcan si hacen parte del SUIFP). Es informativa: la columna de la matriz
+    sale de la clasificacion, y una de "Otras fuentes no SUIFP" no se puede marcar.
 - **Contratos:** el boton "Contratos" del formulario del proyecto, o la carpeta junto al BPIN en
   las listas, abre los contratos del proyecto (el principal primero) y deja agregar uno. Un
   contrato nuevo pone al dia los datos de contrato del proyecto. En el departamento, la
