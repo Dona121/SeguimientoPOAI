@@ -237,10 +237,17 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
     ORDEN_POR_COLUMNA = {
         "proyecto": (("bpin", "BPIN"),),
         "estado": (("estado", "Estado"),),
-        "valores": (("valor_total", "Total"), ("valor_sgr", "SGR")),
+        "valores": (("valor_total", "Total"), ("valor_sgr", "SGR"), ("valor_nacion", "Nación"),
+                    ("valor_otros", "Otros"), ("valor_otras_no_suifp", "Otras no SUIFP")),
         "avance": (("avance_fisico", "Físico"), ("avance_financiero", "Financiero")),
         "fechas": (("fecha_aprobacion", "Aprobación"), ("horizonte", "Horizonte"), ("fecha_corte", "Corte")),
     }
+    # El total y los valores por clasificacion de fuente (30/11/2026: todas, para ver que proyectos
+    # tienen cuales). El total sale si lo hay; cada clasificacion, solo con valor
+    VALORES_DE_LA_LISTA = tuple(
+        (campo, corto, ProyectoRegalias._meta.get_field(campo).verbose_name) for campo, corto in (
+            ("valor_total", "Total"), ("valor_sgr", "SGR"), ("valor_nacion", "Nación"), ("valor_otros", "Otros"),
+            ("valor_otras_no_suifp", "Otras no SUIFP")))
     # Las fechas de cada proyecto, en el orden en que ocurren y en dos columnas de cuatro
     FECHAS_DE_LA_LISTA = tuple(
         (campo, corto, ProyectoRegalias._meta.get_field(campo).verbose_name) for campo, corto in (
@@ -256,7 +263,8 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
         # La carpeta abre los contratos del proyecto, a quien los puede ver
         carpeta = ("contratos_link",) if self.has_ver_contratos_permission(request) else ()
         return ("bpin", *carpeta, "nombre_corto", self.columna_entidad, "estado", "valor_total", "valor_sgr",
-                "avance_fisico", "avance_financiero", "fecha_aprobacion", "horizonte", "fecha_corte")
+                "valor_nacion", "valor_otros", "valor_otras_no_suifp", "avance_fisico", "avance_financiero",
+                "fecha_aprobacion", "horizonte", "fecha_corte")
 
     def datos_de_la_lista(self, request, cl, proyectos):
         ids = [p.pk for p in proyectos]
@@ -282,7 +290,12 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
             p.principal = principales.get(p.pk)
             if self.columna_entidad == "entidad_ejecutora":
                 p.municipios_texto = nombres_cortos([m.nombre for m in p.municipios.all()])
-            p.total, p.sgr = _pesos_enteros(p.valor_total), _pesos_enteros(p.valor_sgr)
+            p.valores = []
+            for campo, corto, nombre in self.VALORES_DE_LA_LISTA:
+                valor = getattr(p, campo)
+                # El total si lo hay; cada clasificacion solo con valor, sin el cero
+                if valor or (campo == "valor_total" and valor is not None):
+                    p.valores.append((corto, nombre, _pesos_enteros(valor)))
             p.vencido = bool(p.horizonte and p.horizonte < hoy
                              and (p.estado is None or p.estado.codigo in self.SIN_TERMINAR))
             p.fechas = fechas_en_columnas(p, self.FECHAS_DE_LA_LISTA)

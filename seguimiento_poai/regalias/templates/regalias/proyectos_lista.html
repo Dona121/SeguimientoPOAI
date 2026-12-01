@@ -42,8 +42,7 @@ de siifweb/lista/; aqui van las columnas. Datos en ProyectoRegaliasAdmin.datos_d
   </td>
   <td class="valores">
     <dl class="pares">
-      {% if p.total %}<dt>Total</dt><dd>{{ p.total }}</dd>{% endif %}
-      {% if p.sgr %}<dt>SGR</dt><dd>{{ p.sgr }}</dd>{% endif %}
+      {% for corto, nombre, valor in p.valores %}<dt title="{{ nombre }}">{{ corto }}</dt><dd>{{ valor }}</dd>{% endfor %}
     </dl>
   </td>
   <td class="avance">

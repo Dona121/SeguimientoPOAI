@@ -1430,3 +1430,18 @@ GESPROY las fuentes que no son de regalias se marcan con Si cuando hacen parte d
 - que no cambia la columna de la matriz;
 - la migracion de datos;
 - el formulario (marcar, y el error en "Otras fuentes no SUIFP") y la columna de la lista.
+
+## 46. Lista de regalias: todos los valores por clasificacion (30 de noviembre)
+
+Pedido del usuario: la columna Valores de la lista de proyectos de regalias mostraba el total y el
+SGR. Ahora muestra tambien Nacion, Otros y Otras no SUIFP, para ver que proyectos tienen cuales.
+
+- El total sale si el proyecto lo tiene. Cada clasificacion sale solo con valor: sin el cero, que
+  queda en las que no usa un proyecto con programacion. El SGR en cero ya no sale.
+- Cada etiqueta lleva el nombre completo del campo al pasar el mouse ("Valor otras fuentes no
+  SUIFP").
+- El encabezado ordena tambien por Nacion, Otros y Otras no SUIFP.
+- `ProyectoRegaliasAdmin.VALORES_DE_LA_LISTA` y `regalias/proyectos_lista.html`.
+
+**Pruebas.** `regalias/tests/test_lista_proyectos.py`: las clasificaciones que salen (sin las que
+estan en cero), la etiqueta y el orden.

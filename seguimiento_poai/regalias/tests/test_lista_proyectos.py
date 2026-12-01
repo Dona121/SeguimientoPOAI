@@ -67,6 +67,20 @@ class LaTabla(TestCase):
         self.assertNotContains(respuesta, "Pagado")
         self.assertNotContains(respuesta, "Calificación")
 
+    def test_los_valores_por_clasificacion_solo_los_que_tiene(self):
+        """30/11/2026: todas las clasificaciones, para ver que proyectos tienen cuales."""
+        con_valores(self.terminado, valor_total=Decimal("700"), valor_sgr=Decimal(0), valor_nacion=Decimal("400"),
+                    valor_otros=Decimal("200"), valor_otras_no_suifp=Decimal("100"))
+        respuesta = self.client.get(LISTA, {"estado": "todos"})
+        filas = {p.pk: p for p in respuesta.context["proyectos"]}
+        self.assertEqual([corto for corto, *_ in filas[self.terminado.pk].valores],
+                         ["Total", "Nación", "Otros", "Otras no SUIFP"])            # sin el SGR en cero
+        self.assertEqual([corto for corto, *_ in filas[self.via.pk].valores], ["Total", "SGR"])
+        self.assertContains(respuesta, '<dt title="Valor otras fuentes no SUIFP">Otras no SUIFP</dt><dd>$ 100</dd>',
+                            html=True)
+        self.assertEqual([e["nombre"] for e in respuesta.context["orden"]["valores"]],
+                         ["Total", "SGR", "Nación", "Otros", "Otras no SUIFP"])
+
     def test_las_fechas_van_en_dos_columnas_y_solo_las_que_hay(self):
         respuesta = self.client.get(LISTA)
         via = next(p for p in respuesta.context["proyectos"] if p.pk == self.via.pk)
