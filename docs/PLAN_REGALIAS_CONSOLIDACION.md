@@ -15,6 +15,10 @@ construirán sobre la tabla de proyectos de este plan.
 
 ### Estado al 28 de noviembre de 2026 y cómo retomar
 
+> **1/12/2026:** seguimiento físico de los proyectos: un reporte por proyecto, vigencia y mes, con el
+> avance acumulado de cada indicador programado frente a su meta y las evidencias (pantalla
+> Seguimiento físico del proyecto, `regalias/seguimiento.py`; `docs/CAMBIOS_2026-10.md` §47).
+>
 > **30/11/2026 (después):** la programación financiera de regalías ya no va por producto: el equipo
 > determinó que no hace falta (`docs/CAMBIOS_2026-10.md` §44). La llave es proyecto, vigencia,
 > entidad aportante y fuente. Lo que este plan dice de la financiera "por producto" es la versión

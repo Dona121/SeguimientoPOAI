@@ -1,0 +1,28 @@
+{% comment %}
+Las filas para cargar evidencias (descripcion y archivo) de regalias/seguimiento_fisico.html. "Otra
+evidencia" agrega una fila desde empty_form y sube TOTAL_FORMS. Recibe formset.
+{% endcomment %}
+{{ formset.management_form }}
+{% if formset.non_form_errors %}<div class="error">{{ formset.non_form_errors|join:" " }}</div>{% endif %}
+<div class="evidencias-filas" data-prefijo="{{ formset.prefix }}">
+  {% for f in formset %}
+  <div class="evidencia-fila">
+    {% for campo in f.visible_fields %}
+    <div class="campo{% if campo.errors %} con-error{% endif %}">
+      <label for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+      {{ campo }}
+      {% if campo.errors %}<div class="error">{{ campo.errors|join:" " }}</div>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</div>
+<template id="vacia-{{ formset.prefix }}">
+  <div class="evidencia-fila">
+    {% for campo in formset.empty_form.visible_fields %}
+    <div class="campo"><label for="{{ campo.id_for_label }}">{{ campo.label }}</label>{{ campo }}</div>
+    {% endfor %}
+  </div>
+</template>
+<button type="button" class="boton gris otra" data-prefijo="{{ formset.prefix }}">
+  <span class="material-symbols-outlined" style="font-size:18px">add</span>Otra evidencia</button>

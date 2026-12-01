@@ -1,0 +1,25 @@
+{% comment %}
+El avance acumulado de cada indicador programado, con su meta, de regalias/seguimiento_fisico.html. Un
+bloque por vigencia: al agregar se ve el de la vigencia elegida; al cambiar hay uno solo. Recibe form
+(regalias.seguimiento.SeguimientoForm).
+{% endcomment %}
+{% for vigencia, visible, filas in form.bloques %}
+<div class="bloque-vigencia" data-vigencia="{{ vigencia }}"{% if not visible %} hidden{% endif %}>
+  {% for indicador, meta, casilla in filas %}
+  <div class="indicador">
+    <div>
+      <div class="nombre">{{ indicador.codigo }} - {{ indicador.nombre }}</div>
+      <div class="meta">Meta {{ vigencia }}: {{ meta }}{% if indicador.unidad_medida %} {{ indicador.unidad_medida }}{% endif %}</div>
+    </div>
+    <div class="campo{% if casilla.errors %} con-error{% endif %}">
+      <label for="{{ casilla.id_for_label }}">Avance{% if indicador.unidad_medida %} ({{ indicador.unidad_medida }}){% endif %} *</label>
+      {{ casilla }}
+      {% if casilla.errors %}<div class="error">{{ casilla.errors|join:" " }}</div>{% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% empty %}
+<p class="nota">La vigencia no tiene indicadores programados.</p>
+{% endfor %}
+{% if not form.instance.pk %}<p class="nota bloque-vigencia" data-vigencia=""{% if form.vigencia.value %} hidden{% endif %}>Elija la vigencia para ver sus indicadores.</p>{% endif %}

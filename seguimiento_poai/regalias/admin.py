@@ -29,7 +29,9 @@ from . import cargas, excel, programacion, servicios
 from .models import (CambioProyectoRegalias, CargaRegalias, ClasificacionRegalias, ComentarioProyectoRegalias,
                      ContratoRegalias, EntidadEjecutora, EstadoProyectoRegalias,
                      ProgramacionFinancieraRegalias, ProgramacionFisicaRegalias, ProyectoDepartamento,
-                     ProyectoDescentralizada, ProyectoMunicipio, ProyectoRegalias, ResponsableGesproy)
+                     ProyectoDescentralizada, ProyectoMunicipio, ProyectoRegalias, ResponsableGesproy,
+                     SeguimientoFisicoRegalias)
+from .seguimiento import SeguimientoFisicoMixin
 
 # El admin de cada clasificacion, para enlazar un proyecto desde el historial
 PROXY_DE = {
@@ -182,7 +184,8 @@ DE_LA_PROGRAMACION = ("fuentes", "valor_sgr", "valor_nacion", "valor_otros", "va
                       "valor_total", "indicadores_mga")
 
 
-class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, ComentariosDelProyectoMixin, ModelAdmin):
+class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, ComentariosDelProyectoMixin,
+                            SeguimientoFisicoMixin, ModelAdmin):
     """Lo comun a las tres hojas de la matriz. Cada proxy fija su clasificacion.
 
     Las tres muestran todos los campos: los de las tres hojas son editables en cualquiera.
@@ -197,7 +200,7 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
     # Los BPIN mas nuevos primero (decision del usuario, 28/11/2026)
     ordering = ("-bpin",)
     autocomplete_fields = ("sector", "dependencia", "entidad_ejecutora", "municipios", "responsables_cargue")
-    actions_detail = ("programacion", "contratos", "comentarios", "historial")
+    actions_detail = ("programacion", "seguimiento_fisico", "contratos", "comentarios", "historial")
     readonly_fields = DE_LA_PROGRAMACION + CALCULADOS
     columna_entidad = "dependencia"
     fieldsets = (
@@ -272,6 +275,12 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
         cuantos = dict(ContratoRegalias.objects.filter(proyecto_id__in=ids).values("proyecto_id")
                        .annotate(n=Count("pk")).values_list("proyecto_id", "n"))
         principales = {c.proyecto_id: c for c in ContratoRegalias.objects.filter(proyecto_id__in=ids, es_principal=True)}
+        # El icono del seguimiento fisico, con el ultimo mes reportado, a quien lo puede ver
+        ver_seguimiento = self.has_ver_seguimiento_permission(request)
+        ultimos = {}
+        if ver_seguimiento:
+            for s in SeguimientoFisicoRegalias.objects.filter(proyecto_id__in=ids).order_by("vigencia", "mes"):
+                ultimos[s.proyecto_id] = s
         # Los indicadores con lo programado en cada vigencia, a quien puede ver la programacion fisica
         ver_indicadores = request.user.has_perm("regalias.view_programacionfisicaregalias")
         programado = {}
@@ -288,6 +297,8 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
             p.n_contratos = cuantos.get(p.pk, 0)
             p.url_contratos = reverse("admin:%s_%s_contratos" % info, args=(p.pk,)) if ver_contratos else ""
             p.principal = principales.get(p.pk)
+            p.url_seguimiento = reverse("admin:%s_%s_seguimiento_fisico" % info, args=(p.pk,)) if ver_seguimiento else ""
+            p.ultimo_seguimiento = ultimos.get(p.pk)
             if self.columna_entidad == "entidad_ejecutora":
                 p.municipios_texto = nombres_cortos([m.nombre for m in p.municipios.all()])
             p.valores = []
@@ -417,6 +428,15 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
 
     def despues_de_guardar_pf(self, request, proyecto):
         servicios.guardar_proyecto(proyecto, usuario=request.user, origen=CambioProyectoRegalias.Origen.PROGRAMACION)
+
+    # -- Seguimiento fisico (1/12/2026): cada mes, el avance de los indicadores frente a su meta y las
+    # evidencias (regalias/seguimiento.py)
+
+    @action(description="Seguimiento físico", url_path="seguimiento-fisico", icon="monitoring",
+            permissions=["ver_seguimiento"])
+    def seguimiento_fisico(self, request, object_id):
+        """Un seguimiento por vigencia y mes, con el avance acumulado de cada indicador y sus evidencias."""
+        return self.pagina_de_seguimiento(request, object_id)
 
     # -- Comentarios: la pantalla compartida con convocatorias (siifweb/comentarios_admin.py). Los que
     # deja la importacion de la matriz no tienen autor.

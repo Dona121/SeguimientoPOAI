@@ -11,11 +11,12 @@ tabla y se distinguen por la clasificacion. Ver PLAN_REGALIAS_CONSOLIDACION.md.
 from datetime import timedelta
 
 from django.conf import settings
+from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
 
 from siifweb.models import (DependenciaResponsable, EntidadAportante, Fechas, Fuente, IndicadorCatalogo, Municipio,
-                            SectorMGA, listado_vigencias_metas)
+                            SectorMGA, listado_vigencias, listado_vigencias_metas)
 
 
 class ClasificacionRegalias(Fechas):
@@ -409,9 +410,9 @@ class CambioProyectoRegalias(Fechas):
 # otras. Las que eran de regalias (FuenteSGR) pasaron alla como tipo "regalias", con su clasificacion.
 
 
-def _valor_programado():
+def _valor_programado(nombre="Valor", **opciones):
     # Como la programacion financiera de SIIFWEB: 20 digitos, 15 enteros y 5 decimales
-    return models.DecimalField(max_digits=20, decimal_places=5, verbose_name="Valor")
+    return models.DecimalField(max_digits=20, decimal_places=5, verbose_name=nombre, **opciones)
 
 
 class ProgramacionFinancieraRegalias(Fechas):
@@ -461,3 +462,98 @@ class ProgramacionFisicaRegalias(Fechas):
 
     def __str__(self):
         return f"{self.proyecto.bpin} - {self.vigencia} - {self.indicador.codigo}: {self.valor}"
+
+
+# ---------- Seguimiento fisico (1/12/2026) ----------
+# Lo que reporta cada proyecto por mes: el avance de cada indicador frente a su meta de la programacion
+# fisica, con las evidencias. Se escribe en la pantalla Seguimiento fisico del proyecto
+# (regalias.seguimiento); no toca el avance fisico del proyecto, que sigue llegando con CG-carga.
+
+class Mes(models.IntegerChoices):
+    ENERO = 1, "Enero"
+    FEBRERO = 2, "Febrero"
+    MARZO = 3, "Marzo"
+    ABRIL = 4, "Abril"
+    MAYO = 5, "Mayo"
+    JUNIO = 6, "Junio"
+    JULIO = 7, "Julio"
+    AGOSTO = 8, "Agosto"
+    SEPTIEMBRE = 9, "Septiembre"
+    OCTUBRE = 10, "Octubre"
+    NOVIEMBRE = 11, "Noviembre"
+    DICIEMBRE = 12, "Diciembre"
+
+
+class SeguimientoFisicoRegalias(Fechas):
+    """El reporte de un proyecto en un mes de una vigencia: uno solo por proyecto, vigencia y mes. El
+    avance va por indicador (AvanceIndicadorRegalias) y los soportes en EvidenciaSeguimientoRegalias."""
+    proyecto = models.ForeignKey(ProyectoRegalias, on_delete=models.CASCADE, related_name="seguimientos_fisicos",
+                                 verbose_name="Proyecto")
+    vigencia = models.IntegerField(choices=listado_vigencias, verbose_name="Vigencia del reporte")
+    mes = models.IntegerField(choices=Mes.choices, verbose_name="Mes del reporte")
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name="seguimientos_regalias", verbose_name="Usuario")
+
+    class Meta:
+        verbose_name = "Seguimiento físico de regalías"
+        verbose_name_plural = "Seguimiento físico de regalías"
+        ordering = ("proyecto__bpin", "-vigencia", "-mes")
+        constraints = [models.UniqueConstraint(fields=["proyecto", "vigencia", "mes"],
+                                               name="seguimiento_fisico_regalias_por_mes")]
+
+    def __str__(self):
+        return f"{self.proyecto.bpin} - {self.periodo}"
+
+    @property
+    def periodo(self):
+        return f"{self.get_mes_display()} {self.vigencia}"
+
+
+class AvanceIndicadorRegalias(Fechas):
+    """El avance fisico de un indicador en un seguimiento, en la unidad del indicador. Acumulado en la
+    vigencia (decision del usuario, 1/12/2026): se compara directo con la meta de la programacion fisica
+    de esa vigencia. Solo los indicadores programados en la vigencia del seguimiento."""
+    seguimiento = models.ForeignKey(SeguimientoFisicoRegalias, on_delete=models.CASCADE, related_name="avances",
+                                    verbose_name="Seguimiento")
+    indicador = models.ForeignKey(IndicadorCatalogo, on_delete=models.PROTECT, related_name="avances_regalias",
+                                  verbose_name="Indicador")
+    avance_fisico = _valor_programado("Avance físico", validators=[MinValueValidator(0)])
+
+    class Meta:
+        verbose_name = "Avance de un indicador"
+        verbose_name_plural = "Avances de los indicadores"
+        ordering = ("seguimiento", "indicador__codigo")
+        constraints = [models.UniqueConstraint(fields=["seguimiento", "indicador"],
+                                               name="avance_indicador_regalias_unico")]
+
+    def __str__(self):
+        return f"{self.seguimiento} - {self.indicador.codigo}: {self.avance_fisico}"
+
+
+def ruta_evidencia(instancia, nombre):
+    """regalias/evidencias/<bpin>/<vigencia>-<mes>/<archivo>: las evidencias de cada proyecto juntas en el
+    bucket. El almacenamiento limpia el nombre (sin tildes ni enes)."""
+    seguimiento = instancia.seguimiento
+    return f"regalias/evidencias/{seguimiento.proyecto.bpin}/{seguimiento.vigencia}-{seguimiento.mes:02d}/{nombre}"
+
+
+class EvidenciaSeguimientoRegalias(Fechas):
+    """Un archivo que soporta un seguimiento fisico. Un mismo archivo no se carga dos veces en el
+    proyecto, ni por nombre ni por contenido (el hash): lo revisa regalias.seguimiento al cargarlo."""
+    seguimiento = models.ForeignKey(SeguimientoFisicoRegalias, on_delete=models.CASCADE, related_name="evidencias",
+                                    verbose_name="Seguimiento")
+    descripcion = models.TextField(verbose_name="Descripción de la evidencia")
+    evidencia = models.FileField(upload_to=ruta_evidencia, max_length=255, verbose_name="Evidencia")
+    # El nombre con que se cargo: el del almacenamiento queda limpio y puede llevar un sufijo
+    nombre_archivo = models.CharField(max_length=255, verbose_name="Nombre del archivo")
+    hash = models.CharField(max_length=64, verbose_name="Hash del archivo")
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name="evidencias_regalias", verbose_name="Usuario")
+
+    class Meta:
+        verbose_name = "Evidencia del seguimiento físico"
+        verbose_name_plural = "Evidencias del seguimiento físico"
+        ordering = ("seguimiento", "pk")
+
+    def __str__(self):
+        return f"{self.seguimiento} - {self.nombre_archivo}"

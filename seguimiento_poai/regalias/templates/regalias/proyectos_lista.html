@@ -23,6 +23,12 @@ de siifweb/lista/; aqui van las columnas. Datos en ProyectoRegaliasAdmin.datos_d
           {% if p.n_contratos %}{{ p.n_contratos }} contrato{{ p.n_contratos|pluralize }}{% else %}Sin contratos{% endif %}
         </a>
       {% endif %}
+      {% if p.url_seguimiento %}
+        <a href="{{ p.url_seguimiento }}" class="carpeta" title="Seguimiento físico{% if p.ultimo_seguimiento %}: último reporte {{ p.ultimo_seguimiento.periodo }}{% endif %}">
+          <span class="material-symbols-outlined">monitoring</span>
+          {% if p.ultimo_seguimiento %}{{ p.ultimo_seguimiento.get_mes_display|slice:":3" }} {{ p.ultimo_seguimiento.vigencia }}{% else %}Sin seguimiento{% endif %}
+        </a>
+      {% endif %}
     </div>
     <a href="{{ p.url }}" class="nombre" title="{{ p.nombre }}">{{ p.nombre }}</a>
     {% if p.entidad or p.sector %}

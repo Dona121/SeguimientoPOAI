@@ -1,0 +1,380 @@
+"""La pantalla Seguimiento fisico de cada proyecto (ProyectoRegaliasAdmin.seguimiento_fisico, 1/12/2026).
+
+Se abre con el icono de la lista o con el boton del formulario. Un seguimiento por proyecto, vigencia
+y mes, con el avance acumulado de cada indicador programado en la vigencia (en su unidad, frente a su
+meta) y las evidencias; ninguna evidencia se carga dos veces en el proyecto, ni por nombre ni por
+contenido.
+"""
+import hashlib
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
+from django.core.files.base import ContentFile
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import IntegrityError, transaction
+from django.test import TestCase
+from django.urls import reverse
+
+from regalias.models import AvanceIndicadorRegalias as Avance
+from regalias.models import EvidenciaSeguimientoRegalias as Evidencia
+from regalias.models import ProgramacionFisicaRegalias
+from regalias.models import SeguimientoFisicoRegalias as Seguimiento
+from siifweb.models import IndicadorCatalogo, ProductoCatalogo, UnidadMedida
+
+from .fabricas import DEPARTAMENTO, MUNICIPIO, proyecto, usuario_de
+
+ROL = "Regalías"
+
+
+def url(p, hoja="proyectodepartamento"):
+    return reverse(f"admin:regalias_{hoja}_seguimiento_fisico", args=[p.pk])
+
+
+def archivo(nombre="acta.pdf", contenido=b"acta de obra"):
+    return SimpleUploadedFile(nombre, contenido, content_type="application/pdf")
+
+
+def filas(prefijo, evidencias):
+    datos = {f"{prefijo}-TOTAL_FORMS": len(evidencias) or 1, f"{prefijo}-INITIAL_FORMS": 0}
+    for i, (descripcion, f) in enumerate(evidencias):
+        datos[f"{prefijo}-{i}-descripcion"] = descripcion
+        if f is not None:
+            datos[f"{prefijo}-{i}-evidencia"] = f
+    return datos
+
+
+def indicador(codigo, nombre, unidad="Kilómetros"):
+    producto = ProductoCatalogo.objects.get_or_create(codigo=codigo[:7], defaults={"nombre": f"Producto {codigo[:7]}"})[0]
+    return IndicadorCatalogo.objects.create(codigo=codigo, nombre=nombre, producto=producto,
+                                            unidad_medida=UnidadMedida.objects.get_or_create(nombre=unidad)[0])
+
+
+def programar(p, vigencia, ind, meta):
+    ProgramacionFisicaRegalias.objects.create(proyecto=p, vigencia=vigencia, indicador=ind, valor=Decimal(meta))
+
+
+def agregar(vigencia=2026, mes=10, avances=None, evidencias=()):
+    """avances: {indicador: texto}; sin ellos, los dos de 2026 de ConElRol."""
+    datos = {"accion": "agregar", "nuevo-vigencia": vigencia, "nuevo-mes": mes, **filas("nuevo-ev", evidencias)}
+    for ind, avance in (avances if avances is not None else {}).items():
+        datos[f"nuevo-avance_{vigencia}_{ind.pk}"] = avance
+    return datos
+
+
+def cargar(s, *evidencias):
+    return {"accion": "evidencias", "id": s.pk, **filas(f"ev{s.pk}", evidencias)}
+
+
+def seguimiento(p, vigencia=2026, mes=9, avances=None):
+    s = Seguimiento.objects.create(proyecto=p, vigencia=vigencia, mes=mes)
+    for ind, avance in (avances or {}).items():
+        Avance.objects.create(seguimiento=s, indicador=ind, avance_fisico=Decimal(avance))
+    return s
+
+
+def evidencia(s, nombre, contenido):
+    e = Evidencia(seguimiento=s, descripcion="Registro fotográfico", nombre_archivo=nombre,
+                  hash=hashlib.sha256(contenido).hexdigest())
+    e.evidencia.save(nombre, ContentFile(contenido), save=False)
+    e.save()
+    return e
+
+
+class ConElRol(TestCase):
+    """Un proyecto con dos indicadores en 2026 y uno en 2025, y otro proyecto con el mismo de 2026."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = usuario_de(ROL, "regalias")
+        cls.proyecto = proyecto("2025000050001", DEPARTAMENTO)
+        cls.otro = proyecto("2025000050002", DEPARTAMENTO)
+        cls.via = indicador("2402114", "Vía urbana mejorada")
+        cls.puente = indicador("2402041", "Puente construido", "Número")
+        programar(cls.proyecto, 2026, cls.via, "20")
+        programar(cls.proyecto, 2026, cls.puente, "2")
+        programar(cls.proyecto, 2025, cls.via, "8")
+        programar(cls.otro, 2026, cls.via, "10")
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+
+    def post(self, datos, p=None, **kwargs):
+        return self.client.post(url(p or self.proyecto), datos, **kwargs)
+
+    def avances_2026(self, via="12.5", puente="1"):
+        return {self.via: via, self.puente: puente}
+
+
+class Agregar(ConElRol):
+    def test_agrega_el_seguimiento_con_los_avances_y_las_evidencias(self):
+        respuesta = self.post(agregar(avances=self.avances_2026(),
+                                      evidencias=[("Acta de avance", archivo("Acta de avance.pdf", b"acta")),
+                                                  ("Fotos", archivo("fotos.zip", b"fotos"))]), follow=True)
+        self.assertContains(respuesta, "Seguimiento de Octubre 2026 agregado con 2 evidencias.")
+        s = Seguimiento.objects.get(proyecto=self.proyecto)
+        self.assertEqual((s.vigencia, s.mes, s.usuario), (2026, 10, self.usuario))
+        self.assertEqual({a.indicador: a.avance_fisico for a in s.avances.all()},
+                         {self.via: Decimal("12.5"), self.puente: Decimal(1)})
+        evidencias = list(s.evidencias.order_by("pk"))
+        self.assertEqual([e.nombre_archivo for e in evidencias], ["Acta de avance.pdf", "fotos.zip"])
+        self.assertEqual(evidencias[0].hash, hashlib.sha256(b"acta").hexdigest())
+        self.assertEqual(evidencias[0].usuario, self.usuario)
+        # En la carpeta del proyecto y del mes, con el nombre limpio
+        self.assertEqual(evidencias[0].evidencia.name, "regalias/evidencias/2025000050001/2026-10/Acta_de_avance.pdf")
+        with evidencias[0].evidencia.open("rb") as f:
+            self.assertEqual(f.read(), b"acta")
+
+    def test_tambien_sin_evidencias(self):
+        self.post(agregar(avances=self.avances_2026(), evidencias=[("", None)]))
+        self.assertEqual(Seguimiento.objects.get(proyecto=self.proyecto).evidencias.count(), 0)
+
+    def test_los_indicadores_son_los_de_la_vigencia_elegida(self):
+        self.post(agregar(2025, 12, avances={self.via: "8"}))
+        s = Seguimiento.objects.get(proyecto=self.proyecto)
+        self.assertEqual([(a.indicador, a.avance_fisico) for a in s.avances.all()], [(self.via, Decimal(8))])
+
+    def test_cada_indicador_de_la_vigencia_lleva_su_avance(self):
+        respuesta = self.post(agregar(avances={self.via: "12.5"}))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.context["nuevo"].errors[f"avance_2026_{self.puente.pk}"],
+                         ["Escriba el avance del indicador."])
+        self.assertFalse(Seguimiento.objects.exists())
+
+    def test_el_avance_no_es_negativo_y_puede_pasar_la_meta(self):
+        self.assertEqual(self.post(agregar(avances=self.avances_2026(via="-1"))).status_code, 200)
+        self.assertFalse(Seguimiento.objects.exists())
+        self.post(agregar(avances=self.avances_2026(via="21.5")))
+        self.assertEqual(Avance.objects.get(indicador=self.via).avance_fisico, Decimal("21.5"))
+
+    def test_solo_vigencias_con_programacion_hasta_este_año(self):
+        programar(self.proyecto, 2030, self.via, "5")
+        respuesta = self.client.get(url(self.proyecto))
+        self.assertEqual([v for v, _ in respuesta.context["nuevo"].fields["vigencia"].choices], ["", 2026, 2025])
+        self.assertEqual(self.post(agregar(2024, 10)).status_code, 200)
+        self.assertFalse(Seguimiento.objects.exists())
+
+    def test_sin_programacion_fisica_no_se_agrega(self):
+        sin = proyecto("2025000050009", DEPARTAMENTO)
+        respuesta = self.client.get(url(sin))
+        self.assertIsNone(respuesta.context["nuevo"])
+        self.assertNotContains(respuesta, "Agregar seguimiento")
+        self.assertContains(respuesta, "Sin programación física hasta este año")
+
+    def test_un_solo_seguimiento_por_proyecto_vigencia_y_mes(self):
+        seguimiento(self.proyecto, 2026, 10)
+        respuesta = self.post(agregar(2026, 10, avances=self.avances_2026(), evidencias=[("Acta", archivo())]))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, "Ya hay un seguimiento de Octubre 2026 en este proyecto.")
+        self.assertEqual(Seguimiento.objects.filter(proyecto=self.proyecto).count(), 1)
+        self.assertFalse(Evidencia.objects.exists())
+
+    def test_la_base_tampoco_deja_repetir_el_mes(self):
+        seguimiento(self.proyecto, 2026, 10)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            seguimiento(self.proyecto, 2026, 10)
+
+    def test_el_mismo_mes_en_otro_proyecto_si(self):
+        seguimiento(self.otro, 2026, 10)
+        self.post(agregar(2026, 10, avances=self.avances_2026()))
+        self.assertTrue(Seguimiento.objects.filter(proyecto=self.proyecto, vigencia=2026, mes=10).exists())
+
+    def test_otro_mes_de_la_misma_vigencia_si(self):
+        seguimiento(self.proyecto, 2026, 9)
+        self.post(agregar(2026, 10, avances=self.avances_2026()))
+        self.assertEqual(Seguimiento.objects.filter(proyecto=self.proyecto).count(), 2)
+
+    def test_la_base_no_repite_un_indicador_en_el_seguimiento(self):
+        s = seguimiento(self.proyecto, 2026, 10, {self.via: "1"})
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Avance.objects.create(seguimiento=s, indicador=self.via, avance_fisico=Decimal(2))
+
+    def test_la_evidencia_pide_descripcion_y_archivo(self):
+        respuesta = self.post(agregar(avances=self.avances_2026(), evidencias=[("", archivo()), ("Sin archivo", None)]))
+        self.assertEqual(respuesta.status_code, 200)
+        errores = [f.errors for f in respuesta.context["nuevas"].forms]
+        self.assertIn("descripcion", errores[0])
+        self.assertIn("evidencia", errores[1])
+        self.assertFalse(Seguimiento.objects.exists())
+
+
+class EvidenciasRepetidas(ConElRol):
+    def setUp(self):
+        super().setUp()
+        self.septiembre = seguimiento(self.proyecto, 2026, 9)
+        evidencia(self.septiembre, "Acta de obra.pdf", b"contenido 1")
+
+    def test_el_mismo_archivo_con_otro_nombre_no(self):
+        respuesta = self.post(cargar(self.septiembre, ("Copia", archivo("copia.pdf", b"contenido 1"))))
+        self.assertContains(respuesta, "Este archivo ya está cargado en Septiembre 2026, como Acta de obra.pdf.")
+        self.assertEqual(Evidencia.objects.count(), 1)
+
+    def test_el_mismo_nombre_con_otro_contenido_no(self):
+        respuesta = self.post(cargar(self.septiembre, ("Otra acta", archivo("ACTA DE OBRA.pdf", b"otro"))))
+        self.assertContains(respuesta, "Ya hay una evidencia llamada Acta de obra.pdf en Septiembre 2026.")
+        self.assertEqual(Evidencia.objects.count(), 1)
+
+    def test_tampoco_en_otro_mes_del_proyecto(self):
+        respuesta = self.post(agregar(2026, 10, avances=self.avances_2026(),
+                                      evidencias=[("Acta", archivo("acta_octubre.pdf", b"contenido 1"))]))
+        self.assertContains(respuesta, "Este archivo ya está cargado en Septiembre 2026")
+        self.assertFalse(Seguimiento.objects.filter(mes=10).exists())
+
+    def test_ni_dos_veces_en_el_mismo_envio(self):
+        respuesta = self.post(cargar(self.septiembre, ("A", archivo("a.pdf", b"nuevo")), ("B", archivo("b.pdf", b"nuevo"))))
+        self.assertContains(respuesta, "Este archivo va dos veces en el formulario.")
+        respuesta = self.post(cargar(self.septiembre, ("A", archivo("c.pdf", b"uno")), ("B", archivo("C.PDF", b"dos"))))
+        self.assertContains(respuesta, "Hay dos evidencias llamadas C.PDF en el formulario.")
+        self.assertEqual(Evidencia.objects.count(), 1)
+
+    def test_en_otro_proyecto_si(self):
+        del_otro = seguimiento(self.otro, 2026, 9)
+        self.post(cargar(del_otro, ("Acta", archivo("Acta de obra.pdf", b"contenido 1"))), self.otro)
+        self.assertEqual(del_otro.evidencias.count(), 1)
+
+    def test_carga_mas_evidencias_en_un_seguimiento(self):
+        respuesta = self.post(cargar(self.septiembre, ("Informe", archivo("informe.pdf", b"informe"))), follow=True)
+        self.assertContains(respuesta, "1 evidencia cargada en Septiembre 2026.")
+        self.assertEqual(self.septiembre.evidencias.count(), 2)
+
+    def test_sin_archivos_avisa_y_vuelve_a_abrir_la_ventana(self):
+        respuesta = self.post(cargar(self.septiembre, ("", None)))
+        self.assertContains(respuesta, "Elija al menos un archivo con su descripción.")
+        self.assertContains(respuesta, f'id="sf-{self.septiembre.pk}" aria-labelledby="sf-{self.septiembre.pk}-titulo" data-abrir')
+
+
+class CambiarYBorrar(ConElRol):
+    def setUp(self):
+        super().setUp()
+        self.septiembre = seguimiento(self.proyecto, 2026, 9, {self.via: "10", self.puente: "0"})
+        self.octubre = seguimiento(self.proyecto, 2026, 10, {self.via: "12", self.puente: "1"})
+
+    def cambiar(self, s, mes, via, puente):
+        p = f"s{s.pk}"
+        return self.post({"accion": "cambiar", "id": s.pk, f"{p}-mes": mes, f"{p}-avance_2026_{self.via.pk}": via,
+                          f"{p}-avance_2026_{self.puente.pk}": puente})
+
+    def test_cambia_el_mes_y_los_avances_pero_no_la_vigencia(self):
+        respuesta = self.client.get(url(self.proyecto))
+        form = next(s.form for s in respuesta.context["seguimientos"] if s.pk == self.octubre.pk)
+        self.assertNotIn("vigencia", form.fields)
+        self.assertEqual(form.initial[f"avance_2026_{self.via.pk}"], "12")
+        self.assertEqual(self.cambiar(self.octubre, 11, "14.125", "2").status_code, 302)
+        self.octubre.refresh_from_db()
+        self.assertEqual(self.octubre.mes, 11)
+        self.assertEqual({a.indicador: a.avance_fisico for a in self.octubre.avances.all()},
+                         {self.via: Decimal("14.125"), self.puente: Decimal(2)})
+
+    def test_el_avance_de_un_indicador_que_ya_no_esta_programado_se_conserva(self):
+        ProgramacionFisicaRegalias.objects.filter(proyecto=self.proyecto, vigencia=2026, indicador=self.puente).delete()
+        respuesta = self.client.get(url(self.proyecto))
+        self.assertContains(respuesta, "1 Número - sin meta en 2026")
+        self.post({"accion": "cambiar", "id": self.octubre.pk, f"s{self.octubre.pk}-mes": 10,
+                   f"s{self.octubre.pk}-avance_2026_{self.via.pk}": "13"})
+        self.assertEqual(self.octubre.avances.get(indicador=self.puente).avance_fisico, Decimal(1))
+        self.assertEqual(self.octubre.avances.get(indicador=self.via).avance_fisico, Decimal(13))
+
+    def test_no_pasa_a_un_mes_que_ya_esta(self):
+        respuesta = self.cambiar(self.octubre, 9, "12", "1")
+        self.assertContains(respuesta, "Ya hay un seguimiento de Septiembre 2026 en este proyecto.")
+        self.assertContains(respuesta, f'id="sf-{self.octubre.pk}" aria-labelledby="sf-{self.octubre.pk}-titulo" data-abrir')
+        self.octubre.refresh_from_db()
+        self.assertEqual(self.octubre.mes, 10)
+
+    def test_borra_la_evidencia_y_su_archivo(self):
+        e = evidencia(self.octubre, "foto.jpg", b"foto")
+        almacenamiento, nombre = e.evidencia.storage, e.evidencia.name
+        with self.captureOnCommitCallbacks(execute=True):
+            respuesta = self.post({"accion": "borrar_evidencia", "id": e.pk}, follow=True)
+        self.assertContains(respuesta, "Evidencia foto.jpg borrada de Octubre 2026.")
+        self.assertFalse(Evidencia.objects.exists())
+        self.assertFalse(almacenamiento.exists(nombre))
+
+    def test_no_borra_un_seguimiento_con_evidencias(self):
+        evidencia(self.octubre, "foto.jpg", b"foto")
+        respuesta = self.post({"accion": "borrar", "id": self.octubre.pk}, follow=True)
+        self.assertContains(respuesta, "El seguimiento de Octubre 2026 tiene evidencias: bórrelas antes de borrarlo.")
+        self.assertTrue(Seguimiento.objects.filter(pk=self.octubre.pk).exists())
+
+    def test_borra_un_seguimiento_sin_evidencias(self):
+        self.post({"accion": "borrar", "id": self.octubre.pk})
+        self.assertFalse(Seguimiento.objects.filter(pk=self.octubre.pk).exists())
+
+    def test_no_toca_lo_de_otro_proyecto(self):
+        del_otro = seguimiento(self.otro, 2026, 9)
+        e = evidencia(del_otro, "foto.jpg", b"foto")
+        self.assertEqual(self.post({"accion": "borrar", "id": del_otro.pk}).status_code, 404)
+        self.assertEqual(self.post({"accion": "borrar_evidencia", "id": e.pk}).status_code, 404)
+        self.assertEqual(self.post(cargar(del_otro, ("Acta", archivo()))).status_code, 404)
+
+
+class LaPantalla(ConElRol):
+    def setUp(self):
+        super().setUp()
+        seguimiento(self.proyecto, 2025, 12, {self.via: "8"})
+        self.ultimo = seguimiento(self.proyecto, 2026, 10, {self.via: "12.5", self.puente: "1"})
+        seguimiento(self.proyecto, 2026, 3, {self.via: "3", self.puente: "0"})
+        seguimiento(self.otro, 2026, 11, {self.via: "9"})
+
+    def test_muestra_los_del_proyecto_del_mas_reciente_al_mas_antiguo(self):
+        evidencia(self.ultimo, "Acta de avance.pdf", b"acta")
+        respuesta = self.client.get(url(self.proyecto))
+        self.assertEqual([s.periodo for s in respuesta.context["seguimientos"]],
+                         ["Octubre 2026", "Marzo 2026", "Diciembre 2025"])
+        # Acumulado: el avance frente a la meta de la vigencia, en la unidad del indicador
+        self.assertContains(respuesta, "2402114: 12,5 de 20 Kilómetros (62,5 %)")
+        self.assertContains(respuesta, "2402041: 1 de 2 Número (50 %)")
+        self.assertContains(respuesta, "12,5 Kilómetros de 20 de meta en 2026 (62,5 %)")
+        self.assertContains(respuesta, "Acta de avance.pdf")
+        self.assertNotContains(respuesta, "Noviembre 2026")
+
+    def test_la_lista_tiene_el_icono_con_el_ultimo_mes(self):
+        respuesta = self.client.get(reverse("admin:regalias_proyectodepartamento_changelist"))
+        self.assertContains(respuesta, f'href="{url(self.proyecto)}"')
+        self.assertContains(respuesta, "Oct 2026")
+        self.assertContains(respuesta, "Seguimiento físico: último reporte Octubre 2026")
+        self.assertContains(respuesta, "Nov 2026")
+        sin = proyecto("2025000050003", DEPARTAMENTO)
+        respuesta = self.client.get(reverse("admin:regalias_proyectodepartamento_changelist"))
+        self.assertContains(respuesta, f'href="{url(sin)}"')
+        self.assertContains(respuesta, "Sin seguimiento")
+
+    def test_el_formulario_del_proyecto_tiene_el_boton(self):
+        respuesta = self.client.get(reverse("admin:regalias_proyectodepartamento_change", args=[self.proyecto.pk]))
+        self.assertContains(respuesta, url(self.proyecto))
+        self.assertContains(respuesta, "Seguimiento físico")
+
+    def test_un_proyecto_de_otra_hoja_no_se_abre_desde_esta(self):
+        municipio = proyecto("2025000050004", MUNICIPIO)
+        self.assertEqual(self.client.get(url(municipio)).status_code, 404)
+        self.assertEqual(self.client.get(url(municipio, "proyectomunicipio")).status_code, 200)
+
+
+class Permisos(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.proyecto = proyecto("2025000050011", DEPARTAMENTO)
+        programar(cls.proyecto, 2026, indicador("2402114", "Vía urbana mejorada"), "20")
+        cls.persona = get_user_model().objects.create_user("consulta", "c@sucre.gov.co", "clave", is_staff=True)
+        cls.persona.user_permissions.add(*Permission.objects.filter(
+            content_type__app_label="regalias",
+            codename__in=["view_proyectodepartamento", "view_seguimientofisicoregalias"]))
+
+    def test_sin_permiso_de_ver_no_abre_ni_sale_el_icono(self):
+        sin = get_user_model().objects.create_user("otro", "o@sucre.gov.co", "clave", is_staff=True)
+        sin.user_permissions.add(Permission.objects.get(codename="view_proyectodepartamento"))
+        self.client.force_login(sin)
+        self.assertEqual(self.client.get(url(self.proyecto)).status_code, 403)
+        self.assertNotContains(self.client.get(reverse("admin:regalias_proyectodepartamento_changelist")),
+                               url(self.proyecto))
+
+    def test_quien_solo_ve_no_agrega_ni_borra(self):
+        self.client.force_login(self.persona)
+        respuesta = self.client.get(url(self.proyecto))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertNotContains(respuesta, "Agregar seguimiento")
+        self.assertEqual(self.client.post(url(self.proyecto), agregar()).status_code, 403)
+        s = seguimiento(self.proyecto)
+        self.assertEqual(self.client.post(url(self.proyecto), {"accion": "borrar", "id": s.pk}).status_code, 403)
+        self.assertEqual(self.client.post(url(self.proyecto), cargar(s, ("Acta", archivo()))).status_code, 403)
+        self.assertFalse(Evidencia.objects.exists())

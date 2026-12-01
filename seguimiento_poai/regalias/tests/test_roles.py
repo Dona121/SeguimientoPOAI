@@ -23,6 +23,7 @@ migracion_de_comentarios = importlib.import_module("regalias.migrations.0009_per
 migracion_de_programacion = importlib.import_module("regalias.migrations.0011_permisos_programacion")
 migracion_de_entidades = importlib.import_module("regalias.migrations.0013_permisos_entidad_aportante")
 migracion_de_fuentes = importlib.import_module("regalias.migrations.0015_datos_fuente_unica")
+migracion_de_seguimiento = importlib.import_module("regalias.migrations.0020_permisos_seguimiento_fisico")
 
 LISTADOS = ("proyectodepartamento", "proyectodescentralizada", "proyectomunicipio", "contratoregalias",
             "cargaregalias", "cambioproyectoregalias", "entidadejecutora", "responsablegesproy",
@@ -35,17 +36,20 @@ class ElRolExiste(TestCase):
         tiene = {(p.content_type.app_label, p.codename) for p in grupo.permissions.select_related("content_type")}
         esperados = {(app, codigo) for app, codigos in migracion_del_rol.PERMISOS.items() for codigo in codigos}
         esperados |= {("regalias", codigo) for codigo in migracion_de_cargas.PERMISOS + migracion_de_comentarios.PERMISOS
-                      + migracion_de_programacion.PERMISOS if codigo not in migracion_de_fuentes.RETIRADOS}
+                      + migracion_de_programacion.PERMISOS + migracion_de_seguimiento.PERMISOS
+                      if codigo not in migracion_de_fuentes.RETIRADOS}
         esperados |= {("siifweb", codigo) for codigo in migracion_de_entidades.PERMISOS + migracion_de_fuentes.PERMISOS}
         self.assertEqual(tiene, esperados)
 
-    def test_solo_borra_comentarios_y_programacion(self):
-        """Los comentarios propios durante 5 dias, y los valores en cero de la programacion: lo
-        controlan sus pantallas. Proyectos, contratos y cargas no se borran."""
+    def test_solo_borra_comentarios_programacion_y_seguimiento(self):
+        """Los comentarios propios durante 5 dias, los valores en cero de la programacion y el
+        seguimiento fisico sin evidencias: lo controlan sus pantallas. Proyectos, contratos y cargas no
+        se borran."""
         codigos = Group.objects.get(name=ROL).permissions.values_list("codename", flat=True)
         self.assertEqual(sorted(c for c in codigos if c.startswith("delete_")),
-                         ["delete_comentarioproyectoregalias", "delete_programacionfinancieraregalias",
-                          "delete_programacionfisicaregalias"])
+                         ["delete_comentarioproyectoregalias", "delete_evidenciaseguimientoregalias",
+                          "delete_programacionfinancieraregalias", "delete_programacionfisicaregalias",
+                          "delete_seguimientofisicoregalias"])
 
     def test_de_siifweb_solo_ve_los_catalogos_del_formulario_y_agrega_productos_indicadores_y_entidades(self):
         codigos = set(Group.objects.get(name=ROL).permissions
