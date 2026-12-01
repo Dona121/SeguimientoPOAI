@@ -805,7 +805,8 @@ catalogo PIIP (antes por meta del plan) y es la misma pantalla de regalias: logi
   aviso de cambios sin guardar y el navegador pide confirmar al salir con cambios.
 - Los valores se escriben como en las distribuciones del CUIPO: sin separador de miles y con
   punto decimal (`siifweb.cargas.decimal`); los totales se muestran como en el CUIPO.
-- **Las dos pestanas coinciden por producto**, en el proyecto y no por vigencia (un proyecto
+- **Las dos pestanas coinciden por producto** (solo en SIIFWEB: la financiera de regalias no va
+  por producto desde el 30/11/2026), en el proyecto y no por vigencia (un proyecto
   puede tener las fuentes en 2025 y 2027 y la meta fisica en 2026). Cada pestana muestra solo sus
   vigencias; una vigencia financiera nueva trae los productos de los indicadores de la fisica; la
   pestana avisa los productos sin indicador en la fisica y los indicadores sin valor financiero
@@ -885,10 +886,13 @@ en `docs/PLAN_REGALIAS_CONSOLIDACION.md`. Desde el 27/11/2026 esta en la rama `r
 - **Historial:** cada cambio de un proyecto (carga, importacion o edicion) queda en Historial de
   cambios con el valor anterior, el nuevo, el usuario y la carga.
 - **Programacion:** el boton "Programacion" del formulario del proyecto abre la pantalla de dos
-  pestanas, copiada y adaptada de la de SIIFWEB.
-  - Financiera: por entidad aportante (el catalogo de SIIFWEB), fuentes por producto del
-    catalogo PIIP. Las fuentes son el listado unico de SIIFWEB (de regalias, SIIFWEB u otras). Las vigencias no tienen que coincidir con las de la fisica.
-  - Fisica: valor por indicador del catalogo PIIP.
+  pestanas, la misma de SIIFWEB.
+  - Financiera: por entidad aportante (el catalogo de SIIFWEB) y fuente, **sin producto** desde
+    el 30/11/2026 (el equipo determino que no hace falta): una casilla por fuente en cada
+    vigencia. Las fuentes son el listado unico de SIIFWEB (de regalias, SIIFWEB u otras). Las
+    vigencias no tienen que coincidir con las de la fisica.
+  - Fisica: valor por indicador del catalogo PIIP. Sin producto en la financiera, las dos
+    pestanas no se cruzan (sin espejo ni aviso de descuadre).
   - Al guardar, el proyecto toma sus fuentes, los valores por clasificacion (SGR, Nacion,
     otros, otras no SUIFP), el total y el indicador MGA. Lo registra en el historial. La fuente
     de regalias suma en su clasificacion; la SIIFWEB, en otros; la de otro tipo, en otras no SUIFP.
@@ -1146,7 +1150,8 @@ Las de regalias corren con `manage.py test regalias`: 96 pruebas en siete modulo
 - `test_comentarios.py`: autor, edicion y borrado de los propios, el limite de 5 dias y los
   importados.
 - `test_programacion.py`: las dos pestanas, guardar y borrar, errores, los valores del proyecto
-  con su historial, el espejo, los descuadres y la ventana para agregar.
+  con su historial, la financiera sin producto (sin espejo ni descuadres), la ventana para
+  agregar y la suma por fuente de la migracion 0017.
 - `test_excel.py`: la descarga de la matriz: hojas, tablas, secciones, colores, columnas
   ocultas, proyectos que salen, valores, formulas y sus correcciones, y la estructura contra la
   matriz de octubre.

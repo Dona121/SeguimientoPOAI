@@ -3,7 +3,8 @@ regalias (ProyectoRegaliasAdmin) desde el 30/11/2026, como la logica (siifweb.pr
 y las plantillas parciales (siifweb/_programacion_*.html).
 
 Pantalla propia con HTMX y un boton Guardar, con dos pestanas: financiera (fuente por producto del
-catalogo PIIP) y fisica (indicador del catalogo PIIP). Ver pide el permiso view de cada
+catalogo PIIP en SIIFWEB; solo por fuente en regalias desde el 30/11/2026) y fisica (indicador del
+catalogo PIIP). Ver pide el permiso view de cada
 programacion; guardar, agregar, cambiar y borrar.
 
 Cada admin pone:
@@ -136,7 +137,8 @@ class ProgramacionDelProyectoMixin:
         datos = request.GET
         panel = self._panel_pf(request, datos)
         fisica = panel == "fisica"
-        validos = ("vigencia", "indicador") if fisica else ("vigencia", "entidad", "fuente", "producto")
+        validos = ("vigencia", "indicador") if fisica else ("vigencia", "entidad", "fuente") + (
+            ("producto",) if self.logica_pf.con_producto(proyecto) else ())
         tipo = datos.get("tipo") if datos.get("tipo") in validos else ("indicador" if fisica else "fuente")
         estado = self.logica_pf.estado_de(datos, fisica)
         en = datos.get("en", "")

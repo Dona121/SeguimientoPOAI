@@ -399,7 +399,7 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
     @action(description="Programación", url_path="programacion", icon="account_balance_wallet",
             permissions=["ver_programacion"])
     def programacion(self, request, object_id):
-        """La programacion del proyecto por vigencia: financiera (fuente por producto) y fisica (indicador)."""
+        """La programacion del proyecto por vigencia: financiera (por fuente, sin producto) y fisica (indicador)."""
         return self.pagina_de_programacion(request, object_id)
 
     def despues_de_guardar_pf(self, request, proyecto):
@@ -710,8 +710,8 @@ class ProgramacionRegaliasAdmin(SoloLectura):
 
 @admin.register(ProgramacionFinancieraRegalias)
 class ProgramacionFinancieraRegaliasAdmin(ProgramacionRegaliasAdmin):
-    list_display = ("bpin", "vigencia", "entidad_aportante", "fuente", "producto", "valor")
-    list_select_related = ("proyecto", "entidad_aportante", "fuente", "producto")
+    list_display = ("bpin", "vigencia", "entidad_aportante", "fuente", "valor")
+    list_select_related = ("proyecto", "entidad_aportante", "fuente")
 
 
 @admin.register(ProgramacionFisicaRegalias)

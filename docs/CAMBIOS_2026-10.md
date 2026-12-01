@@ -1361,3 +1361,44 @@ ejecucion de SIIFWEB, con lo diligenciado en el formulario.
 
 **Pruebas.** `convocatorias/tests/test_fichas.py`: el boton, la carpeta de las listas, el contenido de las dos fichas, la
 ventana del proyecto, el permiso y el rol Convocatorias.
+
+## 44. Programacion financiera de regalias sin producto (30 de noviembre)
+
+Pedido del usuario: quitar el producto de la programacion financiera de regalias; revisandolo con
+el equipo se determino que no es necesario. La de SIIFWEB sigue por producto.
+
+- **Modelo:** `ProgramacionFinancieraRegalias` sin `producto`. La fila es unica por proyecto,
+  vigencia, entidad aportante y fuente (`programacion_financiera_regalias_por_fuente`).
+- **Migraciones:**
+  - `0017_datos_financiera_suma_por_fuente`: lo que una fuente tenia en varios productos (mismo
+    proyecto, vigencia y entidad) queda en una fila con la suma. Queda la fila mas antigua. El
+    total del proyecto y sus valores por clasificacion no cambian. No se puede deshacer: el
+    producto de cada valor queda en la copia de la base sacada antes de subir.
+  - `0018_financiera_sin_producto`: quita el campo y cambia la restriccion.
+  - Van separadas para que el cambio de datos y el de la tabla no queden en la misma transaccion
+    en Postgres.
+- **Pantalla:** la logica compartida (`siifweb/programacion_financiera.py`) lee del modelo si la
+  financiera va por producto (`con_producto`).
+  - Sin producto, cada vigencia muestra las entidades con sus fuentes y una sola columna "Valor
+    <vigencia>", con el total de la entidad en su renglon y el total abajo.
+  - No estan el boton "Producto" ni su ventana (`pf_elegir` responde 400).
+  - Las casillas se llaman `v-<vigencia>-<entidad>-<fuente>`.
+- **Entre las pestanas:** sin producto en la financiera, la financiera y la fisica de regalias no
+  se cruzan. Una vigencia nueva no trae productos de la fisica, no hay aviso de descuadre y la
+  ventana de indicadores no marca ninguno.
+- **Admin de consulta** (`/admin/regalias/programacionfinancieraregalias/`): sin la columna
+  producto.
+- **Produccion antes del cambio:** 24 filas en 13 proyectos, todas con entidad. En 3 combinaciones
+  la misma fuente tenia valor en varios productos:
+  - 2020000020058, 2026, SGR 40%: tres productos que suman 14.525.812.035;
+  - 2025002700021, 2025 y 2027, Asignaciones directas: dos productos con valor 1 en cada vigencia,
+    que quedan en 2.
+  - Quedan 20 filas.
+
+**Pruebas.** `regalias/tests/test_programacion.py`:
+- la financiera sin producto (casillas, columna, ventana y agregar producto);
+- sin espejo ni descuadre;
+- la suma de la migracion 0017.
+
+Probado en la sqlite local con dos filas de prueba en otros productos de una misma fuente. La
+suma quedo en la fila original y despues se le devolvio su valor.

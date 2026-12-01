@@ -489,7 +489,7 @@ seguimiento que arma el Streamlit de consolidación. Diseño completo en
 | `CargaRegalias` | `hash` por `tipo` | `tipo` (matriz, proyectos, contratos, cargue), archivo (vacío si se cargó con el comando), `usuario`, estado y mensaje |
 | `CambioProyectoRegalias` | — | → `ProyectoRegalias` (CASCADE), → `usuario` y → `CargaRegalias` (SET_NULL); `campo`, `valor_anterior`, `valor_nuevo`, `origen` |
 | `ComentarioProyectoRegalias` | — | → `ProyectoRegalias` (CASCADE), → `usuario` (SET_NULL). Solo su autor lo edita, durante 5 días |
-| `ProgramacionFinancieraRegalias` | (`proyecto`, `vigencia`, `entidad_aportante`, `fuente`, `producto`) | → `ProyectoRegalias` (CASCADE), → `siifweb.EntidadAportante`, → `siifweb.Fuente` (desde el 29/11/2026; antes `FuenteSGR`) y → `siifweb.ProductoCatalogo` (PROTECT); `entidad_aportante` con `null=True, blank=False`, como en SIIFWEB; `valor` Decimal(20,5) |
+| `ProgramacionFinancieraRegalias` | (`proyecto`, `vigencia`, `entidad_aportante`, `fuente`) | → `ProyectoRegalias` (CASCADE), → `siifweb.EntidadAportante` y → `siifweb.Fuente` (desde el 29/11/2026; antes `FuenteSGR`) (PROTECT); `entidad_aportante` con `null=True, blank=False`, como en SIIFWEB; `valor` Decimal(20,5). Sin producto desde el 30/11/2026 (migraciones 0017 y 0018: lo de varios productos de la misma fuente se sumo) |
 | `ProgramacionFisicaRegalias` | (`proyecto`, `vigencia`, `indicador`) | → `ProyectoRegalias` (CASCADE), → `siifweb.IndicadorCatalogo` (PROTECT); `valor` Decimal(20,5) |
 
 - **`ProyectoRegalias` tiene tres grupos de campos:**

@@ -15,7 +15,7 @@ from django.db import models
 from django.utils import timezone
 
 from siifweb.models import (DependenciaResponsable, EntidadAportante, Fechas, Fuente, IndicadorCatalogo, Municipio,
-                            ProductoCatalogo, SectorMGA, listado_vigencias_metas)
+                            SectorMGA, listado_vigencias_metas)
 
 
 class ClasificacionRegalias(Fechas):
@@ -415,8 +415,11 @@ def _valor_programado():
 
 
 class ProgramacionFinancieraRegalias(Fechas):
-    """Cuanto pone cada entidad aportante, de cada fuente, a cada producto del proyecto en una
-    vigencia. Las entidades son el catalogo de SIIFWEB (siifweb.EntidadAportante)."""
+    """Cuanto pone cada entidad aportante, de cada fuente, al proyecto en una vigencia. Las entidades
+    son el catalogo de SIIFWEB (siifweb.EntidadAportante).
+
+    Sin producto desde el 30/11/2026: el equipo determino que no hace falta. Lo que habia en varios
+    productos de la misma fuente se sumo (migracion 0017); en SIIFWEB la financiera sigue por producto."""
     proyecto = models.ForeignKey(ProyectoRegalias, on_delete=models.CASCADE, related_name="programacion_financiera",
                                  verbose_name="Proyecto")
     vigencia = models.IntegerField(choices=listado_vigencias_metas, verbose_name="Vigencia")
@@ -426,20 +429,18 @@ class ProgramacionFinancieraRegalias(Fechas):
                                           related_name="programacion_regalias", verbose_name="Entidad aportante")
     fuente = models.ForeignKey(Fuente, on_delete=models.PROTECT, related_name="programacion_regalias",
                                verbose_name="Fuente")
-    producto = models.ForeignKey(ProductoCatalogo, on_delete=models.PROTECT, related_name="programacion_regalias",
-                                 verbose_name="Producto")
     valor = _valor_programado()
 
     class Meta:
         verbose_name = "Programación financiera de regalías"
         verbose_name_plural = "Programación financiera de regalías"
-        ordering = ("proyecto__bpin", "-vigencia", "entidad_aportante__nombre", "fuente__nombre", "producto__codigo")
-        constraints = [models.UniqueConstraint(fields=["proyecto", "vigencia", "entidad_aportante", "fuente", "producto"],
-                                               name="programacion_financiera_regalias_unica")]
+        ordering = ("proyecto__bpin", "-vigencia", "entidad_aportante__nombre", "fuente__nombre")
+        constraints = [models.UniqueConstraint(fields=["proyecto", "vigencia", "entidad_aportante", "fuente"],
+                                               name="programacion_financiera_regalias_por_fuente")]
 
     def __str__(self):
         entidad = self.entidad_aportante or "sin entidad aportante"
-        return f"{self.proyecto.bpin} - {self.vigencia} - {entidad} - {self.fuente} - {self.producto.codigo}: {self.valor}"
+        return f"{self.proyecto.bpin} - {self.vigencia} - {entidad} - {self.fuente}: {self.valor}"
 
 
 class ProgramacionFisicaRegalias(Fechas):

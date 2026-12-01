@@ -15,6 +15,11 @@ construirán sobre la tabla de proyectos de este plan.
 
 ### Estado al 28 de noviembre de 2026 y cómo retomar
 
+> **30/11/2026 (después):** la programación financiera de regalías ya no va por producto: el equipo
+> determinó que no hace falta (`docs/CAMBIOS_2026-10.md` §44). La llave es proyecto, vigencia,
+> entidad aportante y fuente. Lo que este plan dice de la financiera "por producto" es la versión
+> anterior; la física sigue por indicador.
+>
 > **30/11/2026:** la programación de regalías y la de SIIFWEB son la misma: lógica en
 > `siifweb/programacion_financiera.py`, vistas en `siifweb/programacion_admin.py` y plantillas
 > parciales en `siifweb/` (`docs/CAMBIOS_2026-10.md` §36). `regalias/programacion.py` solo ordena

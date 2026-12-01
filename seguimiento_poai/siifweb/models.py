@@ -1709,7 +1709,8 @@ class EntidadAportante(Fechas):
 
 class ProgramacionFinanciera(Fechas):
     """Cuanto pone cada entidad aportante, de cada fuente, a cada producto del catalogo PIIP del
-    proyecto en una vigencia. Igual a regalias.ProgramacionFinancieraRegalias."""
+    proyecto en una vigencia. Como regalias.ProgramacionFinancieraRegalias, que desde el 30/11/2026 no
+    va por producto."""
     proyecto = models.ForeignKey(Proyecto, on_delete=models.CASCADE, related_name="programacion_financiera",
                                  verbose_name="Proyecto")
     vigencia = models.IntegerField(choices=listado_vigencias_metas, verbose_name="Vigencia")
