@@ -91,7 +91,7 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
   /* Tabla: cada fila es un boton que abre su ventana; encabezado y filas comparten las columnas */
   .sf .tabla { overflow-x:auto; }
   .sf .fila { display:grid; align-items:center; gap:0 .75rem; padding:.6rem 1rem; min-width:min-content;
-              grid-template-columns:1rem 9rem minmax(16rem,2fr) 6.5rem minmax(8rem,1fr) 6.5rem; }
+              grid-template-columns:9rem minmax(16rem,2fr) 6.5rem minmax(8rem,1fr) 6.5rem; }
   .sf .encabezado { font-size:.75rem; font-weight:600; color:var(--color-base-500); border-bottom:1px solid var(--color-base-200); }
   .dark .sf .encabezado { border-color:var(--color-base-800); }
   .sf .seguimiento { width:100%; border:0; border-bottom:1px solid var(--color-base-100); background:none; text-align:left;
@@ -100,8 +100,6 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
   .sf .seguimiento:last-of-type { border-bottom:0; }
   .sf .seguimiento:hover, .sf .seguimiento:focus-visible { background:var(--color-base-50); outline:none; }
   .dark .sf .seguimiento:hover, .dark .sf .seguimiento:focus-visible { background:var(--color-base-800); }
-  .sf .icono { font-size:18px; color:var(--color-base-400); }
-  .sf .seguimiento:hover .icono { color:var(--color-primary-600); }
   .sf .corto { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
   /* Negrillas con !important: static/css/admin_styles.css fuerza peso 400 en span y div */
   .sf .periodo { font-weight:600 !important; }
@@ -188,13 +186,12 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
     {% if seguimientos %}
     <div class="tabla">
       <div class="fila encabezado">
-        <span></span><span>Mes del reporte ({{ seguimientos|length }})</span><span>Avance de los indicadores</span>
+        <span>Mes del reporte ({{ seguimientos|length }})</span><span>Avance de los indicadores</span>
         <span class="cifra">Evidencias</span><span>Reportó</span><span>Fecha</span>
       </div>
       {% for s in seguimientos %}
       <button type="button" class="fila seguimiento" onclick="document.getElementById('sf-{{ s.pk }}').showModal()"
               title="Ver el seguimiento de {{ s.periodo }}">
-        <span class="material-symbols-outlined icono">monitoring</span>
         <span class="periodo">{{ s.periodo }}</span>
         <span class="avances">
           {% for indicador, avance, meta, porcentaje in s.filas_avance %}
