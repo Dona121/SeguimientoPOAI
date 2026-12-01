@@ -150,7 +150,7 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
       </div>
     </div>
     {% if sin_metas %}
-    <p class="nota sin-metas">Sin programación física hasta este año: programe las metas de los indicadores para reportar el seguimiento.</p>
+    <p class="nota sin-metas">Sin programación física: programe las metas de los indicadores para reportar el seguimiento.</p>
     {% endif %}
     {% if nuevo %}
     <form id="sf-nuevo" class="nuevo" method="post" enctype="multipart/form-data" novalidate{% if not nuevo.errors and not nuevas.total_error_count %} hidden{% endif %}>{% csrf_token %}
@@ -256,7 +256,10 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
               <input type="hidden" name="accion" value="cambiar"><input type="hidden" name="id" value="{{ s.pk }}">
               <h3>Cambiar el seguimiento</h3>
               {% if s.form.non_field_errors %}<div class="error">{{ s.form.non_field_errors|join:" " }}</div>{% endif %}
-              <div class="rejilla">{% include "regalias/_campo_seguimiento.html" with campo=s.form.mes %}</div>
+              <div class="rejilla">
+                {% include "regalias/_campo_seguimiento.html" with campo=s.form.vigencia %}
+                {% include "regalias/_campo_seguimiento.html" with campo=s.form.mes %}
+              </div>
               <div style="margin-top:1rem">{% include "regalias/_avances_por_indicador.html" with form=s.form %}</div>
               <div class="acciones"><button class="boton" type="submit">Guardar</button></div>
             </form>
@@ -289,14 +292,6 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
   document.querySelectorAll(".sf-modal").forEach(function (ventana) {
     ventana.addEventListener("click", function (evento) { if (evento.target === ventana) ventana.close(); });
     if (ventana.hasAttribute("data-abrir")) ventana.showModal();
-  });
-  // Al agregar, los indicadores que se ven son los de la vigencia elegida
-  document.querySelectorAll("select[name='nuevo-vigencia']").forEach(function (lista) {
-    lista.addEventListener("change", function () {
-      lista.form.querySelectorAll(".bloque-vigencia").forEach(function (bloque) {
-        bloque.hidden = bloque.dataset.vigencia !== lista.value;
-      });
-    });
   });
   // Otra evidencia: una fila mas desde la plantilla vacia del formset
   document.querySelectorAll(".otra").forEach(function (boton) {

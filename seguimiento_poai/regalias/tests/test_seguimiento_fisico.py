@@ -60,7 +60,7 @@ def agregar(vigencia=2026, mes=10, avances=None, evidencias=()):
     """avances: {indicador: texto}; sin ellos, los dos de 2026 de ConElRol."""
     datos = {"accion": "agregar", "nuevo-vigencia": vigencia, "nuevo-mes": mes, **filas("nuevo-ev", evidencias)}
     for ind, avance in (avances if avances is not None else {}).items():
-        datos[f"nuevo-avance_{vigencia}_{ind.pk}"] = avance
+        datos[f"nuevo-avance_{ind.pk}"] = avance
     return datos
 
 
@@ -131,10 +131,18 @@ class Agregar(ConElRol):
         self.post(agregar(avances=self.avances_2026(), evidencias=[("", None)]))
         self.assertEqual(Seguimiento.objects.get(proyecto=self.proyecto).evidencias.count(), 0)
 
-    def test_los_indicadores_son_los_de_la_vigencia_elegida(self):
-        self.post(agregar(2025, 12, avances={self.via: "8"}))
+    def test_la_vigencia_del_reporte_puede_no_ser_una_programada(self):
+        """Los indicadores son los de toda la programacion, con sus metas por vigencia; sin meta en la
+        vigencia del reporte, el avance sale sin porcentaje."""
+        respuesta = self.client.get(url(self.proyecto))
+        self.assertContains(respuesta, "Meta 2025: 8 - 2026: 20 Kilómetros")
+        self.assertContains(respuesta, "Meta 2026: 2 Número")
+        self.post(agregar(2024, 12, avances={self.via: "3", self.puente: "1"}))
         s = Seguimiento.objects.get(proyecto=self.proyecto)
-        self.assertEqual([(a.indicador, a.avance_fisico) for a in s.avances.all()], [(self.via, Decimal(8))])
+        self.assertEqual((s.vigencia, {a.indicador: a.avance_fisico for a in s.avances.all()}),
+                         (2024, {self.via: Decimal(3), self.puente: Decimal(1)}))
+        respuesta = self.client.get(url(self.proyecto))
+        self.assertContains(respuesta, "2402114: 3 Kilómetros</span>")
 
     def test_no_todos_los_indicadores_se_reportan_cada_mes(self):
         self.post(agregar(avances={self.via: "12.5", self.puente: ""}))
@@ -152,11 +160,13 @@ class Agregar(ConElRol):
         self.post(agregar(avances=self.avances_2026(via="21.5")))
         self.assertEqual(Avance.objects.get(indicador=self.via).avance_fisico, Decimal("21.5"))
 
-    def test_solo_vigencias_con_programacion_hasta_este_año(self):
+    def test_las_vigencias_van_hasta_la_del_año_en_curso(self):
         programar(self.proyecto, 2030, self.via, "5")
+        año = timezone.localdate().year
         respuesta = self.client.get(url(self.proyecto))
-        self.assertEqual([v for v, _ in respuesta.context["nuevo"].fields["vigencia"].choices], ["", 2026, 2025])
-        self.assertEqual(self.post(agregar(2024, 10)).status_code, 200)
+        self.assertEqual([v for v, _ in respuesta.context["nuevo"].fields["vigencia"].choices],
+                         ["", *range(año, 2016, -1)])
+        self.assertEqual(self.post(agregar(año + 1, 1, avances={self.via: "1"})).status_code, 200)
         self.assertFalse(Seguimiento.objects.exists())
 
     def test_sin_programacion_fisica_no_se_agrega(self):
@@ -164,7 +174,7 @@ class Agregar(ConElRol):
         respuesta = self.client.get(url(sin))
         self.assertIsNone(respuesta.context["nuevo"])
         self.assertNotContains(respuesta, "Agregar seguimiento")
-        self.assertContains(respuesta, "Sin programación física hasta este año")
+        self.assertContains(respuesta, "Sin programación física: programe")
 
     def test_un_solo_seguimiento_por_proyecto_vigencia_y_mes(self):
         seguimiento(self.proyecto, 2026, 10)
@@ -254,19 +264,18 @@ class CambiarYBorrar(ConElRol):
         self.septiembre = seguimiento(self.proyecto, 2026, 9, {self.via: "10", self.puente: "0"}, self.usuario)
         self.octubre = seguimiento(self.proyecto, 2026, 10, {self.via: "12", self.puente: "1"}, self.usuario)
 
-    def cambiar(self, s, mes, via, puente):
+    def cambiar(self, s, mes, via, puente, vigencia=2026):
         p = f"s{s.pk}"
-        return self.post({"accion": "cambiar", "id": s.pk, f"{p}-mes": mes, f"{p}-avance_2026_{self.via.pk}": via,
-                          f"{p}-avance_2026_{self.puente.pk}": puente})
+        return self.post({"accion": "cambiar", "id": s.pk, f"{p}-vigencia": vigencia, f"{p}-mes": mes,
+                          f"{p}-avance_{self.via.pk}": via, f"{p}-avance_{self.puente.pk}": puente})
 
-    def test_cambia_el_mes_y_los_avances_pero_no_la_vigencia(self):
+    def test_cambia_la_vigencia_el_mes_y_los_avances(self):
         respuesta = self.client.get(url(self.proyecto))
         form = next(s.form for s in respuesta.context["seguimientos"] if s.pk == self.octubre.pk)
-        self.assertNotIn("vigencia", form.fields)
-        self.assertEqual(form.initial[f"avance_2026_{self.via.pk}"], "12")
-        self.assertEqual(self.cambiar(self.octubre, 11, "14.125", "2").status_code, 302)
+        self.assertEqual(form.initial[f"avance_{self.via.pk}"], "12")
+        self.assertEqual(self.cambiar(self.octubre, 11, "14.125", "2", vigencia=2025).status_code, 302)
         self.octubre.refresh_from_db()
-        self.assertEqual(self.octubre.mes, 11)
+        self.assertEqual((self.octubre.vigencia, self.octubre.mes), (2025, 11))
         self.assertEqual({a.indicador: a.avance_fisico for a in self.octubre.avances.all()},
                          {self.via: Decimal("14.125"), self.puente: Decimal(2)})
 
@@ -280,11 +289,11 @@ class CambiarYBorrar(ConElRol):
         self.assertEqual(self.octubre.avances.count(), 2)
 
     def test_el_avance_de_un_indicador_que_ya_no_esta_programado_se_conserva(self):
-        ProgramacionFisicaRegalias.objects.filter(proyecto=self.proyecto, vigencia=2026, indicador=self.puente).delete()
+        ProgramacionFisicaRegalias.objects.filter(proyecto=self.proyecto, indicador=self.puente).delete()
         respuesta = self.client.get(url(self.proyecto))
         self.assertContains(respuesta, "2402041: 1 Número</span>")   # sin meta ni porcentaje
-        self.post({"accion": "cambiar", "id": self.octubre.pk, f"s{self.octubre.pk}-mes": 10,
-                   f"s{self.octubre.pk}-avance_2026_{self.via.pk}": "13"})
+        self.post({"accion": "cambiar", "id": self.octubre.pk, f"s{self.octubre.pk}-vigencia": 2026,
+                   f"s{self.octubre.pk}-mes": 10, f"s{self.octubre.pk}-avance_{self.via.pk}": "13"})
         self.assertEqual(self.octubre.avances.get(indicador=self.puente).avance_fisico, Decimal(1))
         self.assertEqual(self.octubre.avances.get(indicador=self.via).avance_fisico, Decimal(13))
 
@@ -380,8 +389,8 @@ class PlazoDeModificacion(ConElRol):
 
     def modificaciones(self):
         """Cambiar, cargar evidencias, borrar una evidencia y borrar el seguimiento."""
-        return [{"accion": "cambiar", "id": self.octubre.pk, f"s{self.octubre.pk}-mes": 11,
-                 f"s{self.octubre.pk}-avance_2026_{self.via.pk}": "15"},
+        return [{"accion": "cambiar", "id": self.octubre.pk, f"s{self.octubre.pk}-vigencia": 2026,
+                 f"s{self.octubre.pk}-mes": 11, f"s{self.octubre.pk}-avance_{self.via.pk}": "15"},
                 cargar(self.octubre, ("Informe", archivo("informe.pdf", b"informe"))),
                 {"accion": "borrar_evidencia", "id": self.foto.pk},
                 {"accion": "borrar", "id": self.octubre.pk}]

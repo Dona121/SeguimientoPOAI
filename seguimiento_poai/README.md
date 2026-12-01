@@ -906,11 +906,12 @@ en `docs/PLAN_REGALIAS_CONSOLIDACION.md`. Desde el 27/11/2026 esta en la rama `r
   proxima carga de CG-cttos reemplaza los contratos del BPIN si viene en el reporte.
 - **Seguimiento fisico** (1/12/2026): el boton "Seguimiento fisico" del formulario del proyecto, o
   el "+" junto al BPIN en las listas (el ultimo mes, al pasar el mouse), abre los reportes del proyecto.
-  - Uno por proyecto, vigencia y mes. Lleva el avance acumulado de los indicadores programados en la
-    vigencia, en su unidad y al lado de su meta (`12,5 de 20 Kilometros (62,5 %)`), y las evidencias
-    (descripcion y archivo). No todos los indicadores se reportan cada mes; va al menos uno.
-  - Solo en vigencias con programacion fisica, hasta el año en curso. La vigencia no se cambia
-    despues; el mes y los avances si.
+  - Uno por proyecto, vigencia y mes. Lleva el avance acumulado de los indicadores de la programacion
+    fisica, en su unidad y frente a la meta de la vigencia cuando la hay (`12,5 de 20 Kilometros
+    (62,5 %)`), y las evidencias (descripcion y archivo). No todos los indicadores se reportan cada
+    mes; va al menos uno.
+  - La vigencia del reporte va hasta la del año en curso y puede no ser una programada. Despues se
+    cambian la vigencia, el mes y los avances.
   - Como las observaciones: solo quien lo reporto lo modifica, durante los dias de Regalias ->
     Plazos de modificacion (5 por defecto).
   - Una evidencia no se carga dos veces en el proyecto, ni por nombre ni por contenido. Un

@@ -1452,7 +1452,9 @@ Pedido del usuario: un seguimiento de la ejecucion fisica de los proyectos de re
 y mes de reporte, con sus evidencias. Se ajusto en la misma sesion:
 - el avance no es un porcentaje de 0 a 100, es el avance de la meta de cada indicador;
 - no todos los indicadores se reportan cada mes;
-- el seguimiento se modifica durante un plazo, como las observaciones, y ese plazo es un modelo.
+- el seguimiento se modifica durante un plazo, como las observaciones, y ese plazo es un modelo;
+- la vigencia del reporte puede no ser una programada: va hasta la del año en curso (despues del
+  despliegue de `cbd9830`, sin migracion).
 
 - **Modelos** (`regalias/models.py`, migracion 0019):
   - `SeguimientoFisicoRegalias`: proyecto, vigencia del reporte (hasta el año en curso), mes y
@@ -1470,11 +1472,14 @@ y mes de reporte, con sus evidencias. Se ajusto en la misma sesion:
     la vigencia (programacion fisica), al lado de su meta.
   - Es acumulado en la vigencia: se compara directo con la meta (`12,5 de 20 Kilometros (62,5 %)`).
 - **Reglas** (`regalias/seguimiento.py`):
-  - Solo se reporta en vigencias con programacion fisica; sin ella, la pantalla lo avisa y no ofrece
-    agregar. Un indicador puede no reportarse en un mes (queda vacio), pero va al menos uno. El avance
-    puede pasar la meta.
-  - Al cambiar un seguimiento se cambian el mes y los avances, no la vigencia. Vaciar un avance lo
-    quita. El avance de un indicador que se quito de la programacion se conserva y se ve "sin meta".
+  - La vigencia del reporte va de 2017 hasta la del año en curso (`listado_vigencias`), programada o
+    no. Los indicadores son los de toda la programacion fisica del proyecto, cada uno con sus metas
+    por vigencia; el porcentaje sale cuando la vigencia del reporte tiene meta. Sin programacion
+    fisica no hay indicadores: la pantalla lo avisa y no ofrece agregar.
+  - Un indicador puede no reportarse en un mes (queda vacio), pero va al menos uno. El avance puede
+    pasar la meta.
+  - Al cambiar un seguimiento se cambian la vigencia, el mes y los avances. Vaciar un avance lo
+    quita. El avance de un indicador que se quito de la programacion se conserva, sin meta.
   - Como las observaciones: solo quien lo reporto lo modifica (mes, avances, cargar o borrar
     evidencias, borrarlo), y solo durante los dias de su plazo de modificacion. La ventana dice hasta
     cuando.
