@@ -1449,8 +1449,10 @@ estan en cero), la etiqueta y el orden.
 ## 47. Regalias: seguimiento fisico con evidencias (1 de diciembre)
 
 Pedido del usuario: un seguimiento de la ejecucion fisica de los proyectos de regalias, por vigencia
-y mes de reporte, con sus evidencias. Se ajusto en la misma sesion: el avance no es un porcentaje de
-0 a 100, es el avance de la meta de cada indicador.
+y mes de reporte, con sus evidencias. Se ajusto en la misma sesion:
+- el avance no es un porcentaje de 0 a 100, es el avance de la meta de cada indicador;
+- no todos los indicadores se reportan cada mes;
+- el seguimiento se modifica durante un plazo, como las observaciones, y ese plazo es un modelo.
 
 - **Modelos** (`regalias/models.py`, migracion 0019):
   - `SeguimientoFisicoRegalias`: proyecto, vigencia del reporte (hasta el año en curso), mes y
@@ -1460,27 +1462,35 @@ y mes de reporte, con sus evidencias. Se ajusto en la misma sesion: el avance no
     cada seguimiento (`avance_indicador_regalias_unico`).
   - `EvidenciaSeguimientoRegalias`: seguimiento, descripcion y la evidencia (FileField en
     `regalias/evidencias/<bpin>/<vigencia>-<mes>/`), con el nombre original, el hash y el usuario.
+  - `PlazoModificacion` (migraciones 0021 y 0022): por reporte (por ahora, el seguimiento fisico), hasta
+    cuantos dias despues de creado su autor lo puede modificar. La 0022 deja 5 dias; si falta, son 5.
+    Esta en el menu de Regalias; el rol Regalias lo ve y no lo cambia.
 - **Decisiones del usuario:**
   - El avance va por indicador dentro del seguimiento del mes: uno por cada indicador programado en
     la vigencia (programacion fisica), al lado de su meta.
   - Es acumulado en la vigencia: se compara directo con la meta (`12,5 de 20 Kilometros (62,5 %)`).
 - **Reglas** (`regalias/seguimiento.py`):
   - Solo se reporta en vigencias con programacion fisica; sin ella, la pantalla lo avisa y no ofrece
-    agregar. Todos los indicadores de la vigencia llevan su avance; puede pasar la meta.
-  - Al cambiar un seguimiento se cambian el mes y los avances, no la vigencia. El avance de un
-    indicador que se quito de la programacion se conserva y se ve "sin meta".
+    agregar. Un indicador puede no reportarse en un mes (queda vacio), pero va al menos uno. El avance
+    puede pasar la meta.
+  - Al cambiar un seguimiento se cambian el mes y los avances, no la vigencia. Vaciar un avance lo
+    quita. El avance de un indicador que se quito de la programacion se conserva y se ve "sin meta".
+  - Como las observaciones: solo quien lo reporto lo modifica (mes, avances, cargar o borrar
+    evidencias, borrarlo), y solo durante los dias de su plazo de modificacion. La ventana dice hasta
+    cuando.
   - Una evidencia no se carga dos veces en el proyecto, ni por nombre (sin importar mayusculas) ni
     por contenido (hash SHA-256), en ningun mes; tampoco dos veces en el mismo envio.
   - Un seguimiento con evidencias no se borra: primero sus evidencias. Borrar una evidencia borra su
     archivo del almacenamiento.
   - No toca el avance fisico del proyecto, que sigue llegando con CG-carga.
-- **Pantalla:** boton "Seguimiento fisico" en el formulario del proyecto y un icono en la lista, con el
-  ultimo mes reportado. Arriba el formulario para agregar (vigencia, mes, avances de los indicadores
+- **Pantalla:** boton "Seguimiento fisico" en el formulario del proyecto y un "+" sin texto junto al
+  BPIN en la lista (el ultimo mes reportado, al pasar el mouse). La casilla del archivo lleva su recuadro
+  y el boton de elegir visible: el preflight de Tailwind les quitaba borde y fondo. Arriba el formulario para agregar (vigencia, mes, avances de los indicadores
   de la vigencia elegida y evidencias, con "Otra evidencia"); abajo los seguimientos, y cada uno abre
   una ventana con sus avances y evidencias para cargar mas, cambiar o borrar.
 - **Permisos** (migracion 0020): el rol Regalias agrega, cambia, ve y borra el seguimiento; agrega, ve
   y borra evidencias.
 
 **Pruebas.** `regalias/tests/test_seguimiento_fisico.py`: la combinacion unica, los avances por
-indicador y vigencia, las evidencias repetidas (nombre, contenido, mismo envio, otro proyecto),
-cambiar y borrar, la lista y los permisos. `test_roles.py`, con los permisos nuevos.
+indicador y vigencia (no todos, al menos uno), las evidencias repetidas (nombre, contenido, mismo
+envio, otro proyecto), cambiar y borrar, el plazo y el autor, la lista y los permisos. `test_roles.py`, con los permisos nuevos.

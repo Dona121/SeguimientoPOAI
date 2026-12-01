@@ -637,6 +637,10 @@ UNFOLD = {
                     {"title": "Clasificaciones", "icon": "category",
                      "link": reverse_lazy("admin:regalias_clasificacionregalias_changelist"),
                      "permission": _con_permiso("regalias.view_clasificacionregalias")},
+                    # Cuantos dias tiene el autor para modificar un seguimiento fisico (1/12/2026)
+                    {"title": "Plazos de modificación", "icon": "timer",
+                     "link": reverse_lazy("admin:regalias_plazomodificacion_changelist"),
+                     "permission": _con_permiso("regalias.view_plazomodificacion")},
                 ],
             },
             {

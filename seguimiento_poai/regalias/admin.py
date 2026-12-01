@@ -29,8 +29,8 @@ from . import cargas, excel, programacion, servicios
 from .models import (CambioProyectoRegalias, CargaRegalias, ClasificacionRegalias, ComentarioProyectoRegalias,
                      ContratoRegalias, EntidadEjecutora, EstadoProyectoRegalias,
                      ProgramacionFinancieraRegalias, ProgramacionFisicaRegalias, ProyectoDepartamento,
-                     ProyectoDescentralizada, ProyectoMunicipio, ProyectoRegalias, ResponsableGesproy,
-                     SeguimientoFisicoRegalias)
+                     PlazoModificacion, ProyectoDescentralizada, ProyectoMunicipio, ProyectoRegalias,
+                     ResponsableGesproy, SeguimientoFisicoRegalias)
 from .seguimiento import SeguimientoFisicoMixin
 
 # El admin de cada clasificacion, para enlazar un proyecto desde el historial
@@ -699,6 +699,15 @@ class ComentarioProyectoRegaliasAdmin(SoloLectura):
 @admin.register(ClasificacionRegalias)
 class ClasificacionRegaliasAdmin(SoloLectura):
     list_display = ("nombre", "codigo")
+
+
+@admin.register(PlazoModificacion)
+class PlazoModificacionAdmin(ModelAdmin):
+    """Hasta cuantos dias despues de creado su autor puede modificar un reporte (1/12/2026). El rol
+    Regalias solo lo ve."""
+    compressed_fields = True
+    list_display = ("reporte", "dias")
+    fields = ("reporte", "dias")
 
 
 @admin.register(EstadoProyectoRegalias)

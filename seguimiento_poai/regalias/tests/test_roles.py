@@ -24,10 +24,11 @@ migracion_de_programacion = importlib.import_module("regalias.migrations.0011_pe
 migracion_de_entidades = importlib.import_module("regalias.migrations.0013_permisos_entidad_aportante")
 migracion_de_fuentes = importlib.import_module("regalias.migrations.0015_datos_fuente_unica")
 migracion_de_seguimiento = importlib.import_module("regalias.migrations.0020_permisos_seguimiento_fisico")
+migracion_de_plazos = importlib.import_module("regalias.migrations.0022_datos_plazo_modificacion")
 
 LISTADOS = ("proyectodepartamento", "proyectodescentralizada", "proyectomunicipio", "contratoregalias",
             "cargaregalias", "cambioproyectoregalias", "entidadejecutora", "responsablegesproy",
-            "estadoproyectoregalias", "clasificacionregalias")
+            "estadoproyectoregalias", "clasificacionregalias", "plazomodificacion")
 
 
 class ElRolExiste(TestCase):
@@ -37,6 +38,7 @@ class ElRolExiste(TestCase):
         esperados = {(app, codigo) for app, codigos in migracion_del_rol.PERMISOS.items() for codigo in codigos}
         esperados |= {("regalias", codigo) for codigo in migracion_de_cargas.PERMISOS + migracion_de_comentarios.PERMISOS
                       + migracion_de_programacion.PERMISOS + migracion_de_seguimiento.PERMISOS
+                      + migracion_de_plazos.PERMISOS
                       if codigo not in migracion_de_fuentes.RETIRADOS}
         esperados |= {("siifweb", codigo) for codigo in migracion_de_entidades.PERMISOS + migracion_de_fuentes.PERMISOS}
         self.assertEqual(tiene, esperados)

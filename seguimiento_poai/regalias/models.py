@@ -484,9 +484,36 @@ class Mes(models.IntegerChoices):
     DICIEMBRE = 12, "Diciembre"
 
 
+class PlazoModificacion(Fechas):
+    """Hasta cuantos dias despues de creado se puede modificar un reporte (1/12/2026). Como las
+    observaciones: solo quien lo hizo, y solo dentro del plazo. Uno por reporte; si falta, son
+    DIAS_POR_DEFECTO."""
+    DIAS_POR_DEFECTO = 5
+
+    class Reporte(models.TextChoices):
+        SEGUIMIENTO_FISICO = "seguimiento_fisico", "Seguimiento físico de regalías"
+
+    reporte = models.CharField(max_length=40, choices=Reporte.choices, unique=True, verbose_name="Reporte")
+    dias = models.PositiveSmallIntegerField(default=DIAS_POR_DEFECTO, verbose_name="Días para modificar")
+
+    class Meta:
+        verbose_name = "Plazo de modificación"
+        verbose_name_plural = "Plazos de modificación"
+        ordering = ("reporte",)
+
+    def __str__(self):
+        return f"{self.get_reporte_display()}: {self.dias} día{'s' if self.dias != 1 else ''}"
+
+    @classmethod
+    def dias_de(cls, reporte):
+        plazo = cls.objects.filter(reporte=reporte).first()
+        return plazo.dias if plazo else cls.DIAS_POR_DEFECTO
+
+
 class SeguimientoFisicoRegalias(Fechas):
     """El reporte de un proyecto en un mes de una vigencia: uno solo por proyecto, vigencia y mes. El
-    avance va por indicador (AvanceIndicadorRegalias) y los soportes en EvidenciaSeguimientoRegalias."""
+    avance va por indicador (AvanceIndicadorRegalias) y los soportes en EvidenciaSeguimientoRegalias.
+    Solo quien lo reporto lo modifica, durante los dias de su PlazoModificacion."""
     proyecto = models.ForeignKey(ProyectoRegalias, on_delete=models.CASCADE, related_name="seguimientos_fisicos",
                                  verbose_name="Proyecto")
     vigencia = models.IntegerField(choices=listado_vigencias, verbose_name="Vigencia del reporte")
@@ -508,11 +535,19 @@ class SeguimientoFisicoRegalias(Fechas):
     def periodo(self):
         return f"{self.get_mes_display()} {self.vigencia}"
 
+    def es_de(self, usuario):
+        """Lo reporto ese usuario. Los que no tienen usuario nadie los modifica."""
+        return self.usuario_id is not None and self.usuario_id == getattr(usuario, "pk", None)
+
+    def modificable_hasta(self, dias):
+        return self.fecha_creacion + timedelta(days=dias)
+
 
 class AvanceIndicadorRegalias(Fechas):
     """El avance fisico de un indicador en un seguimiento, en la unidad del indicador. Acumulado en la
     vigencia (decision del usuario, 1/12/2026): se compara directo con la meta de la programacion fisica
-    de esa vigencia. Solo los indicadores programados en la vigencia del seguimiento."""
+    de esa vigencia. Solo los indicadores programados en la vigencia del seguimiento, y no todos cada
+    mes: un indicador puede no reportarse en un mes."""
     seguimiento = models.ForeignKey(SeguimientoFisicoRegalias, on_delete=models.CASCADE, related_name="avances",
                                     verbose_name="Seguimiento")
     indicador = models.ForeignKey(IndicadorCatalogo, on_delete=models.PROTECT, related_name="avances_regalias",

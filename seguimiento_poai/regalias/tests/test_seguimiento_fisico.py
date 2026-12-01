@@ -3,9 +3,10 @@
 Se abre con el icono de la lista o con el boton del formulario. Un seguimiento por proyecto, vigencia
 y mes, con el avance acumulado de cada indicador programado en la vigencia (en su unidad, frente a su
 meta) y las evidencias; ninguna evidencia se carga dos veces en el proyecto, ni por nombre ni por
-contenido.
+contenido. Solo quien lo reporto lo modifica, durante los dias del plazo de modificacion.
 """
 import hashlib
+from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -15,10 +16,11 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from regalias.models import AvanceIndicadorRegalias as Avance
 from regalias.models import EvidenciaSeguimientoRegalias as Evidencia
-from regalias.models import ProgramacionFisicaRegalias
+from regalias.models import PlazoModificacion, ProgramacionFisicaRegalias
 from regalias.models import SeguimientoFisicoRegalias as Seguimiento
 from siifweb.models import IndicadorCatalogo, ProductoCatalogo, UnidadMedida
 
@@ -66,8 +68,8 @@ def cargar(s, *evidencias):
     return {"accion": "evidencias", "id": s.pk, **filas(f"ev{s.pk}", evidencias)}
 
 
-def seguimiento(p, vigencia=2026, mes=9, avances=None):
-    s = Seguimiento.objects.create(proyecto=p, vigencia=vigencia, mes=mes)
+def seguimiento(p, vigencia=2026, mes=9, avances=None, usuario=None):
+    s = Seguimiento.objects.create(proyecto=p, vigencia=vigencia, mes=mes, usuario=usuario)
     for ind, avance in (avances or {}).items():
         Avance.objects.create(seguimiento=s, indicador=ind, avance_fisico=Decimal(avance))
     return s
@@ -134,11 +136,14 @@ class Agregar(ConElRol):
         s = Seguimiento.objects.get(proyecto=self.proyecto)
         self.assertEqual([(a.indicador, a.avance_fisico) for a in s.avances.all()], [(self.via, Decimal(8))])
 
-    def test_cada_indicador_de_la_vigencia_lleva_su_avance(self):
-        respuesta = self.post(agregar(avances={self.via: "12.5"}))
-        self.assertEqual(respuesta.status_code, 200)
-        self.assertEqual(respuesta.context["nuevo"].errors[f"avance_2026_{self.puente.pk}"],
-                         ["Escriba el avance del indicador."])
+    def test_no_todos_los_indicadores_se_reportan_cada_mes(self):
+        self.post(agregar(avances={self.via: "12.5", self.puente: ""}))
+        s = Seguimiento.objects.get(proyecto=self.proyecto)
+        self.assertEqual([(a.indicador, a.avance_fisico) for a in s.avances.all()], [(self.via, Decimal("12.5"))])
+
+    def test_pero_va_al_menos_uno(self):
+        respuesta = self.post(agregar(avances={self.via: "", self.puente: ""}))
+        self.assertContains(respuesta, "Escriba el avance de al menos un indicador.")
         self.assertFalse(Seguimiento.objects.exists())
 
     def test_el_avance_no_es_negativo_y_puede_pasar_la_meta(self):
@@ -201,7 +206,7 @@ class Agregar(ConElRol):
 class EvidenciasRepetidas(ConElRol):
     def setUp(self):
         super().setUp()
-        self.septiembre = seguimiento(self.proyecto, 2026, 9)
+        self.septiembre = seguimiento(self.proyecto, 2026, 9, usuario=self.usuario)
         evidencia(self.septiembre, "Acta de obra.pdf", b"contenido 1")
 
     def test_el_mismo_archivo_con_otro_nombre_no(self):
@@ -228,7 +233,7 @@ class EvidenciasRepetidas(ConElRol):
         self.assertEqual(Evidencia.objects.count(), 1)
 
     def test_en_otro_proyecto_si(self):
-        del_otro = seguimiento(self.otro, 2026, 9)
+        del_otro = seguimiento(self.otro, 2026, 9, usuario=self.usuario)
         self.post(cargar(del_otro, ("Acta", archivo("Acta de obra.pdf", b"contenido 1"))), self.otro)
         self.assertEqual(del_otro.evidencias.count(), 1)
 
@@ -246,8 +251,8 @@ class EvidenciasRepetidas(ConElRol):
 class CambiarYBorrar(ConElRol):
     def setUp(self):
         super().setUp()
-        self.septiembre = seguimiento(self.proyecto, 2026, 9, {self.via: "10", self.puente: "0"})
-        self.octubre = seguimiento(self.proyecto, 2026, 10, {self.via: "12", self.puente: "1"})
+        self.septiembre = seguimiento(self.proyecto, 2026, 9, {self.via: "10", self.puente: "0"}, self.usuario)
+        self.octubre = seguimiento(self.proyecto, 2026, 10, {self.via: "12", self.puente: "1"}, self.usuario)
 
     def cambiar(self, s, mes, via, puente):
         p = f"s{s.pk}"
@@ -264,6 +269,15 @@ class CambiarYBorrar(ConElRol):
         self.assertEqual(self.octubre.mes, 11)
         self.assertEqual({a.indicador: a.avance_fisico for a in self.octubre.avances.all()},
                          {self.via: Decimal("14.125"), self.puente: Decimal(2)})
+
+    def test_el_avance_que_se_vacia_se_quita(self):
+        self.assertEqual(self.cambiar(self.octubre, 10, "13", "").status_code, 302)
+        self.assertEqual([(a.indicador, a.avance_fisico) for a in self.octubre.avances.all()], [(self.via, Decimal(13))])
+
+    def test_no_se_vacian_todos(self):
+        respuesta = self.cambiar(self.octubre, 10, "", "")
+        self.assertContains(respuesta, "Escriba el avance de al menos un indicador.")
+        self.assertEqual(self.octubre.avances.count(), 2)
 
     def test_el_avance_de_un_indicador_que_ya_no_esta_programado_se_conserva(self):
         ProgramacionFisicaRegalias.objects.filter(proyecto=self.proyecto, vigencia=2026, indicador=self.puente).delete()
@@ -328,16 +342,18 @@ class LaPantalla(ConElRol):
         self.assertContains(respuesta, "Acta de avance.pdf")
         self.assertNotContains(respuesta, "Noviembre 2026")
 
-    def test_la_lista_tiene_el_icono_con_el_ultimo_mes(self):
+    def test_la_lista_tiene_el_icono_mas_sin_texto(self):
+        """Un "+" sin texto (pedido del usuario, 1/12/2026); el ultimo mes, al pasar el mouse."""
         respuesta = self.client.get(reverse("admin:regalias_proyectodepartamento_changelist"))
         self.assertContains(respuesta, f'href="{url(self.proyecto)}"')
-        self.assertContains(respuesta, "Oct 2026")
-        self.assertContains(respuesta, "Seguimiento físico: último reporte Octubre 2026")
-        self.assertContains(respuesta, "Nov 2026")
+        self.assertContains(respuesta, 'title="Seguimiento físico: último reporte Octubre 2026"')
+        self.assertContains(respuesta, 'title="Seguimiento físico: último reporte Noviembre 2026"')
+        self.assertContains(respuesta, '<span class="material-symbols-outlined">add</span>', html=True)
+        self.assertNotContains(respuesta, "Oct 2026")
         sin = proyecto("2025000050003", DEPARTAMENTO)
         respuesta = self.client.get(reverse("admin:regalias_proyectodepartamento_changelist"))
         self.assertContains(respuesta, f'href="{url(sin)}"')
-        self.assertContains(respuesta, "Sin seguimiento")
+        self.assertContains(respuesta, 'title="Seguimiento físico: sin reportes"')
 
     def test_el_formulario_del_proyecto_tiene_el_boton(self):
         respuesta = self.client.get(reverse("admin:regalias_proyectodepartamento_change", args=[self.proyecto.pk]))
@@ -348,6 +364,94 @@ class LaPantalla(ConElRol):
         municipio = proyecto("2025000050004", MUNICIPIO)
         self.assertEqual(self.client.get(url(municipio)).status_code, 404)
         self.assertEqual(self.client.get(url(municipio, "proyectomunicipio")).status_code, 200)
+
+
+class PlazoDeModificacion(ConElRol):
+    """Como las observaciones: solo quien reporto el seguimiento lo modifica, durante los dias de
+    PlazoModificacion (5 al crearse)."""
+
+    def setUp(self):
+        super().setUp()
+        self.octubre = seguimiento(self.proyecto, 2026, 10, {self.via: "12"}, self.usuario)
+        self.foto = evidencia(self.octubre, "foto.jpg", b"foto")
+
+    def hace(self, dias):
+        Seguimiento.objects.filter(pk=self.octubre.pk).update(fecha_creacion=timezone.now() - timedelta(days=dias))
+
+    def modificaciones(self):
+        """Cambiar, cargar evidencias, borrar una evidencia y borrar el seguimiento."""
+        return [{"accion": "cambiar", "id": self.octubre.pk, f"s{self.octubre.pk}-mes": 11,
+                 f"s{self.octubre.pk}-avance_2026_{self.via.pk}": "15"},
+                cargar(self.octubre, ("Informe", archivo("informe.pdf", b"informe"))),
+                {"accion": "borrar_evidencia", "id": self.foto.pk},
+                {"accion": "borrar", "id": self.octubre.pk}]
+
+    def assertSinCambios(self):
+        self.octubre.refresh_from_db()
+        self.assertEqual(self.octubre.mes, 10)
+        self.assertEqual(self.octubre.avances.get().avance_fisico, Decimal(12))
+        self.assertEqual(list(self.octubre.evidencias.all()), [self.foto])
+
+    def ventana(self):
+        respuesta = self.client.get(url(self.proyecto))
+        return respuesta, next(s for s in respuesta.context["seguimientos"] if s.pk == self.octubre.pk)
+
+    def test_la_migracion_deja_5_dias_para_el_seguimiento(self):
+        self.assertEqual(PlazoModificacion.objects.get(reporte="seguimiento_fisico").dias, 5)
+
+    def test_dentro_del_plazo_su_autor_lo_modifica_y_ve_hasta_cuando(self):
+        self.hace(4)
+        respuesta, s = self.ventana()
+        self.assertTrue(s.modificable)
+        self.assertContains(respuesta, f"Se puede modificar hasta el {timezone.localtime(s.hasta):%d/%m/%Y %H:%M}")
+        self.assertEqual(self.post(self.modificaciones()[0]).status_code, 302)
+        self.octubre.refresh_from_db()
+        self.assertEqual(self.octubre.mes, 11)
+
+    def test_pasado_el_plazo_ya_no_se_modifica(self):
+        self.hace(6)
+        respuesta, s = self.ventana()
+        self.assertIsNone(s.form)
+        self.assertIsNone(s.formset)
+        self.assertNotContains(respuesta, "Se puede modificar hasta el")
+        self.assertNotContains(respuesta, "Borrar el seguimiento")
+        for datos in self.modificaciones():
+            with self.subTest(accion=datos["accion"]):
+                respuesta = self.post(datos, follow=True)
+                self.assertContains(respuesta, "Pasados 5 días un seguimiento ya no se puede modificar.")
+        self.assertSinCambios()
+
+    def test_solo_quien_lo_reporto_lo_modifica(self):
+        self.client.force_login(usuario_de(ROL, "otra"))
+        respuesta, s = self.ventana()
+        self.assertIsNone(s.form)
+        self.assertIsNone(s.formset)
+        for datos in self.modificaciones():
+            with self.subTest(accion=datos["accion"]):
+                respuesta = self.post(datos, follow=True)
+                self.assertContains(respuesta, "Solo quien reportó el seguimiento lo puede modificar.")
+        self.assertSinCambios()
+
+    def test_los_dias_salen_del_plazo_de_modificacion(self):
+        self.hace(6)
+        PlazoModificacion.objects.filter(reporte="seguimiento_fisico").update(dias=10)
+        self.assertTrue(self.ventana()[1].modificable)
+        PlazoModificacion.objects.filter(reporte="seguimiento_fisico").update(dias=0)
+        self.hace(0)
+        self.assertEqual(self.post(self.modificaciones()[0], follow=True).status_code, 200)
+        self.assertSinCambios()
+
+    def test_sin_plazo_son_5_dias(self):
+        PlazoModificacion.objects.all().delete()
+        self.assertEqual(PlazoModificacion.dias_de(PlazoModificacion.Reporte.SEGUIMIENTO_FISICO), 5)
+
+    def test_el_rol_ve_los_plazos_pero_no_los_cambia(self):
+        plazo = PlazoModificacion.objects.get()
+        self.assertEqual(self.client.get(reverse("admin:regalias_plazomodificacion_changelist")).status_code, 200)
+        cambio = reverse("admin:regalias_plazomodificacion_change", args=[plazo.pk])
+        self.assertEqual(self.client.post(cambio, {"reporte": plazo.reporte, "dias": 30}).status_code, 403)
+        plazo.refresh_from_db()
+        self.assertEqual(plazo.dias, 5)
 
 
 class Permisos(TestCase):

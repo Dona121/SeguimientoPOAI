@@ -4,16 +4,20 @@ formulario del proyecto o con el icono de la lista. Plantilla: regalias/seguimie
 
 - Un seguimiento por proyecto, vigencia y mes (restriccion seguimiento_fisico_regalias_por_mes): el
   formulario lo avisa antes de llegar a la base.
-- El avance va por indicador, en su unidad y acumulado en la vigencia (decision del usuario, 1/12/2026):
-  uno por cada indicador programado en la vigencia, todos obligatorios, y se compara directo con la
-  meta. Solo se reporta en vigencias con programacion fisica, hasta la del año en curso. La vigencia
-  no se cambia despues: con ella cambian los indicadores.
+- El avance va por indicador, en su unidad y acumulado en la vigencia (decision del usuario, 1/12/2026),
+  y se compara directo con la meta. Una casilla por indicador programado en la vigencia; no todos se
+  reportan cada mes (decision del usuario, 1/12/2026), pero va al menos uno. Solo se reporta en
+  vigencias con programacion fisica, hasta la del año en curso. La vigencia no se cambia despues: con
+  ella cambian los indicadores.
+- Como las observaciones: solo quien reporto el seguimiento lo modifica (mes, avances, evidencias o
+  borrarlo), y solo durante los dias de PlazoModificacion (5 por defecto) desde que lo creo.
 - Una evidencia no se carga dos veces en el proyecto: ni con el mismo nombre de archivo (sin importar
   mayusculas) ni con el mismo contenido (hash SHA-256), tampoco dos veces en el mismo envio.
 - Un seguimiento con evidencias no se borra: primero se borran sus evidencias. Al borrar una
   evidencia se borra tambien su archivo del almacenamiento.
 
-Permisos: ver, agregar, cambiar y borrar el seguimiento, y agregar y borrar evidencias, cada uno el suyo.
+Permisos: ver, agregar, cambiar y borrar el seguimiento, y agregar y borrar evidencias, cada uno el suyo,
+ademas del autor y el plazo.
 """
 import logging
 from pathlib import PurePath
@@ -29,8 +33,8 @@ from django.utils import timezone
 from siifweb.admin import hash_archivo
 from siifweb.lista_propia import cantidad
 
-from .models import (AvanceIndicadorRegalias, EvidenciaSeguimientoRegalias, Mes, ProgramacionFisicaRegalias,
-                     SeguimientoFisicoRegalias)
+from .models import (AvanceIndicadorRegalias, EvidenciaSeguimientoRegalias, Mes, PlazoModificacion,
+                     ProgramacionFisicaRegalias, SeguimientoFisicoRegalias)
 
 log = logging.getLogger(__name__)
 
@@ -107,20 +111,28 @@ class SeguimientoForm(forms.ModelForm):
                                                                           mes=mes)
                                  .exclude(pk=self.instance.pk).exists()):
             raise forms.ValidationError(f"Ya hay un seguimiento de {Mes(mes).label} {vigencia} en este proyecto.")
-        for indicador, _meta in self.metas.get(vigencia, []):
-            nombre = self.nombre_del_avance(vigencia, indicador)
-            if datos.get(nombre) is None and nombre not in self.errors:
-                self.add_error(nombre, "Escriba el avance del indicador.")
+        # No todos los indicadores se reportan cada mes, pero va al menos uno (o uno que ya tenia y ya no
+        # esta programado)
+        nombres = [self.nombre_del_avance(vigencia, i) for i, _meta in self.metas.get(vigencia, [])]
+        programados = {i.pk for i, _meta in self.metas.get(vigencia, [])}
+        otros = self.instance.pk and self.instance.avances.exclude(indicador_id__in=programados).exists()
+        if vigencia and not otros and not any(n in self.errors for n in nombres) and all(
+                datos.get(n) is None for n in nombres):
+            raise forms.ValidationError("Escriba el avance de al menos un indicador.")
         return datos
 
     def guardar_avances(self):
-        """El avance de cada indicador de la vigencia. Los de indicadores que ya no estan programados se
-        dejan como estan: se siguen viendo, sin meta."""
+        """El avance de cada indicador de la vigencia: el que queda vacio no se reporto este mes (si
+        tenia, se quita). Los de indicadores que ya no estan programados se dejan como estan: se siguen
+        viendo, sin meta."""
         vigencia = self.instance.vigencia
         for indicador, _meta in self.metas.get(vigencia, []):
-            AvanceIndicadorRegalias.objects.update_or_create(
-                seguimiento=self.instance, indicador=indicador,
-                defaults={"avance_fisico": self.cleaned_data[self.nombre_del_avance(vigencia, indicador)]})
+            avance = self.cleaned_data[self.nombre_del_avance(vigencia, indicador)]
+            if avance is None:
+                AvanceIndicadorRegalias.objects.filter(seguimiento=self.instance, indicador=indicador).delete()
+            else:
+                AvanceIndicadorRegalias.objects.update_or_create(
+                    seguimiento=self.instance, indicador=indicador, defaults={"avance_fisico": avance})
 
 
 class EvidenciaForm(forms.ModelForm):
@@ -227,6 +239,8 @@ class SeguimientoFisicoMixin:
             "borrar_evidencia": usuario.has_perm(permiso(EvidenciaSeguimientoRegalias, "delete")),
         }
         metas = metas_del_proyecto(proyecto)
+        dias = PlazoModificacion.dias_de(PlazoModificacion.Reporte.SEGUIMIENTO_FISICO)
+        ahora = timezone.now()
         # Sin programacion fisica no hay metas contra que reportar: no se ofrece agregar
         nuevo = SeguimientoForm(proyecto=proyecto, metas=metas, prefix="nuevo") if puede["agregar"] and metas else None
         nuevas = evidencias_formset(proyecto, "nuevo-ev") if nuevo and puede["evidencias"] else None
@@ -255,6 +269,8 @@ class SeguimientoFisicoMixin:
                              .select_related("seguimiento").first())
                 if evidencia is None:
                     raise Http404("Esa evidencia ya no existe.")
+                if not self._se_puede_modificar(request, evidencia.seguimiento, dias, ahora):
+                    return HttpResponseRedirect(request.path)
                 almacenamiento, nombre = evidencia.evidencia.storage, evidencia.evidencia.name
                 evidencia.delete()
                 transaction.on_commit(lambda: _borrar_archivo(almacenamiento, nombre))
@@ -265,6 +281,8 @@ class SeguimientoFisicoMixin:
                 seguimiento = proyecto.seguimientos_fisicos.filter(pk=request.POST.get("id") or 0).first()
                 if seguimiento is None:
                     raise Http404("Ese seguimiento ya no existe.")
+                if not self._se_puede_modificar(request, seguimiento, dias, ahora):
+                    return HttpResponseRedirect(request.path)
                 if accion == "borrar":
                     if seguimiento.evidencias.exists():
                         self.message_user(request, f"El seguimiento de {seguimiento.periodo} tiene evidencias: "
@@ -303,12 +321,29 @@ class SeguimientoFisicoMixin:
         for s in seguimientos:
             s.filas_avance = _avances_del_seguimiento(s, meta_de)
             s.lista_evidencias = list(s.evidencias.all())
+            # Solo su autor, dentro del plazo, ve los formularios para modificarlo
+            s.hasta = s.modificable_hasta(dias)
+            s.mio = s.es_de(usuario)
+            s.modificable = s.mio and ahora <= s.hasta
             errores = con_errores.get(s.pk, {})
             s.form = errores.get("form") or (SeguimientoForm(instance=s, proyecto=proyecto, metas=metas,
-                                                             prefix=f"s{s.pk}") if puede["cambiar"] else None)
+                                                             prefix=f"s{s.pk}")
+                                             if puede["cambiar"] and s.modificable else None)
             s.formset = errores.get("formset") or (evidencias_formset(proyecto, f"ev{s.pk}")
-                                                   if puede["evidencias"] else None)
+                                                   if puede["evidencias"] and s.modificable else None)
         return TemplateResponse(request, "regalias/seguimiento_fisico.html", {
             **self.admin_site.each_context(request), "title": f"Seguimiento físico {proyecto.bpin}",
             "opts": self.model._meta, "proyecto": proyecto, "seguimientos": seguimientos, "puede": puede,
-            "nuevo": nuevo, "nuevas": nuevas, "abierto": abierto, "sin_metas": puede["agregar"] and not metas})
+            "nuevo": nuevo, "nuevas": nuevas, "abierto": abierto, "sin_metas": puede["agregar"] and not metas,
+            "dias": dias})
+
+    def _se_puede_modificar(self, request, seguimiento, dias, ahora):
+        """Como las observaciones: su autor y dentro del plazo. Si no, avisa."""
+        if not seguimiento.es_de(request.user):
+            self.message_user(request, "Solo quien reportó el seguimiento lo puede modificar.", messages.ERROR)
+            return False
+        if ahora > seguimiento.modificable_hasta(dias):
+            self.message_user(request, f"Pasados {dias} día{'s' if dias != 1 else ''} un seguimiento ya no se "
+                                       f"puede modificar.", messages.ERROR)
+            return False
+        return True
