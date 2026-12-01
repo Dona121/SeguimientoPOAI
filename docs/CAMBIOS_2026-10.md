@@ -1510,6 +1510,11 @@ y mes de reporte, con sus evidencias. Se ajusto en la misma sesion:
   cada indicador en la fila, y cada uno abre una ventana con sus evidencias para cargar mas, cambiar o
   borrar. La ventana no repite el avance de los indicadores (pedido del usuario). Una linea separa cada
   indicador en los formularios (pedido del usuario), y la tabla tiene la columna Programada.
+- **Lista de proyectos** (pedido del usuario): columna "Ultimo avance reportado", a quien ve el
+  seguimiento. Por indicador, una linea por vigencia del reporte con el avance del ultimo mes
+  reportado en ella (`2025 - 20 Kilometros`), en el formato de "Indicadores y programacion". Si ese mes
+  tiene avances sobre varias vigencias programadas, una linea por cada una, con la programada
+  (`2026 (programada 2025) - 5 Kilometros`). `regalias.seguimiento.ultimo_avance_por_vigencia`.
 - **Permisos** (migracion 0020): el rol Regalias agrega, cambia, ve y borra el seguimiento; agrega, ve
   y borra evidencias.
 

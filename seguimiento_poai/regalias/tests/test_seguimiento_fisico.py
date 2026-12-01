@@ -434,6 +434,49 @@ class LaPantalla(ConElRol):
         self.assertEqual(self.client.get(url(municipio, "proyectomunicipio")).status_code, 200)
 
 
+class UltimoAvanceEnLaLista(ConElRol):
+    """La columna Último avance reportado de la lista (pedido del usuario, 1/12/2026): por indicador, el
+    valor del ultimo mes reportado en cada vigencia del reporte."""
+
+    LISTA = reverse("admin:regalias_proyectodepartamento_changelist")
+
+    def fila(self, respuesta, p=None):
+        return next(f for f in respuesta.context["proyectos"] if f.pk == (p or self.proyecto).pk)
+
+    def test_el_ultimo_mes_de_cada_vigencia_del_reporte(self):
+        seguimiento(self.proyecto, 2025, 3, {self.via: "4"}, programada=2025)
+        seguimiento(self.proyecto, 2025, 8, {self.via: "20"}, programada=2025)
+        seguimiento(self.proyecto, 2025, 5, {self.via: "9", self.puente: "1"}, programada=2026)
+        seguimiento(self.proyecto, 2026, 2, {self.via: "3"})
+        seguimiento(self.proyecto, 2026, 1, {self.via: "1"})
+        respuesta = self.client.get(self.LISTA)
+        self.assertContains(respuesta, "Último avance reportado")
+        self.assertEqual(self.fila(respuesta).ultimo_avance,
+                         [("2402041", "Puente construido", self.puente.unidad_medida, [(2025, "1")]),
+                          ("2402114", "Vía urbana mejorada", self.via.unidad_medida, [(2025, "20"), (2026, "3")])])
+        self.assertContains(respuesta, "<div>2025 - 20 Kilómetros</div><div>2026 - 3 Kilómetros</div>")
+
+    def test_el_mismo_mes_sobre_dos_vigencias_programadas(self):
+        seguimiento(self.proyecto, 2026, 10, {self.via: "5"}, programada=2025)
+        seguimiento(self.proyecto, 2026, 10, {self.via: "12.5"}, programada=2026)
+        respuesta = self.client.get(self.LISTA)
+        self.assertContains(respuesta, "<div>2026 (programada 2025) - 5 Kilómetros</div>"
+                                       "<div>2026 (programada 2026) - 12,5 Kilómetros</div>")
+
+    def test_sin_reportes_la_celda_queda_vacia_y_no_mezcla_proyectos(self):
+        seguimiento(self.otro, 2026, 10, {self.via: "7"})
+        respuesta = self.client.get(self.LISTA)
+        self.assertEqual(self.fila(respuesta).ultimo_avance, [])
+        self.assertEqual(self.fila(respuesta, self.otro).ultimo_avance[0][3], [(2026, "7")])
+
+    def test_sin_ver_el_seguimiento_no_hay_columna(self):
+        consulta = get_user_model().objects.create_user("consulta", "consulta@sucre.gov.co", "clave", is_staff=True)
+        consulta.user_permissions.add(Permission.objects.get(content_type__app_label="regalias",
+                                                             codename="view_proyectodepartamento"))
+        self.client.force_login(consulta)
+        self.assertNotContains(self.client.get(self.LISTA), "Último avance reportado")
+
+
 class PlazoDeModificacion(ConElRol):
     """Como las observaciones: solo quien reporto el seguimiento lo modifica, durante los dias de
     PlazoModificacion (5 al crearse)."""

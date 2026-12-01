@@ -918,6 +918,8 @@ en `docs/PLAN_REGALIAS_CONSOLIDACION.md`. Desde el 27/11/2026 esta en la rama `r
   - Una evidencia no se carga dos veces en el proyecto, ni por nombre ni por contenido. Un
     seguimiento con evidencias no se borra hasta borrar sus evidencias.
   - No cambia el avance fisico del proyecto, que llega con CG-carga.
+  - En la lista de proyectos, la columna "Ultimo avance reportado": por indicador, el valor del
+    ultimo mes reportado en cada vigencia del reporte (`2025 - 20 Kilometros`).
 - **Comentarios:** el boton "Comentarios" del formulario del proyecto abre su pantalla. Tiene las
   mismas reglas que las observaciones de SIIFWEB: solo el autor modifica o borra, durante 5 dias.
   Los que dejo la importacion de la matriz no tienen autor.

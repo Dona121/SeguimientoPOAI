@@ -11,6 +11,7 @@ de siifweb/lista/; aqui van las columnas. Datos en ProyectoRegaliasAdmin.datos_d
   <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Avance" enlaces=orden.avance %}</th>
   <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Fechas" enlaces=orden.fechas %}</th>
   {% if ver_indicadores %}<th>Indicadores y programación</th>{% endif %}
+  {% if ver_seguimiento %}<th>Último avance reportado</th>{% endif %}
 {% endblock %}
 
 {% block fila %}
@@ -60,5 +61,9 @@ de siifweb/lista/; aqui van las columnas. Datos en ProyectoRegaliasAdmin.datos_d
   <td>{% include "siifweb/lista/_fechas.html" with fechas=p.fechas %}</td>
   {% if ver_indicadores %}
     <td class="programacion">{% include "siifweb/lista/_programacion.html" with programacion=p.programacion %}</td>
+  {% endif %}
+  {% if ver_seguimiento %}
+    {# Por indicador, el ultimo valor reportado en cada vigencia del reporte (regalias.seguimiento.ultimo_avance_por_vigencia) #}
+    <td class="programacion">{% include "siifweb/lista/_programacion.html" with programacion=p.ultimo_avance %}</td>
   {% endif %}
 {% endblock %}

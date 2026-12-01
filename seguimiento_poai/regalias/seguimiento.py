@@ -46,6 +46,36 @@ def permiso(modelo, accion):
     return f"regalias.{accion}_{modelo._meta.model_name}"
 
 
+def ultimo_avance_por_vigencia(proyectos):
+    """La columna Último avance reportado de la lista de proyectos (pedido del usuario, 1/12/2026): por
+    proyecto, cada indicador con una linea por vigencia del reporte y el avance del ultimo mes reportado
+    en ella. Si ese mes tiene avances sobre varias vigencias programadas, una linea por cada una, con la
+    programada. {proyecto_id: [(codigo, nombre, unidad, [(vigencia, avance ya escrito)])]}, en el formato
+    de siifweb/lista/_programacion.html, por codigo del indicador y de la vigencia mas antigua a la mas
+    reciente."""
+    ultimos = {}   # {(proyecto, indicador): {vigencia: (mes, [(programada, avance)])}}
+    for a in (AvanceIndicadorRegalias.objects.filter(seguimiento__proyecto_id__in=proyectos)
+              .select_related("indicador__unidad_medida", "seguimiento")
+              .order_by("indicador__codigo", "seguimiento__vigencia", "seguimiento__mes",
+                        "seguimiento__vigencia_programada")):
+        s = a.seguimiento
+        por_vigencia = ultimos.setdefault((s.proyecto_id, a.indicador), {})
+        mes, avances = por_vigencia.get(s.vigencia, (0, []))
+        if s.mes > mes:
+            por_vigencia[s.vigencia] = (s.mes, [(s.vigencia_programada, a.avance_fisico)])
+        elif s.mes == mes:   # el mismo mes, sobre otra vigencia programada
+            avances.append((s.vigencia_programada, a.avance_fisico))
+    lista = {}
+    for (proyecto, indicador), por_vigencia in ultimos.items():
+        lineas = []
+        for vigencia, (_mes, avances) in por_vigencia.items():
+            for programada, avance in avances:
+                etiqueta = f"{vigencia} (programada {programada})" if len(avances) > 1 else vigencia
+                lineas.append((etiqueta, cantidad(avance)))
+        lista.setdefault(proyecto, []).append((indicador.codigo, indicador.nombre, indicador.unidad_medida, lineas))
+    return lista
+
+
 def metas_del_proyecto(proyecto):
     """{vigencia: [(indicador, meta)]} de la programacion fisica del proyecto, de la vigencia mas reciente
     a la mas antigua y por codigo del indicador."""

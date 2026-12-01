@@ -31,7 +31,7 @@ from .models import (CambioProyectoRegalias, CargaRegalias, ClasificacionRegalia
                      ProgramacionFinancieraRegalias, ProgramacionFisicaRegalias, ProyectoDepartamento,
                      PlazoModificacion, ProyectoDescentralizada, ProyectoMunicipio, ProyectoRegalias,
                      ResponsableGesproy, SeguimientoFisicoRegalias)
-from .seguimiento import SeguimientoFisicoMixin
+from .seguimiento import SeguimientoFisicoMixin, ultimo_avance_por_vigencia
 
 # El admin de cada clasificacion, para enlazar un proyecto desde el historial
 PROXY_DE = {
@@ -278,9 +278,11 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
         # El icono del seguimiento fisico, con el ultimo mes reportado, a quien lo puede ver
         ver_seguimiento = self.has_ver_seguimiento_permission(request)
         ultimos = {}
+        reportado = {}
         if ver_seguimiento:
             for s in SeguimientoFisicoRegalias.objects.filter(proyecto_id__in=ids).order_by("vigencia", "mes"):
                 ultimos[s.proyecto_id] = s
+            reportado = ultimo_avance_por_vigencia(ids)
         # Los indicadores con lo programado en cada vigencia, a quien puede ver la programacion fisica
         ver_indicadores = request.user.has_perm("regalias.view_programacionfisicaregalias")
         programado = {}
@@ -312,7 +314,8 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
             p.fechas = fechas_en_columnas(p, self.FECHAS_DE_LA_LISTA)
             p.programacion = [(i.codigo, i.nombre, i.unidad_medida, valores)
                               for i, valores in programado.get(p.pk, {}).items()]
-        return {"ver_indicadores": ver_indicadores}
+            p.ultimo_avance = reportado.get(p.pk, [])
+        return {"ver_indicadores": ver_indicadores, "ver_seguimiento": ver_seguimiento}
 
     def conteos(self, filtrados):
         """Cuantos proyectos hay por estado con la busqueda y los filtros puestos, en el orden de los
