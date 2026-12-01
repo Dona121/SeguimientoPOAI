@@ -1,7 +1,7 @@
 """Seguimiento fisico (1/12/2026): la vigencia programada sobre la que se reporta, porque un indicador
 puede programarse en varias vigencias. Sale la restriccion de un seguimiento por proyecto, vigencia y
-mes: en un mes puede haber varios, y lo unico es un avance por indicador en el mes (lo revisa el
-formulario). El campo entra vacio; la 0024 lo llena y la 0025 lo deja obligatorio."""
+mes: en un mes puede haber varios, y lo unico es un avance por indicador en el mes y la vigencia
+programada (lo revisa el formulario). El campo entra vacio; la 0024 lo llena y la 0025 lo deja obligatorio."""
 from django.db import migrations, models
 
 import siifweb.models

@@ -17,7 +17,7 @@ construirán sobre la tabla de proyectos de este plan.
 
 > **1/12/2026:** seguimiento físico de los proyectos: reportes por vigencia y mes, cada uno sobre una
 > vigencia programada, con el avance acumulado de los indicadores programados en ella frente a su meta
-> (no todos cada vez; un avance por indicador en el mes) y las evidencias. Su autor lo modifica durante los días de `PlazoModificacion` (5). Pantalla Seguimiento
+> (no todos cada vez; un avance por indicador en el mes y la vigencia programada) y las evidencias. Su autor lo modifica durante los días de `PlazoModificacion` (5). Pantalla Seguimiento
 > físico del proyecto, `regalias/seguimiento.py`; `docs/CAMBIOS_2026-10.md` §47.
 >
 > **30/11/2026 (después):** la programación financiera de regalías ya no va por producto: el equipo

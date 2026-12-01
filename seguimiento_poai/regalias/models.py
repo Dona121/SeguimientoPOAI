@@ -517,9 +517,9 @@ class SeguimientoFisicoRegalias(Fechas):
     EvidenciaSeguimientoRegalias.
 
     En un mes puede haber varios (por ejemplo sobre lo programado en 2025 y en 2026), pero un indicador
-    tiene un solo avance por proyecto, vigencia del reporte y mes (decision del usuario, 1/12/2026): lo
-    revisa el formulario (regalias.seguimiento), porque esos datos estan en el seguimiento y el
-    indicador en el avance. Solo quien lo reporto lo modifica, durante los dias de su PlazoModificacion."""
+    tiene un solo avance por proyecto, vigencia del reporte, mes y vigencia programada (decision del
+    usuario, 1/12/2026): lo revisa el formulario (regalias.seguimiento), porque esos datos estan en el
+    seguimiento y el indicador en el avance. Solo quien lo reporto lo modifica, durante los dias de su PlazoModificacion."""
     proyecto = models.ForeignKey(ProyectoRegalias, on_delete=models.CASCADE, related_name="seguimientos_fisicos",
                                  verbose_name="Proyecto")
     vigencia = models.IntegerField(choices=listado_vigencias, verbose_name="Vigencia del reporte")

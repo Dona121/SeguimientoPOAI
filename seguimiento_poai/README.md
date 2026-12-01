@@ -910,7 +910,7 @@ en `docs/PLAN_REGALIAS_CONSOLIDACION.md`. Desde el 27/11/2026 esta en la rama `r
     Lleva el avance acumulado de los indicadores programados en ella, en su unidad y frente a su meta
     (`12,5 de 20 Kilometros (62,5 %)`), y las evidencias (descripcion y archivo). No todos los
     indicadores se reportan cada vez; va al menos uno.
-  - Un indicador tiene un solo avance por proyecto, vigencia del reporte y mes. La vigencia del
+  - Un indicador tiene un solo avance por proyecto, vigencia del reporte, mes y vigencia programada. La vigencia del
     reporte va hasta la del año en curso y puede no ser una programada. Despues se cambian las
     vigencias, el mes y los avances.
   - Como las observaciones: solo quien lo reporto lo modifica, durante los dias de Regalias ->

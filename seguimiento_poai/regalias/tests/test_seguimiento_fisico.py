@@ -3,7 +3,7 @@
 Se abre con el icono de la lista o con el boton del formulario. Cada seguimiento lleva la vigencia y
 el mes del reporte, la vigencia programada y el avance acumulado de cada indicador programado en ella
 (en su unidad, frente a su meta), y las evidencias. Un indicador tiene un solo avance por proyecto,
-vigencia del reporte y mes; ninguna evidencia se carga dos veces en el proyecto, ni por nombre ni por
+vigencia del reporte, mes y vigencia programada; ninguna evidencia se carga dos veces en el proyecto, ni por nombre ni por
 contenido. Solo quien lo reporto lo modifica, durante los dias del plazo de modificacion.
 """
 import hashlib
@@ -211,22 +211,26 @@ class Agregar(ConElRol):
         self.assertNotContains(respuesta, "Agregar seguimiento")
         self.assertContains(respuesta, "Sin programación física: programe")
 
-    def test_un_indicador_tiene_un_solo_avance_en_el_mes(self):
-        """Aunque sea sobre otra vigencia programada (decision del usuario, 1/12/2026)."""
-        seguimiento(self.proyecto, 2026, 10, {self.via: "5"}, programada=2025)
+    def test_un_indicador_tiene_un_solo_avance_en_el_mes_y_la_vigencia_programada(self):
+        seguimiento(self.proyecto, 2026, 10, {self.via: "5"})
         respuesta = self.post(agregar(2026, 10, avances=self.avances_2026(), evidencias=[("Acta", archivo())]))
         self.assertEqual(respuesta.status_code, 200)
-        self.assertContains(respuesta, "Ya tiene avance en Octubre 2026, en el seguimiento de lo programado en 2025.")
+        self.assertContains(respuesta, "Ya tiene avance en Octubre 2026 sobre lo programado en 2026.")
         self.assertEqual(Seguimiento.objects.filter(proyecto=self.proyecto).count(), 1)
         self.assertFalse(Evidencia.objects.exists())
 
-    def test_en_el_mismo_mes_otros_indicadores_si(self):
+    def test_el_mismo_indicador_en_el_mismo_mes_sobre_otra_vigencia_programada_si(self):
+        """Decision del usuario, 1/12/2026: lo programado en 2025 y en 2026 se reporta por separado."""
         seguimiento(self.proyecto, 2026, 10, {self.via: "5"}, programada=2025)
+        respuesta = self.post(agregar(2026, 10, avances=self.avances_2026()), follow=True)
+        self.assertContains(respuesta, "Seguimiento de Octubre 2026 (programada 2026) agregado.")
+        self.assertEqual(sorted(Avance.objects.filter(indicador=self.via).values_list(
+            "seguimiento__vigencia_programada", "avance_fisico")), [(2025, Decimal(5)), (2026, Decimal("12.5"))])
+
+    def test_en_el_mismo_mes_y_vigencia_programada_otros_indicadores_si(self):
+        seguimiento(self.proyecto, 2026, 10, {self.via: "5"})
         self.post(agregar(2026, 10, avances={self.puente: "1"}))
-        seguimiento(self.proyecto, 2026, 11, {self.via: "5"})
-        self.post(agregar(2026, 11, avances={self.puente: "1"}))
-        self.assertEqual(Seguimiento.objects.filter(proyecto=self.proyecto).count(), 4)
-        self.assertEqual(Avance.objects.filter(indicador=self.puente).count(), 2)
+        self.assertEqual(Seguimiento.objects.filter(proyecto=self.proyecto, vigencia=2026, mes=10).count(), 2)
 
     def test_el_mismo_indicador_en_el_mismo_mes_de_otra_vigencia_del_reporte_si(self):
         seguimiento(self.proyecto, 2025, 10, {self.via: "5"}, programada=2025)
@@ -353,7 +357,7 @@ class CambiarYBorrar(ConElRol):
 
     def test_no_pasa_a_un_mes_donde_el_indicador_ya_tiene_avance(self):
         respuesta = self.cambiar(self.octubre, 9, "12", "1")
-        self.assertContains(respuesta, "Ya tiene avance en Septiembre 2026, en el seguimiento de lo programado en 2026.")
+        self.assertContains(respuesta, "Ya tiene avance en Septiembre 2026 sobre lo programado en 2026.")
         self.assertContains(respuesta, f'id="sf-{self.octubre.pk}" aria-labelledby="sf-{self.octubre.pk}-titulo" data-abrir')
         self.octubre.refresh_from_db()
         self.assertEqual(self.octubre.mes, 10)

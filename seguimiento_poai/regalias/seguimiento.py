@@ -6,9 +6,9 @@ proyecto o con el icono de la lista. Plantilla: regalias/seguimiento_fisico.html
   reporta (decision del usuario, 1/12/2026: un indicador puede programarse en varias vigencias). La del
   reporte va hasta la del año en curso; la programada es una de la programacion fisica del proyecto, y
   el formulario muestra solo los indicadores programados en ella, con su meta.
-- Un indicador tiene un solo avance por proyecto, vigencia del reporte y mes (decision del usuario,
-  1/12/2026): en un mes puede haber varios seguimientos (sobre distintas vigencias programadas), pero
-  no dos avances del mismo indicador.
+- Un indicador tiene un solo avance por proyecto, vigencia del reporte, mes y vigencia programada
+  (decision del usuario, 1/12/2026): en el mismo mes se reporta dos veces solo sobre vigencias
+  programadas distintas.
 - El avance va en la unidad del indicador y es acumulado (decision del usuario, 1/12/2026): se compara
   con la meta de la vigencia programada. No todos los indicadores se reportan cada vez, pero va al
   menos uno.
@@ -114,16 +114,17 @@ class SeguimientoForm(forms.ModelForm):
         if not programada:
             return datos
         elegidos = self._avances_elegidos(datos)
-        # Un avance por indicador en el mes del reporte, en todo el proyecto
+        # Un avance por indicador en el mes del reporte y la vigencia programada, en todo el proyecto
         if vigencia and mes:
-            previos = {a.indicador_id: a.seguimiento for a in AvanceIndicadorRegalias.objects.filter(
+            previos = set(AvanceIndicadorRegalias.objects.filter(
                 seguimiento__proyecto=self.proyecto, seguimiento__vigencia=vigencia, seguimiento__mes=mes,
+                seguimiento__vigencia_programada=programada,
                 indicador__in=[i for i, _n, avance in elegidos if avance is not None],
-            ).exclude(seguimiento=self.instance.pk).select_related("seguimiento")}
+            ).exclude(seguimiento=self.instance.pk).values_list("indicador_id", flat=True))
             for indicador, nombre, _avance in elegidos:
                 if indicador.pk in previos:
-                    self.add_error(nombre, f"Ya tiene avance en {Mes(mes).label} {vigencia}, en el seguimiento "
-                                           f"de lo programado en {previos[indicador.pk].vigencia_programada}.")
+                    self.add_error(nombre, f"Ya tiene avance en {Mes(mes).label} {vigencia} sobre lo "
+                                           f"programado en {programada}.")
         # No todos los indicadores se reportan cada vez, pero va al menos uno (o uno que ya tenia y ya no
         # esta programado, si la vigencia programada no cambio)
         otros = (self.instance.pk and programada == self.programada_antes and self.instance.avances.exclude(

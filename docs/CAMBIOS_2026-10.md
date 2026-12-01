@@ -1457,7 +1457,8 @@ y mes de reporte, con sus evidencias. Se ajusto en la misma sesion:
   despliegue de `cbd9830`, sin migracion);
 - cada seguimiento lleva tambien la vigencia programada sobre la que se reporta, porque un indicador
   puede programarse en varias vigencias (migraciones 0023 a 0025). Lo unico pasa a ser el avance de un
-  indicador por proyecto, vigencia del reporte y mes.
+  indicador por proyecto, vigencia del reporte, mes y vigencia programada: el mismo indicador se
+  reporta dos veces en un mes solo sobre vigencias programadas distintas (correccion del usuario).
 
 - **Modelos** (`regalias/models.py`, migracion 0019):
   - `SeguimientoFisicoRegalias`: proyecto, vigencia del reporte (hasta el año en curso), mes,
@@ -1480,9 +1481,9 @@ y mes de reporte, con sus evidencias. Se ajusto en la misma sesion:
     vigencia programada elegida, al lado de su meta.
   - Es acumulado: se compara directo con la meta de la vigencia programada (`12,5 de 20 Kilometros
     (62,5 %)`).
-  - Un indicador tiene un solo avance por proyecto, vigencia del reporte y mes, en cualquier
-    seguimiento. Lo revisa el formulario: la vigencia y el mes estan en el seguimiento y el indicador
-    en el avance.
+  - Un indicador tiene un solo avance por proyecto, vigencia del reporte, mes y vigencia programada,
+    en cualquier seguimiento. Lo revisa el formulario: esos datos estan en el seguimiento y el
+    indicador en el avance.
 - **Reglas** (`regalias/seguimiento.py`):
   - La vigencia del reporte va de 2017 hasta la del año en curso (`listado_vigencias`), programada o
     no. La vigencia programada es una de la programacion fisica del proyecto, y el formulario muestra
@@ -1513,5 +1514,5 @@ y mes de reporte, con sus evidencias. Se ajusto en la misma sesion:
   y borra evidencias.
 
 **Pruebas.** `regalias/tests/test_seguimiento_fisico.py`: la vigencia programada y sus indicadores,
-un avance por indicador en el mes, la migracion 0024, los avances (no todos, al menos uno), las evidencias repetidas (nombre, contenido, mismo
+un avance por indicador en el mes y la vigencia programada, la migracion 0024, los avances (no todos, al menos uno), las evidencias repetidas (nombre, contenido, mismo
 envio, otro proyecto), cambiar y borrar, el plazo y el autor, la lista y los permisos. `test_roles.py`, con los permisos nuevos.
