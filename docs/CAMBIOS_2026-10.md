@@ -1498,8 +1498,10 @@ y mes de reporte, con sus evidencias. Se ajusto en la misma sesion:
   - Como las observaciones: solo quien lo reporto lo modifica (mes, avances, cargar o borrar
     evidencias, borrarlo), y solo durante los dias de su plazo de modificacion. La ventana dice hasta
     cuando.
-  - Una evidencia no se carga dos veces en el proyecto, ni por nombre (sin importar mayusculas) ni
-    por contenido (hash SHA-256), en ningun mes; tampoco dos veces en el mismo envio.
+  - Las evidencias se pueden repetir, por nombre o por contenido. Al principio no se dejaba (ni por
+    nombre ni por hash, en todo el proyecto); el usuario lo quito despues del despliegue de `2f4729d`.
+    Con el mismo nombre en la misma carpeta, el almacenamiento le agrega un sufijo al archivo, asi
+    que ninguno reemplaza a otro. El hash queda como registro.
   - Un seguimiento con evidencias no se borra: primero sus evidencias. Borrar una evidencia borra su
     archivo del almacenamiento.
   - No toca el avance fisico del proyecto, que sigue llegando con CG-carga.
@@ -1519,5 +1521,5 @@ y mes de reporte, con sus evidencias. Se ajusto en la misma sesion:
   y borra evidencias.
 
 **Pruebas.** `regalias/tests/test_seguimiento_fisico.py`: la vigencia programada y sus indicadores,
-un avance por indicador en el mes y la vigencia programada, la migracion 0024, los avances (no todos, al menos uno), las evidencias repetidas (nombre, contenido, mismo
-envio, otro proyecto), cambiar y borrar, el plazo y el autor, la lista y los permisos. `test_roles.py`, con los permisos nuevos.
+un avance por indicador en el mes y la vigencia programada, la migracion 0024, los avances (no todos, al menos uno), las evidencias repetidas (se dejan, sin
+reemplazar el archivo anterior), cambiar y borrar, el plazo y el autor, la lista y los permisos. `test_roles.py`, con los permisos nuevos.

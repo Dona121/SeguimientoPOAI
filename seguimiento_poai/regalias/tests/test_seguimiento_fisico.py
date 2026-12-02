@@ -3,8 +3,7 @@
 Se abre con el icono de la lista o con el boton del formulario. Cada seguimiento lleva la vigencia y
 el mes del reporte, la vigencia programada y el avance acumulado de cada indicador programado en ella
 (en su unidad, frente a su meta), y las evidencias. Un indicador tiene un solo avance por proyecto,
-vigencia del reporte, mes y vigencia programada; ninguna evidencia se carga dos veces en el proyecto, ni por nombre ni por
-contenido. Solo quien lo reporto lo modifica, durante los dias del plazo de modificacion.
+vigencia del reporte, mes y vigencia programada; las evidencias se pueden repetir. Solo quien lo reporto lo modifica, durante los dias del plazo de modificacion.
 """
 import hashlib
 from importlib import import_module
@@ -262,38 +261,34 @@ class Agregar(ConElRol):
 
 
 class EvidenciasRepetidas(ConElRol):
+    """Se pueden repetir, por nombre o por contenido (decision del usuario, 1/12/2026)."""
+
     def setUp(self):
         super().setUp()
         self.septiembre = seguimiento(self.proyecto, 2026, 9, usuario=self.usuario)
-        evidencia(self.septiembre, "Acta de obra.pdf", b"contenido 1")
+        self.acta = evidencia(self.septiembre, "Acta de obra.pdf", b"contenido 1")
 
-    def test_el_mismo_archivo_con_otro_nombre_no(self):
-        respuesta = self.post(cargar(self.septiembre, ("Copia", archivo("copia.pdf", b"contenido 1"))))
-        self.assertContains(respuesta, "Este archivo ya está cargado en Septiembre 2026 (programada 2026), como Acta de obra.pdf.")
-        self.assertEqual(Evidencia.objects.count(), 1)
+    def test_el_mismo_archivo_con_otro_nombre_si(self):
+        respuesta = self.post(cargar(self.septiembre, ("Copia", archivo("copia.pdf", b"contenido 1"))), follow=True)
+        self.assertContains(respuesta, "1 evidencia cargada en Septiembre 2026 (programada 2026).")
+        self.assertEqual(sorted(Evidencia.objects.values_list("nombre_archivo", flat=True)),
+                         ["Acta de obra.pdf", "copia.pdf"])
 
-    def test_el_mismo_nombre_con_otro_contenido_no(self):
-        respuesta = self.post(cargar(self.septiembre, ("Otra acta", archivo("ACTA DE OBRA.pdf", b"otro"))))
-        self.assertContains(respuesta, "Ya hay una evidencia llamada Acta de obra.pdf en Septiembre 2026 (programada 2026).")
-        self.assertEqual(Evidencia.objects.count(), 1)
+    def test_el_mismo_nombre_no_reemplaza_el_archivo_anterior(self):
+        self.post(cargar(self.septiembre, ("Otra acta", archivo("Acta de obra.pdf", b"otro"))))
+        nueva = Evidencia.objects.exclude(pk=self.acta.pk).get()
+        self.assertEqual(nueva.nombre_archivo, "Acta de obra.pdf")
+        self.assertNotEqual(nueva.evidencia.name, self.acta.evidencia.name)   # con sufijo
+        for e, contenido in ((self.acta, b"contenido 1"), (nueva, b"otro")):
+            with e.evidencia.open("rb") as f:
+                self.assertEqual(f.read(), contenido)
 
-    def test_tampoco_en_otro_mes_del_proyecto(self):
-        respuesta = self.post(agregar(2026, 10, avances=self.avances_2026(),
-                                      evidencias=[("Acta", archivo("acta_octubre.pdf", b"contenido 1"))]))
-        self.assertContains(respuesta, "Este archivo ya está cargado en Septiembre 2026")
-        self.assertFalse(Seguimiento.objects.filter(mes=10).exists())
-
-    def test_ni_dos_veces_en_el_mismo_envio(self):
-        respuesta = self.post(cargar(self.septiembre, ("A", archivo("a.pdf", b"nuevo")), ("B", archivo("b.pdf", b"nuevo"))))
-        self.assertContains(respuesta, "Este archivo va dos veces en el formulario.")
-        respuesta = self.post(cargar(self.septiembre, ("A", archivo("c.pdf", b"uno")), ("B", archivo("C.PDF", b"dos"))))
-        self.assertContains(respuesta, "Hay dos evidencias llamadas C.PDF en el formulario.")
-        self.assertEqual(Evidencia.objects.count(), 1)
-
-    def test_en_otro_proyecto_si(self):
-        del_otro = seguimiento(self.otro, 2026, 9, usuario=self.usuario)
-        self.post(cargar(del_otro, ("Acta", archivo("Acta de obra.pdf", b"contenido 1"))), self.otro)
-        self.assertEqual(del_otro.evidencias.count(), 1)
+    def test_dos_veces_en_el_mismo_envio_y_en_otro_mes(self):
+        self.post(cargar(self.septiembre, ("A", archivo("a.pdf", b"nuevo")), ("B", archivo("a.pdf", b"nuevo"))))
+        self.post(agregar(2026, 10, avances=self.avances_2026(),
+                          evidencias=[("Acta", archivo("Acta de obra.pdf", b"contenido 1"))]))
+        self.assertEqual(self.septiembre.evidencias.count(), 3)
+        self.assertEqual(Evidencia.objects.filter(hash=self.acta.hash).count(), 2)
 
     def test_carga_mas_evidencias_en_un_seguimiento(self):
         respuesta = self.post(cargar(self.septiembre, ("Informe", archivo("informe.pdf", b"informe"))), follow=True)

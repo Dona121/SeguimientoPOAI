@@ -584,8 +584,8 @@ def ruta_evidencia(instancia, nombre):
 
 
 class EvidenciaSeguimientoRegalias(Fechas):
-    """Un archivo que soporta un seguimiento fisico. Un mismo archivo no se carga dos veces en el
-    proyecto, ni por nombre ni por contenido (el hash): lo revisa regalias.seguimiento al cargarlo."""
+    """Un archivo que soporta un seguimiento fisico. Se puede repetir, por nombre o por contenido
+    (decision del usuario, 1/12/2026); el hash queda como registro."""
     seguimiento = models.ForeignKey(SeguimientoFisicoRegalias, on_delete=models.CASCADE, related_name="evidencias",
                                     verbose_name="Seguimiento")
     descripcion = models.TextField(verbose_name="Descripción de la evidencia")

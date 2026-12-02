@@ -14,8 +14,9 @@ proyecto o con el icono de la lista. Plantilla: regalias/seguimiento_fisico.html
   menos uno.
 - Como las observaciones: solo quien reporto el seguimiento lo modifica (vigencias, mes, avances,
   evidencias o borrarlo), y solo durante los dias de PlazoModificacion (5 por defecto) desde que lo creo.
-- Una evidencia no se carga dos veces en el proyecto: ni con el mismo nombre de archivo (sin importar
-  mayusculas) ni con el mismo contenido (hash SHA-256), tampoco dos veces en el mismo envio.
+- Las evidencias se pueden repetir, por nombre o por contenido (decision del usuario, 1/12/2026: al
+  principio no se dejaba). Con el mismo nombre en la misma carpeta, el almacenamiento le agrega un
+  sufijo al archivo (AWS_S3_FILE_OVERWRITE = False): ninguno reemplaza a otro.
 - Un seguimiento con evidencias no se borra: primero se borran sus evidencias. Al borrar una
   evidencia se borra tambien su archivo del almacenamiento.
 
@@ -185,46 +186,17 @@ class EvidenciaForm(forms.ModelForm):
         fields = ("descripcion", "evidencia")
         widgets = {"descripcion": forms.Textarea(attrs={"rows": 2})}
 
-    def __init__(self, *args, proyecto, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.proyecto = proyecto
-
     def clean_evidencia(self):
-        """Ni el mismo contenido ni el mismo nombre de un archivo que ya este en el proyecto."""
+        """El nombre con que se cargo y el hash del contenido, para el registro; ya no se revisa que no
+        este repetido."""
         archivo = self.cleaned_data.get("evidencia")
         if archivo and hasattr(archivo, "chunks"):
-            nombre = PurePath(archivo.name).name
-            digest = hash_archivo(archivo)
-            del_proyecto = (EvidenciaSeguimientoRegalias.objects.filter(seguimiento__proyecto=self.proyecto)
-                            .select_related("seguimiento"))
-            previa = del_proyecto.filter(hash=digest).first()
-            if previa:
-                raise forms.ValidationError(f"Este archivo ya está cargado en {previa.seguimiento.nombre}, "
-                                            f"como {previa.nombre_archivo}.")
-            previa = del_proyecto.filter(nombre_archivo__iexact=nombre).first()
-            if previa:
-                raise forms.ValidationError(f"Ya hay una evidencia llamada {previa.nombre_archivo} en "
-                                            f"{previa.seguimiento.nombre}.")
-            self.instance.nombre_archivo, self.instance.hash = nombre, digest
+            self.instance.nombre_archivo = PurePath(archivo.name).name
+            self.instance.hash = hash_archivo(archivo)
         return archivo
 
 
 class BaseEvidencias(forms.BaseModelFormSet):
-    def clean(self):
-        """El mismo archivo o el mismo nombre dos veces en el mismo envio."""
-        super().clean()
-        hashes, nombres = set(), set()
-        for form in self.forms:
-            if not form.has_changed() or form.errors or not form.instance.hash:
-                continue
-            nombre = form.instance.nombre_archivo
-            if form.instance.hash in hashes:
-                form.add_error("evidencia", "Este archivo va dos veces en el formulario.")
-            elif nombre.lower() in nombres:
-                form.add_error("evidencia", f"Hay dos evidencias llamadas {nombre} en el formulario.")
-            hashes.add(form.instance.hash)
-            nombres.add(nombre.lower())
-
     def guardar(self, seguimiento, usuario):
         """Las evidencias diligenciadas, en el seguimiento. Devuelve cuantas."""
         nuevas = self.save(commit=False)
@@ -238,10 +210,9 @@ EvidenciasFormSet = forms.modelformset_factory(EvidenciaSeguimientoRegalias, for
                                                formset=BaseEvidencias, extra=1)
 
 
-def evidencias_formset(proyecto, prefijo, request=None):
+def evidencias_formset(prefijo, request=None):
     datos = (request.POST, request.FILES) if request else ()
-    return EvidenciasFormSet(*datos, queryset=EvidenciaSeguimientoRegalias.objects.none(), prefix=prefijo,
-                             form_kwargs={"proyecto": proyecto})
+    return EvidenciasFormSet(*datos, queryset=EvidenciaSeguimientoRegalias.objects.none(), prefix=prefijo)
 
 
 def _borrar_archivo(almacenamiento, nombre):
@@ -287,7 +258,7 @@ class SeguimientoFisicoMixin:
         ahora = timezone.now()
         # Sin programacion fisica no hay indicadores que reportar: no se ofrece agregar
         nuevo = SeguimientoForm(proyecto=proyecto, metas=metas, prefix="nuevo") if puede["agregar"] and metas else None
-        nuevas = evidencias_formset(proyecto, "nuevo-ev") if nuevo and puede["evidencias"] else None
+        nuevas = evidencias_formset("nuevo-ev") if nuevo and puede["evidencias"] else None
         # Los formularios de un seguimiento con errores, para volver a abrir su ventana con ellos
         abierto, con_errores = None, {}
         if request.method == "POST":
@@ -296,7 +267,7 @@ class SeguimientoFisicoMixin:
                 raise PermissionDenied
             if accion == "agregar":
                 nuevo = SeguimientoForm(request.POST, proyecto=proyecto, metas=metas, prefix="nuevo")
-                nuevas = evidencias_formset(proyecto, "nuevo-ev", request) if puede["evidencias"] else None
+                nuevas = evidencias_formset("nuevo-ev", request) if puede["evidencias"] else None
                 if nuevo.is_valid() & (nuevas is None or nuevas.is_valid()):
                     with transaction.atomic():
                         seguimiento = nuevo.save(commit=False)
@@ -346,7 +317,7 @@ class SeguimientoFisicoMixin:
                         return HttpResponseRedirect(request.path)
                     con_errores[seguimiento.pk] = {"form": form}
                 else:   # evidencias
-                    formset = evidencias_formset(proyecto, f"ev{seguimiento.pk}", request)
+                    formset = evidencias_formset(f"ev{seguimiento.pk}", request)
                     if formset.is_valid():
                         n = formset.guardar(seguimiento, usuario)
                         if n:
@@ -354,7 +325,7 @@ class SeguimientoFisicoMixin:
                             self.message_user(request, f"{n} evidencia{plural} cargada{plural} en "
                                                        f"{seguimiento.nombre}.", messages.SUCCESS)
                             return HttpResponseRedirect(request.path)
-                        formset = evidencias_formset(proyecto, f"ev{seguimiento.pk}")
+                        formset = evidencias_formset(f"ev{seguimiento.pk}")
                         self.message_user(request, "Elija al menos un archivo con su descripción.", messages.ERROR)
                     con_errores[seguimiento.pk] = {"formset": formset}
                 abierto = seguimiento.pk
@@ -373,7 +344,7 @@ class SeguimientoFisicoMixin:
             s.form = errores.get("form") or (SeguimientoForm(instance=s, proyecto=proyecto, metas=metas,
                                                              prefix=f"s{s.pk}")
                                              if puede["cambiar"] and s.modificable else None)
-            s.formset = errores.get("formset") or (evidencias_formset(proyecto, f"ev{s.pk}")
+            s.formset = errores.get("formset") or (evidencias_formset(f"ev{s.pk}")
                                                    if puede["evidencias"] and s.modificable else None)
         return TemplateResponse(request, "regalias/seguimiento_fisico.html", {
             **self.admin_site.each_context(request), "title": f"Seguimiento físico {proyecto.bpin}",

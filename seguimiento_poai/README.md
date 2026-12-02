@@ -915,8 +915,8 @@ en `docs/PLAN_REGALIAS_CONSOLIDACION.md`. Desde el 27/11/2026 esta en la rama `r
     vigencias, el mes y los avances.
   - Como las observaciones: solo quien lo reporto lo modifica, durante los dias de Regalias ->
     Plazos de modificacion (5 por defecto).
-  - Una evidencia no se carga dos veces en el proyecto, ni por nombre ni por contenido. Un
-    seguimiento con evidencias no se borra hasta borrar sus evidencias.
+  - Las evidencias se pueden repetir, por nombre o por contenido. Un seguimiento con evidencias no
+    se borra hasta borrar sus evidencias.
   - No cambia el avance fisico del proyecto, que llega con CG-carga.
   - En la lista de proyectos, la columna "Ultimo avance reportado": por indicador, el valor del
     ultimo mes reportado en cada vigencia del reporte (`2025 - 20 Kilometros`).

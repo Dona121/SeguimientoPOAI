@@ -495,7 +495,7 @@ seguimiento que arma el Streamlit de consolidación. Diseño completo en
 | `SeguimientoFisicoRegalias` | — (la pantalla no deja dos avances de un indicador en el mismo proyecto, `vigencia`, `mes` y `vigencia_programada`) | → `ProyectoRegalias` (CASCADE), → `usuario` (SET_NULL). Desde el 1/12/2026: el reporte; `vigencia` (del reporte, hasta el año en curso), `mes` y `vigencia_programada` (una de la programación física, sobre la que se reporta) |
 | `AvanceIndicadorRegalias` | (`seguimiento`, `indicador`) | → `SeguimientoFisicoRegalias` (CASCADE), → `siifweb.IndicadorCatalogo` (PROTECT); `avance_fisico` Decimal(20,5), acumulado y en la unidad del indicador, frente a la meta de la vigencia programada; no todos los indicadores cada mes |
 | `PlazoModificacion` | `reporte` | Desde el 1/12/2026: `dias` que tiene el autor para modificar un reporte despues de creado (seguimiento físico: 5). Si falta, 5 |
-| `EvidenciaSeguimientoRegalias` | — (la pantalla no deja el mismo `nombre_archivo` ni el mismo `hash` dos veces en el proyecto) | → `SeguimientoFisicoRegalias` (CASCADE), → `usuario` (SET_NULL); `descripcion`, `evidencia` (FileField en `regalias/evidencias/<bpin>/<vigencia>-<mes>/`) |
+| `EvidenciaSeguimientoRegalias` | — (se pueden repetir, por nombre o por `hash`) | → `SeguimientoFisicoRegalias` (CASCADE), → `usuario` (SET_NULL); `descripcion`, `evidencia` (FileField en `regalias/evidencias/<bpin>/<vigencia>-<mes>/`) |
 
 - **`ProyectoRegalias` tiene tres grupos de campos:**
   - **Los que traen los reportes:** nombre, sector, estado y pagos (CG-proy); estado, tipo y
