@@ -1548,8 +1548,8 @@ Pedido del usuario:
   `siifweb/admin.py`, `totales_tarjetas` es `(etiqueta, valor)` y `secop_tarjetas`
   `(etiqueta, valor, es_dinero)`.
 - Sin la linea bajo los titulos de Contratos y Reservas.
-- Sin los globos de ayuda de Indicadores de producto y de Cadena de ejecucion por vigencia (los
-  demas siguen).
+- Sin los globos de ayuda de Indicadores de producto, Cadena de ejecucion por vigencia y, en el
+  avance financiero, Periodo y filtros (los demas siguen).
 - "Causada(s)" pasa a "registrada(s)": "Sin obligaciones registradas", el globo de Obligaciones
   ("Se registra contra un RP") y el inline del RP ("Obligaciones registradas contra este RP").
 - Las clasificaciones de arriba (por ejemplo POAI 2027) van como texto en negrilla, sin recuadro.
@@ -1557,3 +1557,14 @@ Pedido del usuario:
   linea bajo "Proyectos de ...".
 - Distribucion del CUIPO: la validacion ya no muestra "N errores y M advertencias"; la lista sigue,
   y el globo dice que los errores van en rojo y las advertencias en cafe.
+- Formularios de metas ODS, indicadores PDD y metas: sin el texto de ayuda de Productos MGA, Programas
+  PDD e Indicadores PDD. Lo que explicaban queda como comentario en `siifweb/models.py`. Migracion
+  `siifweb/0039_sin_textos_de_ayuda_en_metas` (solo estado; `sqlmigrate` no da SQL).
+- Divisores un tono mas oscuros en el tema claro, en todas las pantallas del admin:
+  - `static/css/admin_styles.css`: el borde por defecto de Unfold y la clase `border-base-200` pasan
+    a base-300. Va dentro de las capas de Tailwind (`base` y `utilities`) para que las clases de
+    color de Unfold sigan mandando; como esta hoja carga antes que la de Unfold, empieza fijando el
+    mismo orden de capas.
+  - En los estilos propios de cada pantalla (ficha, seguimiento fisico, contratos, CUIPO,
+    convocatorias, tablero, listas, programacion, comentarios y observaciones), base-200 pasa a
+    base-300 y base-100 (entre filas) a base-200.

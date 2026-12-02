@@ -20,7 +20,7 @@
 
 {% block content %}
 <style>
-  .tb .in { width:100%; border:1px solid var(--color-base-200); border-radius:6px; padding:.5rem .7rem;
+  .tb .in { width:100%; border:1px solid var(--color-base-300); border-radius:6px; padding:.5rem .7rem;
             font-size:.875rem; background:#fff; color:var(--color-base-800); }
   .tb .in:focus { outline:2px solid var(--color-primary-600); outline-offset:-1px; border-color:transparent; }
   .tb .lbl { font-size:.7rem; text-transform:uppercase; letter-spacing:.06em;
@@ -28,7 +28,7 @@
   .tb .btn-verde { background:var(--color-primary-600); color:#fff; }
   .tb .btn-verde:hover { background:var(--color-primary-700); }
   .tb .chip { display:inline-flex; align-items:center; gap:.4rem; font-size:.875rem;
-              color:var(--color-base-700); border:1px solid var(--color-base-200);
+              color:var(--color-base-700); border:1px solid var(--color-base-300);
               border-radius:9999px; padding:.3rem .75rem; cursor:pointer; }
   .tb .chip input { accent-color:var(--color-primary-600); }
   .tb .chip:has(input:checked) { border-color:var(--color-primary-600); color:var(--color-primary-700);
@@ -48,8 +48,7 @@
   <form method="get">
   <section class="bg-white border rounded-default shadow-xs dark:bg-base-900 dark:border-base-800">
     <div class="border-b px-6 py-4 dark:border-base-800">
-      <h2 class="font-semibold text-base text-base-900 dark:text-base-100">Periodo y filtros
-        {% include "siifweb/_ayuda.html" with etiqueta="Como cortan las fechas" texto="Cada etapa se filtra por su propia fecha: el CDP por la de expedicion, el RP por la de registro, la obligacion por la de causacion y el pago por la fecha del acta. Asi, un rango responde que se movio en ese periodo." %}</h2>
+      <h2 class="font-semibold text-base text-base-900 dark:text-base-100">Periodo y filtros</h2>
     </div>
     <div class="p-6 flex flex-col gap-5">
 

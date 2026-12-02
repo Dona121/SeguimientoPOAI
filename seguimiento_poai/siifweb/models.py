@@ -924,7 +924,6 @@ class IndicadorPDD(Fechas):
         verbose_name="Programas PDD",
         blank=True,
         related_name="indicadores_pdd",
-        help_text="Permite asociar el indicador a uno o más programas PDD. Útil para filtros por programa/sector/línea estratégica.",
     )
     codigo = models.CharField(max_length=50, verbose_name="Código", blank=True, null=True)
     descripcion = models.TextField(verbose_name="Nombre")
@@ -1080,15 +1079,14 @@ class MetaIndicador(Fechas):
         on_delete=models.PROTECT,
         related_name="metas_indicador",
     )
+    # Indicadores de resultado del plan a los que aporta la meta. Son varios mas veces de las que
+    # parece: en 55 de las 436 del Plan Indicativo, y en dos de ellas son catorce; por eso no puede
+    # ser una sola clave ajena. Sin texto de ayuda en el formulario (pedido del usuario, 1/12/2026).
     indicadores_pdd = models.ManyToManyField(
         IndicadorPDD,
         verbose_name="Indicadores PDD",
         blank=True,
         related_name="metas_indicador",
-        help_text="Indicadores de resultado del plan a los que aporta esta "
-                  "meta. Son varios mas veces de las que parece: en 55 de las "
-                  "436 del Plan Indicativo, y en dos de ellas son catorce. "
-                  "Por eso no puede ser una sola clave ajena.",
     )
 
     estado = models.BooleanField(default=True, verbose_name="Estado")
@@ -1246,12 +1244,12 @@ class ODS(Fechas):
 class MetaODS(Fechas):
     ods = models.ForeignKey(ODS, verbose_name="Objetivo de desarrollo sostenible", on_delete=models.SET_NULL, blank=True, null=True)
     descripcion = models.TextField(verbose_name="Nombre")
+    # Productos del catalogo del DNP que aportan a la meta: con esta relacion, el ODS de un proyecto
+    # se deduce de sus metas y no hace falta registrarlo a mano. Sin texto de ayuda en el formulario
+    # (pedido del usuario, 1/12/2026).
     productos_mga = models.ManyToManyField(
         ProductoMGA, verbose_name="Productos MGA", blank=True,
-        related_name='metas_ods',
-        help_text="Productos del catálogo del DNP que aportan a esta meta. "
-                  "Con esta relación, el ODS de un proyecto se deduce de sus "
-                  "metas y no hace falta registrarlo a mano.")
+        related_name='metas_ods')
     estado = models.BooleanField(default=True, verbose_name="Estado")
 
     class Meta:
