@@ -1553,6 +1553,8 @@ Pedido del usuario:
 - "Causada(s)" pasa a "registrada(s)": "Sin obligaciones registradas", el globo de Obligaciones
   ("Se registra contra un RP") y el inline del RP ("Obligaciones registradas contra este RP").
 - Las clasificaciones de arriba (por ejemplo POAI 2027) van como texto en negrilla, sin recuadro.
+- Seguimiento fisico de regalias: sin la nota "Al menos uno; el que no se reporta este mes queda
+  vacio" bajo "Avance acumulado de cada indicador" (la regla la sigue revisando el formulario).
 - Avance financiero: las tarjetas sin nota (`tarjetas` es `(etiqueta, valor, es_dinero)`) y sin la
   linea bajo "Proyectos de ...".
 - Distribucion del CUIPO: la validacion ya no muestra "N errores y M advertencias"; la lista sigue,

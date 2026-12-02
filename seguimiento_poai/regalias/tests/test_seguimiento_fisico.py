@@ -404,6 +404,8 @@ class LaPantalla(ConElRol):
         self.assertNotContains(respuesta, "de meta en 2026")   # la ventana no lo repite (1/12/2026)
         self.assertContains(respuesta, "Acta de avance.pdf")
         self.assertNotContains(respuesta, "Noviembre 2026")
+        self.assertContains(respuesta, "Avance acumulado de cada indicador")
+        self.assertNotContains(respuesta, "Al menos uno; el que no se reporta")   # sin la nota (1/12/2026)
 
     def test_la_lista_tiene_el_icono_mas_sin_texto(self):
         """Un "+" sin texto (pedido del usuario, 1/12/2026); el ultimo mes, al pasar el mouse."""
