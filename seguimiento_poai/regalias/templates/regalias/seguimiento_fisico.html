@@ -32,7 +32,7 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
 <style>
   .sf { display:flex; flex-direction:column; gap:1rem; width:100%; }
   .sf *, .sf *::before, .sf *::after, .sf-modal *, .sf-modal *::before, .sf-modal *::after { box-sizing:border-box; }
-  .sf .caja { background:#fff; border:1px solid var(--color-base-300); border-radius:6px; }
+  .sf .caja { background:#fff; border:1px solid var(--color-divisor); border-radius:6px; }
   .dark .sf .caja { background:var(--color-base-900); border-color:var(--color-base-800); }
   .sf .cabecera { display:flex; flex-wrap:wrap; gap:.75rem 1.5rem; align-items:center; padding:1rem 1.25rem; }
   .sf .cabecera h2 { font-size:1.05rem; font-weight:600; line-height:1.4; flex:1 1 32rem; }
@@ -40,12 +40,12 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
   .sf .boton, .sf-modal .boton { display:inline-flex; align-items:center; gap:.3rem; background:var(--color-primary-600); color:#fff; white-space:nowrap;
                border:1px solid var(--color-primary-600); border-radius:6px; padding:.45rem .9rem; font-size:.85rem; font-weight:500; cursor:pointer; }
   .sf .boton:hover, .sf-modal .boton:hover { background:var(--color-primary-700); }
-  .sf .boton.gris, .sf-modal .boton.gris { background:#fff; color:var(--color-base-700); border-color:var(--color-base-300); }
+  .sf .boton.gris, .sf-modal .boton.gris { background:#fff; color:var(--color-base-700); border-color:var(--color-divisor); }
   .sf .boton.gris:hover, .sf-modal .boton.gris:hover { background:var(--color-base-50); }
   .dark .sf .boton.gris, .dark .sf-modal .boton.gris { background:var(--color-base-900); color:var(--color-base-200); border-color:var(--color-base-700); }
 
   /* Formularios */
-  .sf .nuevo { border-top:1px solid var(--color-base-300); padding:1rem 1.25rem; }
+  .sf .nuevo { border-top:1px solid var(--color-divisor); padding:1rem 1.25rem; }
   .dark .sf .nuevo { border-color:var(--color-base-800); }
   .sf h3, .sf-modal h3 { font-size:.85rem; font-weight:600; color:var(--color-base-700); margin-bottom:.5rem; }
   .dark .sf h3, .dark .sf-modal h3 { color:var(--color-base-200); }
@@ -57,7 +57,7 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
   .sf .campo label, .sf-modal .campo label { display:block; font-size:.8rem; color:var(--color-base-500); margin-bottom:.25rem; }
   .sf .campo input:not([type=file]), .sf .campo select, .sf .campo textarea,
   .sf-modal .campo input:not([type=file]), .sf-modal .campo select, .sf-modal .campo textarea {
-    display:block; width:100%; min-width:0; max-width:100%; height:2.4rem; border:1px solid var(--color-base-300); border-radius:6px;
+    display:block; width:100%; min-width:0; max-width:100%; height:2.4rem; border:1px solid var(--color-divisor); border-radius:6px;
     padding:0 .6rem; font-size:.875rem; background:#fff; color:var(--color-base-800); }
   .sf .campo textarea, .sf-modal .campo textarea { height:auto; min-height:4rem; padding:.45rem .6rem; resize:vertical; }
   /* El archivo, en su recuadro y con el boton de elegir visible: el preflight de Tailwind les quita borde y fondo */
@@ -82,13 +82,13 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
   .sf .otra, .sf-modal .otra { margin-top:.75rem; }
   /* Una linea arriba de cada indicador y abajo del ultimo: con varios, se ve que casilla va con cual */
   .sf .indicador, .sf-modal .indicador { display:grid; grid-template-columns:minmax(0, 1fr) 11rem; gap:.75rem 1rem; align-items:center;
-                                         padding:.75rem 0; border-top:1px solid var(--color-base-300); }
-  .sf .indicador:last-child, .sf-modal .indicador:last-child { border-bottom:1px solid var(--color-base-300); }
+                                         padding:.75rem 0; border-top:1px solid var(--color-divisor); }
+  .sf .indicador:last-child, .sf-modal .indicador:last-child { border-bottom:1px solid var(--color-divisor); }
   .dark .sf .indicador, .dark .sf-modal .indicador { border-color:var(--color-base-700); }
   .sf .indicador .nombre, .sf-modal .indicador .nombre { font-size:.85rem; line-height:1.4; }
   .sf .indicador .meta, .sf-modal .indicador .meta { font-size:.75rem; color:var(--color-base-500); margin-top:.2rem; }
   .sf .nota, .sf-modal .nota { font-size:.8rem; color:var(--color-base-500); }
-  .sf .sin-metas { border-top:1px solid var(--color-base-300); padding:.9rem 1.25rem; }
+  .sf .sin-metas { border-top:1px solid var(--color-divisor); padding:.9rem 1.25rem; }
   .dark .sf .sin-metas { border-color:var(--color-base-800); }
   .sf .acciones, .sf-modal .acciones { display:flex; gap:.5rem; justify-content:flex-end; align-items:center; margin-top:1rem; }
 
@@ -96,7 +96,7 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
   .sf .tabla { overflow-x:auto; }
   .sf .fila { display:grid; align-items:center; gap:0 .75rem; padding:.6rem 1rem; min-width:min-content;
               grid-template-columns:9rem 6rem minmax(16rem,2fr) 6.5rem minmax(8rem,1fr) 6.5rem; }
-  .sf .encabezado { font-size:.75rem; font-weight:600; color:var(--color-base-500); border-bottom:1px solid var(--color-base-300); }
+  .sf .encabezado { font-size:.75rem; font-weight:600; color:var(--color-base-500); border-bottom:1px solid var(--color-divisor); }
   .dark .sf .encabezado { border-color:var(--color-base-800); }
   .sf .seguimiento { width:100%; border:0; border-bottom:1px solid var(--color-base-200); background:none; text-align:left;
                      cursor:pointer; font:inherit; font-size:.85rem; color:var(--color-base-700); }
@@ -112,13 +112,13 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
   .sf .vacio { font-size:.875rem; color:var(--color-base-500); padding:1rem 1.25rem; }
 
   /* Ventana de un seguimiento */
-  .sf-modal { margin:auto; overflow:hidden; width:calc(100% - 2rem); max-width:52rem; max-height:85vh; padding:0; border:1px solid var(--color-base-300);
+  .sf-modal { margin:auto; overflow:hidden; width:calc(100% - 2rem); max-width:52rem; max-height:85vh; padding:0; border:1px solid var(--color-divisor);
               border-radius:8px; background:#fff; color:var(--color-base-900); box-shadow:0 10px 30px rgba(0,0,0,.2); }
   .dark .sf-modal { background:var(--color-base-900); border-color:var(--color-base-800); color:var(--color-base-100); }
   .sf-modal::backdrop { background:rgba(0,0,0,.5); }
   .sf-modal .marco { max-height:85vh; overflow-y:auto; }
   .sf-modal .cabeza { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; padding:1.25rem 1.5rem;
-                      border-bottom:1px solid var(--color-base-300); }
+                      border-bottom:1px solid var(--color-divisor); }
   .dark .sf-modal .cabeza { border-color:var(--color-base-800); }
   .sf-modal .fuente, .sf-modal .seccion { font-size:.75rem; color:var(--color-base-500); text-transform:uppercase; letter-spacing:.05em; }
   .sf-modal h2 { font-size:1.125rem; font-weight:600; margin-top:.25rem; }

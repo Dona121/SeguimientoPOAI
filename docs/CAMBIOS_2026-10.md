@@ -1560,11 +1560,14 @@ Pedido del usuario:
 - Formularios de metas ODS, indicadores PDD y metas: sin el texto de ayuda de Productos MGA, Programas
   PDD e Indicadores PDD. Lo que explicaban queda como comentario en `siifweb/models.py`. Migracion
   `siifweb/0039_sin_textos_de_ayuda_en_metas` (solo estado; `sqlmigrate` no da SQL).
-- Divisores un tono mas oscuros en el tema claro, en todas las pantallas del admin:
+- Divisores un poco mas oscuros en el tema claro, en todas las pantallas del admin. Primero se
+  probo base-300 y se vio demasiado oscuro; quedo `--color-divisor`, a medio camino entre base-200
+  y base-300 (`color-mix`), definido en `admin_styles.css`:
   - `static/css/admin_styles.css`: el borde por defecto de Unfold y la clase `border-base-200` pasan
-    a base-300. Va dentro de las capas de Tailwind (`base` y `utilities`) para que las clases de
+    a `--color-divisor`. Va dentro de las capas de Tailwind (`base` y `utilities`) para que las clases de
     color de Unfold sigan mandando; como esta hoja carga antes que la de Unfold, empieza fijando el
     mismo orden de capas.
   - En los estilos propios de cada pantalla (ficha, seguimiento fisico, contratos, CUIPO,
     convocatorias, tablero, listas, programacion, comentarios y observaciones), base-200 pasa a
-    base-300 y base-100 (entre filas) a base-200.
+    `var(--color-divisor)` y base-100 (entre filas) a base-200. Los bordes que ya eran base-300
+    siguen igual.

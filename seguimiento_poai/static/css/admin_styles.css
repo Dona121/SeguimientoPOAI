@@ -407,11 +407,17 @@ aside ul.absolute.bg-white li a:hover span {
 .ayuda:hover .globo, .ayuda:focus-within .globo { visibility: visible; opacity: 1; }
 
 
-/* Divisores un tono mas oscuros en el tema claro (pedido del usuario, 1/12/2026): el borde por defecto
-   de Unfold y la clase border-base-200 pasan de base-200 a base-300. Va en las mismas capas de Unfold
+/* Divisores un poco mas oscuros en el tema claro (pedido del usuario, 1/12/2026): el borde por defecto
+   de Unfold y la clase border-base-200 pasan de base-200 a --color-divisor, a medio camino entre base-200
+   y base-300 (base-300 se vio demasiado oscuro). Las pantallas propias usan el mismo
+   var(--color-divisor) en sus bordes. Va en las mismas capas de Unfold
    para que sus clases de color (primary, hover, dark) sigan mandando. Esta hoja carga antes que la de
    Unfold: la primera linea fija el mismo orden de capas que trae Tailwind (si no, quedaria el de aqui). */
 @layer properties, theme, base, components, utilities;
+
+:root {
+  --color-divisor: color-mix(in srgb, var(--color-base-200) 50%, var(--color-base-300));
+}
 
 @layer base {
   html:not(.dark) *,
@@ -419,13 +425,13 @@ aside ul.absolute.bg-white li a:hover span {
   html:not(.dark) ::before,
   html:not(.dark) ::backdrop,
   html:not(.dark) ::file-selector-button {
-    border-color: var(--color-base-300);
+    border-color: var(--color-divisor);
   }
 }
 
 @layer utilities {
   html:not(.dark) .border-base-200,
   html:not(.dark) .lg\:border-base-200 {
-    border-color: var(--color-base-300);
+    border-color: var(--color-divisor);
   }
 }
