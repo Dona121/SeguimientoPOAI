@@ -226,6 +226,16 @@ class LaPagina(TableroBase):
                                     {"dependencia": self.educacion.pk})
         self.assertContains(respuesta, "Proyectos de Educacion")
         self.assertContains(respuesta, "Segundo de Educacion")
+        self.assertNotContains(respuesta, "Mismas columnas, una fila por proyecto")
+
+    def test_las_tarjetas_sin_nota(self):
+        """Pedido del usuario (1/12/2026): solo la etiqueta y la cifra."""
+        respuesta = self.client.get(reverse("admin:siifweb_proyecto_tablero"))
+        self.assertEqual([t[0] for t in respuesta.context["tarjetas"]],
+                         ["Proyectos", "Comprometido", "Obligado", "Pagado"])
+        for texto in ("con dependencia responsable", "valor de los RP", "recibido a satisfaccion",
+                      "girado sobre las obligaciones"):
+            self.assertNotContains(respuesta, texto)
 
     def test_el_staff_sin_rol_no_entra(self):
         suelto = get_user_model().objects.create_user(

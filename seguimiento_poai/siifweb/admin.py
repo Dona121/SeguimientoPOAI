@@ -177,7 +177,7 @@ class CompromisoImputacionInline(ImputacionInline):
 class ObligacionDelCompromisoInline(ImputacionInline):
     model = ObligacionImputacion
     fk_name = "compromiso"
-    verbose_name_plural = "Obligaciones causadas contra este RP"
+    verbose_name_plural = "Obligaciones registradas contra este RP"
     fields = ("obligacion", "rubro", "fuente", "proyecto", "valor_obligacion", "saldo_obli", "pagos")
     readonly_fields = fields
 
@@ -802,12 +802,13 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
         return {
             "secop_contratos": contratos,
             "secop_en_tramite": en_tramite,
-            # En el orden del tramite: primero la convocatoria, despues lo ya firmado
+            # En el orden del tramite: primero la convocatoria, despues lo ya firmado. Sin nota
+            # debajo de cada cifra (pedido del usuario, 1/12/2026).
             "secop_tarjetas": [
-                ("Procesos en tramite", en_tramite.count(), "publicados, sin contrato adjudicado", False),
-                ("Contratos en SECOP", contratos.count(), "contratos electronicos adjudicados", False),
-                ("Valor contratado", contratado, "suma del valor de esos contratos", True),
-                ("Comprometido en SIIFWEB", comprometido, "contraste: RP de todas las vigencias", True),
+                ("Procesos en tramite", en_tramite.count(), False),
+                ("Contratos en SECOP", contratos.count(), False),
+                ("Valor contratado", contratado, True),
+                ("Comprometido en SIIFWEB", comprometido, True),
             ],
         }
 
@@ -966,10 +967,10 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
             "filas": filas,
             "totales": totales,
             "totales_tarjetas": [
-                ("Disponibilidad definitiva", totales["disponibilidad_definitiva"], "cupo apartado en CDP"),
-                ("Comprometido", totales["comprometido"], "contratado en firme"),
-                ("Obligado", totales["obligado"], "recibido a satisfaccion"),
-                ("Pagado", totales["pagado"], "girado por tesoreria"),
+                ("Disponibilidad definitiva", totales["disponibilidad_definitiva"]),
+                ("Comprometido", totales["comprometido"]),
+                ("Obligado", totales["obligado"]),
+                ("Pagado", totales["pagado"]),
             ],
             "desde": desde.isoformat() if desde else "",
             "hasta": hasta.isoformat() if hasta else "",
@@ -1313,11 +1314,12 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
             "filas_proyecto": filas_proyecto,
             "totales_proyecto": totales_proyecto,
             "dependencia_elegida": elegida,
+            # Sin nota debajo de cada cifra (pedido del usuario, 1/12/2026)
             "tarjetas": [
-                ("Proyectos", totales["proyectos"], "con dependencia responsable", False),
-                ("Comprometido", totales["comprometido"], "valor de los RP", True),
-                ("Obligado", totales["obligado"], "recibido a satisfaccion", True),
-                ("Pagado", totales["pagado"], "girado sobre las obligaciones", True),
+                ("Proyectos", totales["proyectos"], False),
+                ("Comprometido", totales["comprometido"], True),
+                ("Obligado", totales["obligado"], True),
+                ("Pagado", totales["pagado"], True),
             ],
             # Los atajos de periodo ya no se muestran (28/11/2026); ?preset= sigue sirviendo en enlaces viejos
             "preset": preset,

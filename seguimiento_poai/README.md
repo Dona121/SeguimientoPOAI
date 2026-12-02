@@ -746,7 +746,7 @@ trae las tablas relacionadas como pestanas:
 | Al abrir un... | Ves como pestanas |
 |---|---|
 | CDP | sus imputaciones, los RP con cargo a el, y las reservas que dejo en la vigencia siguiente |
-| Compromiso (RP) | sus imputaciones, las obligaciones causadas, y el contrato que lo respalda |
+| Compromiso (RP) | sus imputaciones, las obligaciones registradas, y el contrato que lo respalda |
 | Obligacion | sus imputaciones |
 | Reserva | sus imputaciones, con el CDP de origen de v-1 |
 | Contrato | sus actas de pago y sus imputaciones presupuestales |

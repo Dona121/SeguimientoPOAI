@@ -1538,3 +1538,22 @@ Supabase no atendia a nadie mas.
   reached", bajar `--threads`.
 - Quedan sin hacer: revisar la region de Railway frente a la base (us-east-1) y medir en produccion
   el tiempo de cada paso.
+
+## 49. Ficha de ejecucion, avance financiero y CUIPO sin textos de ayuda (1 de diciembre)
+
+Pedido del usuario:
+
+- Las tarjetas de totales (SIIFWEB y SECOP II) quedan solo con la etiqueta y la cifra, sin la nota
+  de debajo ("cupo apartado en CDP", "contratos electronicos adjudicados", etc.). En
+  `siifweb/admin.py`, `totales_tarjetas` es `(etiqueta, valor)` y `secop_tarjetas`
+  `(etiqueta, valor, es_dinero)`.
+- Sin la linea bajo los titulos de Contratos y Reservas.
+- Sin los globos de ayuda de Indicadores de producto y de Cadena de ejecucion por vigencia (los
+  demas siguen).
+- "Causada(s)" pasa a "registrada(s)": "Sin obligaciones registradas", el globo de Obligaciones
+  ("Se registra contra un RP") y el inline del RP ("Obligaciones registradas contra este RP").
+- Las clasificaciones de arriba (por ejemplo POAI 2027) van como texto en negrilla, sin recuadro.
+- Avance financiero: las tarjetas sin nota (`tarjetas` es `(etiqueta, valor, es_dinero)`) y sin la
+  linea bajo "Proyectos de ...".
+- Distribucion del CUIPO: la validacion ya no muestra "N errores y M advertencias"; la lista sigue,
+  y el globo dice que los errores van en rojo y las advertencias en cafe.

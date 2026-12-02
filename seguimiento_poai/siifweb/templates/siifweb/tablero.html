@@ -120,13 +120,12 @@
 
   {# ---- Totales del periodo ---- #}
   <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-    {% for etiqueta, valor, nota, es_dinero in tarjetas %}
+    {% for etiqueta, valor, es_dinero in tarjetas %}
     <div class="bg-white border rounded-default shadow-xs p-3 dark:bg-base-900 dark:border-base-800">
       <div class="text-xs text-base-500 uppercase tracking-wider">{{ etiqueta }}</div>
       <div class="font-semibold text-lg mt-1 text-base-900 dark:text-base-100">
         {% if es_dinero %}${{ valor|floatformat:0|intcomma }}{% else %}{{ valor|intcomma }}{% endif %}
       </div>
-      <div class="text-xs text-base-400 mt-1">{{ nota }}</div>
     </div>
     {% endfor %}
   </div>
@@ -217,8 +216,6 @@
       <div>
         <h2 class="font-semibold text-base text-base-900 dark:text-base-100">
           Proyectos de {{ dependencia_elegida.nombre }}</h2>
-        <p class="text-sm text-base-500 mt-0.5">
-          Mismas columnas, una fila por proyecto. El nombre abre su ficha de ejecucion.</p>
       </div>
       <a href="{{ limpiar }}" class="border font-medium px-3 py-2 rounded-default text-sm
          text-base-700 dark:text-base-300 dark:border-base-700">Ver todas las dependencias</a>

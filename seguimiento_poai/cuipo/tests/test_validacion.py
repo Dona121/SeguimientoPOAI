@@ -149,7 +149,10 @@ class EnLaPantallaYElAdmin(Base):
 
     def test_con_errores_la_pantalla_lo_dice_y_no_valida(self):
         LineaCUIPO.objects.filter(pk=self.linea.pk).update(tercero=None)
-        self.assertContains(self.client.get(self.pantalla), "1 errores")
+        pantalla = self.client.get(self.pantalla)
+        self.assertContains(pantalla, "falta el tercero")
+        self.assertContains(pantalla, "los errores van en rojo y las advertencias en café")
+        self.assertNotContains(pantalla, "1 errores")       # sin el conteo (pedido del usuario, 1/12/2026)
         respuesta = self.client.post(self.estado, {"estado": "validado"}, follow=True)
         self.assertContains(respuesta, "No se puede validar")
         self.d.refresh_from_db()

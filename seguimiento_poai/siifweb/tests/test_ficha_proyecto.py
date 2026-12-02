@@ -196,6 +196,22 @@ class PanelSiifweb(FichaBase):
         self.assertEqual([t[0] for t in contexto["totales_tarjetas"]],
                          ["Disponibilidad definitiva", "Comprometido", "Obligado", "Pagado"])
 
+    def test_sin_textos_de_ayuda_en_tarjetas_ni_encabezados(self):
+        """Pedido del usuario (1/12/2026): sin la nota bajo cada cifra, sin la linea bajo Contratos y
+        Reservas, y sin el globo de ayuda de Indicadores de producto."""
+        textos = ["cupo apartado en CDP", "contratado en firme", "recibido a satisfaccion",
+                  "girado por tesoreria", "incluidos los convenios", "Lo que quedo comprometido al cierre",
+                  "Como leer los indicadores", "Que es la cadena de ejecucion", "causad"]
+        html = self.html(self.client.get(self.url(self.proy, "siifweb")))
+        self.assertIn("Disponibilidad definitiva", html)
+        for texto in textos:
+            self.assertNotIn(texto, html)
+        html = self.html(self.client.get(self.url(self.proy, "secop")))
+        self.assertIn("Comprometido en SIIFWEB", html)
+        for texto in ["sin contrato adjudicado", "contratos electronicos adjudicados",
+                      "suma del valor de esos contratos", "contraste: RP"]:
+            self.assertNotIn(texto, html)
+
     def test_el_objeto_del_registro_del_rp_se_muestra(self):
         html = self.html(self.client.get(self.url(self.proy, "siifweb")))
         self.assertIn("Objeto del registro", html)
@@ -435,9 +451,10 @@ class Plantilla(FichaBase):
         secop = self.html(self.client.get(self.url(self.proy, "secop")))
         siifweb = self.html(self.client.get(self.url(self.proy, "siifweb")))
         self.assertEqual(secop.count('class="ayuda'), 2)
-        self.assertEqual(siifweb.count('class="ayuda'), 7)
+        # 6 desde el 1/12/2026: sin el globo de la cadena de ejecucion (pedido del usuario)
+        self.assertEqual(siifweb.count('class="ayuda'), 6)
         self.assertEqual(secop.count('class="globo'), 2)
-        self.assertEqual(siifweb.count('class="globo'), 7)
+        self.assertEqual(siifweb.count('class="globo'), 6)
         self.assertIn("se reciben las ofertas y se adjudica", secop)
         self.assertIn("aparta el cupo antes de contratar", siifweb)
 
