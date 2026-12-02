@@ -17,7 +17,12 @@ buildCommand = "uv run --directory seguimiento_poai python manage.py collectstat
 preDeployCommand = "uv run --directory seguimiento_poai python manage.py migrate --noinput"
 
 # Servidor de produccion. Railway inyecta $PORT.
-startCommand = "uv run --directory seguimiento_poai gunicorn config.wsgi --bind 0.0.0.0:$PORT --workers 2 --timeout 120"
+# Hilos (1/12/2026): con 2 procesos sincronos, una carga que esperaba a Supabase (base o
+# bucket) dejaba a los demas en fila. Con 4 hilos por proceso atienden hasta 8 solicitudes a la
+# vez. Cada hilo guarda su conexion a la base (conn_max_age=600): hasta 8 conexiones al pooler
+# de Supabase en modo sesion, que tiene un tope por plan; si aparece "max clients reached",
+# bajar --threads.
+startCommand = "uv run --directory seguimiento_poai gunicorn config.wsgi --bind 0.0.0.0:$PORT --workers 2 --worker-class gthread --threads 4 --timeout 120"
 
 restartPolicyType = "on_failure"
 restartPolicyMaxRetries = 3

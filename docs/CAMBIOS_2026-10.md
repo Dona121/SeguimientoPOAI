@@ -1523,3 +1523,18 @@ y mes de reporte, con sus evidencias. Se ajusto en la misma sesion:
 **Pruebas.** `regalias/tests/test_seguimiento_fisico.py`: la vigencia programada y sus indicadores,
 un avance por indicador en el mes y la vigencia programada, la migracion 0024, los avances (no todos, al menos uno), las evidencias repetidas (se dejan, sin
 reemplazar el archivo anterior), cambiar y borrar, el plazo y el autor, la lista y los permisos. `test_roles.py`, con los permisos nuevos.
+
+## 48. Gunicorn con hilos (1 de diciembre)
+
+Pedido del usuario, despues de revisar por que demoraba cargar una evidencia: cada carga hace unas
+20 consultas a la base y 2 operaciones sobre el bucket de Supabase. Medido desde el equipo del
+usuario, cada consulta tarda unos 110 ms y cada operacion del bucket de 150 ms a 1,5 s; en local
+con disco y sqlite, la misma carga tarda 0,01 s. Con 2 procesos sincronos, mientras uno esperaba a
+Supabase no atendia a nadie mas.
+
+- `railway.toml`: `--worker-class gthread --threads 4` (2 procesos, hasta 8 solicitudes a la vez).
+- Cada hilo guarda su conexion a la base (`conn_max_age=600`): hasta 8 conexiones al pooler de
+  Supabase en modo sesion (puerto 5432), que tiene un tope por plan. Si aparece "max clients
+  reached", bajar `--threads`.
+- Quedan sin hacer: revisar la region de Railway frente a la base (us-east-1) y medir en produccion
+  el tiempo de cada paso.
