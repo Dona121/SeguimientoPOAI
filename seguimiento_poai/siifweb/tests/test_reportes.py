@@ -63,6 +63,7 @@ class ElIndice(Base):
         for nombre in ("reporte_financiero", "reporte_plan", "reporte_proyectos"):
             with self.subTest(reporte=nombre):
                 self.assertContains(respuesta, reverse(f"admin:siifweb_proyecto_{nombre}"))
+        self.assertNotContains(respuesta, "columnas - Excel")   # sin columnas ni formato (2/12/2026)
 
     def test_el_menu_apunta_al_indice(self):
         from django.conf import settings

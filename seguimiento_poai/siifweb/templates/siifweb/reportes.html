@@ -40,7 +40,6 @@
     <span class="material-symbols-outlined">{{ r.icono }}</span>
     <span class="titulo font-semibold text-base text-base-900 dark:text-base-100">{{ r.titulo }}
       {% if r.ayuda %}<span onclick="event.preventDefault()">{% include "siifweb/_ayuda.html" with texto=r.ayuda etiqueta="Cómo se agrupan las fuentes" %}</span>{% endif %}</span>
-    <span class="text-xs text-base-400">{{ r.detalle }}</span>
   </a>
   {% endfor %}
 </div>

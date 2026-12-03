@@ -1573,3 +1573,9 @@ Pedido del usuario:
     convocatorias, tablero, listas, programacion, comentarios y observaciones), base-200 pasa a
     `var(--color-divisor)` y base-100 (entre filas) a base-200. Los bordes que ya eran base-300
     siguen igual.
+
+## 50. Reportes sin columnas ni formato en las tarjetas (2 de diciembre)
+
+Pedido del usuario: las tarjetas de la pagina de Reportes quedan con el icono y el titulo, sin la linea
+"N columnas - Excel" (ni "Tres hojas con fórmulas - Excel" en la matriz de regalias). El globo de la
+matriz sobre como se agrupan las fuentes sigue.

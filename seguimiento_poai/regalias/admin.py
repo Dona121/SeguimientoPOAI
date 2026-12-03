@@ -525,7 +525,7 @@ def descarga_de_la_matriz(request):
     for modelo in (ProyectoDepartamento, ProyectoDescentralizada, ProyectoMunicipio):
         nombre = modelo._meta.model_name
         if request.user.has_perm(f"regalias.view_{nombre}") or request.user.has_perm(f"regalias.change_{nombre}"):
-            return {"titulo": "Matriz de seguimiento de regalías", "detalle": "Tres hojas con fórmulas - Excel",
+            return {"titulo": "Matriz de seguimiento de regalías",
                     "url": reverse(f"admin:regalias_{nombre}_descargar_matriz"), "icono": "download",
                     "ayuda": AGRUPACION_DE_FUENTES}
     return None

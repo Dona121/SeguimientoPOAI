@@ -1206,8 +1206,9 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
         matriz = descarga_de_la_matriz(request)
         if not disponibles and matriz is None:
             raise PermissionDenied
-        tarjetas = [{"titulo": r["titulo"], "url": reverse(r["url"]), "icono": "table_view",
-                     "detalle": f"{len(r['columnas']())} columnas - Excel"} for r in disponibles]
+        # Sin la linea de columnas y formato debajo del titulo (pedido del usuario, 2/12/2026)
+        tarjetas = [{"titulo": r["titulo"], "url": reverse(r["url"]), "icono": "table_view"}
+                    for r in disponibles]
         contexto = {
             **self.admin_site.each_context(request),
             "title": "Reportes",

@@ -221,6 +221,7 @@ class LaMatrizEnReportes(TestCase):
         respuesta = self.client.get(self.REPORTES)
         self.assertEqual(respuesta.status_code, 200)
         self.assertContains(respuesta, "Matriz de seguimiento de regalías")
+        self.assertNotContains(respuesta, "Tres hojas con fórmulas")   # sin hojas ni formato (2/12/2026)
         self.assertContains(respuesta, f'href="{self.DESCARGA}"')
         descarga = self.client.get(self.DESCARGA)
         self.assertEqual(descarga.status_code, 200)
