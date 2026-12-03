@@ -26,6 +26,8 @@ COLUMNAS = [
     ("meta_vigencia",       "Meta Vigencia",         "numero", G),
     ("vigencia_reportada",  "Vigencia Reportada",    "entero", G),
     ("mes_reportado",       "Mes Reportado",         "texto",  G),
+    # El numero del mes, de apoyo para ordenar y filtrar (pedido del usuario, 2/12/2026)
+    ("numero_mes",          "Número Mes Reportado",  "entero", G),
     ("avance_ejecutado",    "Avance Ejecutado",      "numero", G),
 ]
 ANCHOS = {"nombre_proyecto": 60, "producto": 50, "indicador": 50}
@@ -66,9 +68,9 @@ def _datos_del_indicador(indicador):
 
 def _datos_del_avance(avance):
     if avance is None:
-        return {"vigencia_reportada": None, "mes_reportado": None, "avance_ejecutado": None}
+        return {"vigencia_reportada": None, "mes_reportado": None, "numero_mes": None, "avance_ejecutado": None}
     s = avance.seguimiento
-    return {"vigencia_reportada": s.vigencia, "mes_reportado": Mes(s.mes).label,
+    return {"vigencia_reportada": s.vigencia, "mes_reportado": Mes(s.mes).label, "numero_mes": s.mes,
             "avance_ejecutado": avance.avance_fisico}
 
 
@@ -122,10 +124,8 @@ def construir(clasificaciones, vigencias=None, bpines=None, nombre=None, entidad
                           "vigencia_programada": s.vigencia_programada, "meta_vigencia": None,
                           **_datos_del_avance(a)})
 
-    orden_mes = {m.label: m.value for m in Mes}
     filas.sort(key=lambda f: (f["bpin"], f["codigo_producto"] or "", f["codigo_indicador"],
-                              f["vigencia_programada"], f["vigencia_reportada"] or 0,
-                              orden_mes.get(f["mes_reportado"], 0)))
+                              f["vigencia_programada"], f["vigencia_reportada"] or 0, f["numero_mes"] or 0))
     return filas
 
 

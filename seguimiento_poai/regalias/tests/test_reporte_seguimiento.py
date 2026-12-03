@@ -17,7 +17,7 @@ from .test_seguimiento_fisico import ConElRol, programar, seguimiento
 URL = reverse("admin:siifweb_proyecto_reporte_regalias_fisico")
 ENCABEZADOS = ["BPIN", "Entidad o Secretaría", "Nombre del Proyecto", "Código Producto", "Producto", "UMP",
                "Código Indicador", "Indicador", "UMI", "Tipo de Indicador", "Vigencia Programada",
-               "Meta Vigencia", "Vigencia Reportada", "Mes Reportado", "Avance Ejecutado"]
+               "Meta Vigencia", "Vigencia Reportada", "Mes Reportado", "Número Mes Reportado", "Avance Ejecutado"]
 
 
 class ElReporte(ConElRol):
@@ -48,12 +48,12 @@ class ElReporte(ConElRol):
     def test_una_fila_por_reporte_y_una_vacia_si_no_hay(self):
         filas = [f for f in self.filas() if f["BPIN"] == self.proyecto.bpin]
         resumen = [(f["Código Indicador"], f["Vigencia Programada"], f["Meta Vigencia"], f["Vigencia Reportada"],
-                    f["Mes Reportado"], f["Avance Ejecutado"]) for f in filas]
+                    f["Mes Reportado"], f["Número Mes Reportado"], f["Avance Ejecutado"]) for f in filas]
         self.assertEqual(resumen, [
-            ("2402041", 2026, 2, None, None, None),            # programado y sin reportes
-            ("2402114", 2025, 8, 2026, "Febrero", 8),         # reportado en 2026 sobre lo de 2025
-            ("2402114", 2026, 20, 2026, "Marzo", 3),
-            ("2402114", 2026, 20, 2026, "Octubre", 12.5),
+            ("2402041", 2026, 2, None, None, None, None),         # programado y sin reportes
+            ("2402114", 2025, 8, 2026, "Febrero", 2, 8),         # reportado en 2026 sobre lo de 2025
+            ("2402114", 2026, 20, 2026, "Marzo", 3, 3),
+            ("2402114", 2026, 20, 2026, "Octubre", 10, 12.5),
         ])
 
     def test_los_datos_del_producto_y_del_indicador(self):

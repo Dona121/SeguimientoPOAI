@@ -1596,7 +1596,7 @@ Pedido del usuario: un cuarto reporte en la pagina Reportes, **Seguimiento físi
 - Columnas: BPIN, Entidad o Secretaría, Nombre del Proyecto, Código Producto, Producto, UMP (el "medido a
   través de" del producto), Código Indicador, Indicador, UMI (unidad del indicador), Tipo de Indicador
   ("Principal" o "Secundario" segun `IndicadorCatalogo.principal`), Vigencia Programada, Meta Vigencia,
-  Vigencia Reportada, Mes Reportado y Avance Ejecutado.
+  Vigencia Reportada, Mes Reportado, Número Mes Reportado (de apoyo, pedido despues) y Avance Ejecutado.
 - Una fila por indicador programado en cada vigencia (programacion fisica) y por cada avance reportado
   sobre esa vigencia programada, del reporte mas antiguo al mas reciente. Un indicador programado sin
   reportes sale una vez, con el reporte vacio. Un avance cuyo indicador ya no esta programado en su
