@@ -181,7 +181,7 @@ class LasPaginasDelAdmin(Base):
                 self.assertEqual(self.client.get(reverse(f"admin:siifweb_{modelo}_changelist")).status_code, 200)
         detalle = reverse("admin:siifweb_programacionproyectos_change", args=(self.proyecto.pk,))
         self.assertContains(self.client.get(detalle), "seguimientos-TOTAL_FORMS")
-        plan = next(g for g in settings.UNFOLD["SIDEBAR"]["navigation"] if g["title"] == "Plan de Desarrollo")
+        plan = next(g for g in settings.UNFOLD["SIDEBAR"]["navigation"] if g["title"] == "Plan de desarrollo")
         self.assertEqual(str(plan["items"][-1]["link"]), reverse("admin:siifweb_seguimientometa_changelist"))
         menu = self.client.get(reverse("admin:index")).content.decode()
         self.assertIn(reverse("admin:siifweb_seguimientometa_changelist"), menu)

@@ -89,7 +89,7 @@ class ElMenu(Base):
         enlaces = self.items("Seguimiento")
         metas = enlaces.index(reverse("admin:siifweb_metaindicador_changelist"))
         self.assertEqual(enlaces[metas + 1], reverse("admin:siifweb_programacionproyectos_changelist"))
-        self.assertNotIn(reverse("admin:siifweb_programacionproyectos_changelist"), self.items("Plan de Desarrollo"))
+        self.assertNotIn(reverse("admin:siifweb_programacionproyectos_changelist"), self.items("Plan de desarrollo"))
 
     def test_los_roles_del_equipo_no_ven_enlaces_que_les_den_403(self):
         """Metas y programacion van con el permiso de su modelo, que los roles no tienen."""

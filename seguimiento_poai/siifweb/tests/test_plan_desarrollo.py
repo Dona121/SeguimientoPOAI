@@ -47,7 +47,7 @@ class Base(TestCase):
 class LaSeccionDelMenu(Base):
     def seccion(self):
         return next(g for g in settings.UNFOLD["SIDEBAR"]["navigation"]
-                    if g["title"] == "Plan de Desarrollo")
+                    if g["title"] == "Plan de desarrollo")
 
     def test_trae_los_modelos_en_el_orden_de_la_jerarquia(self):
         enlaces = [str(item["link"]) for item in self.seccion()["items"]]
@@ -59,7 +59,7 @@ class LaSeccionDelMenu(Base):
 
     def test_va_despues_de_seguimiento(self):
         titulos = [g["title"] for g in settings.UNFOLD["SIDEBAR"]["navigation"]]
-        self.assertEqual(titulos.index("Plan de Desarrollo"), titulos.index("Seguimiento") + 1)
+        self.assertEqual(titulos.index("Plan de desarrollo"), titulos.index("Seguimiento") + 1)
 
     def test_cada_enlace_abre_su_listado(self):
         for item in self.seccion()["items"]:

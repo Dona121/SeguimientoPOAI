@@ -1673,3 +1673,14 @@ para elegir varias. Cerrado muestra las elegidas ("2025, 2026") o "Todas"; se ci
 Pedido del usuario: se quita el globo de ayuda ("Que muestra la tabla") del titulo "Gestion por dependencia
 responsable" en `siifweb/tablero.html`. Prueba: `SinAyudaEnLaGestionPorDependencia` en
 `siifweb/tests/test_tablero.py`.
+
+## 59. Grupos del menu lateral sin mayusculas forzadas (2 de diciembre)
+
+Pedido del usuario: los nombres de los grupos del panel lateral (Seguimiento, Regalías, Convocatorias...) ya no
+se muestran en mayusculas, sino como estan escritos, con la primera letra en mayuscula.
+
+- `static/css/admin_styles.css`: `#nav-sidebar h2` sin `text-transform: uppercase` ni espaciado de letras; la
+  letra sube de 0.72rem a 0.8rem para que se lea en minusculas.
+- "Plan de Desarrollo" pasa a "Plan de desarrollo" (`config/settings.py` y las pruebas que buscan el grupo por
+  nombre). Las siglas se conservan: SIIFWEB, CUIPO, Catálogo PIIP, Listas CHIP.
+- Prueba: `test_los_grupos_del_menu_lateral_sin_mayusculas_forzadas` en `siifweb/tests/test_admin_y_sistema.py`.

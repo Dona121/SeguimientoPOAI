@@ -293,7 +293,7 @@ class SeccionDelMenu(TestCase):
 
     def test_va_despues_del_plan_con_sus_modelos(self):
         titulos = [g["title"] for g in settings.UNFOLD["SIDEBAR"]["navigation"]]
-        self.assertEqual(titulos.index("Catálogo PIIP"), titulos.index("Plan de Desarrollo") + 1)
+        self.assertEqual(titulos.index("Catálogo PIIP"), titulos.index("Plan de desarrollo") + 1)
         self.assertEqual([str(i["link"]) for i in self.seccion()["items"]],
                          [reverse(f"admin:siifweb_{m}_changelist") for m in self.ORDEN])
 

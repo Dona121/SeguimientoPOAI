@@ -79,6 +79,20 @@ class PaginasDeSecop(AdminBase):
         self.assertIn(reverse("admin:siifweb_procesosecop_changelist"), [str(e) for e in enlaces])
         self.assertIn(reverse("admin:siifweb_bpinproceso_changelist"), [str(e) for e in enlaces])
 
+    def test_los_grupos_del_menu_lateral_sin_mayusculas_forzadas(self):
+        """Solo la primera letra en mayuscula, salvo las siglas (pedido del usuario, 2/12/2026)."""
+        from pathlib import Path
+
+        from django.conf import settings
+        css = (Path(settings.BASE_DIR) / "static" / "css" / "admin_styles.css").read_text(encoding="utf-8")
+        self.assertNotIn("uppercase", css.split("#nav-sidebar h2 {", 1)[1].split("}")[0])
+        for grupo in settings.UNFOLD["SIDEBAR"]["navigation"]:
+            primera, *resto = grupo["title"].split()
+            with self.subTest(grupo=grupo["title"]):
+                self.assertTrue(primera[0].isupper())
+                for palabra in resto:
+                    self.assertTrue(palabra.islower() or palabra.isupper(), palabra)   # PIIP, CHIP
+
 
 class PaginasQueYaExistian(AdminBase):
     """Regresion: el admin es un solo modulo y ya se rompio una vez al editarlo."""

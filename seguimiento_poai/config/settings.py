@@ -388,7 +388,7 @@ UNFOLD = {
                 # plan y su cadena (linea, sector, programa, indicador), las vigencias de las
                 # metas, la cadena MGA del DNP y los ODS, y al final el seguimiento de las
                 # metas. Las metas y la programacion de proyectos van en Seguimiento
-                "title": "Plan de Desarrollo",
+                "title": "Plan de desarrollo",
                 "collapsible": True,
                 "separator": True,
                 "items": [
