@@ -1587,3 +1587,30 @@ Pedido del usuario, en `siifweb/ficha_meta.html`:
 - Las dependencias responsables van como en la ficha de ejecucion: "Responsable: ..." en gris bajo el
   titulo, una debajo de la otra, sin recuadros.
 - Los ODS quedan en texto normal bajo su etiqueta, uno por linea, sin recuadro.
+
+## 52. Reporte de seguimiento fisico de regalias (2 de diciembre)
+
+Pedido del usuario: un cuarto reporte en la pagina Reportes, **Seguimiento físico de regalías**
+(`regalias/reporte_seguimiento.py`; la pagina y la descarga son las de los otros, `_pagina_reporte`).
+
+- Columnas: BPIN, Entidad o Secretaría, Nombre del Proyecto, Código Producto, Producto, UMP (el "medido a
+  través de" del producto), Código Indicador, Indicador, UMI (unidad del indicador), Tipo de Indicador
+  ("Principal" o "Secundario" segun `IndicadorCatalogo.principal`), Vigencia Programada, Meta Vigencia,
+  Vigencia Reportada, Mes Reportado y Avance Ejecutado.
+- Una fila por indicador programado en cada vigencia (programacion fisica) y por cada avance reportado
+  sobre esa vigencia programada, del reporte mas antiguo al mas reciente. Un indicador programado sin
+  reportes sale una vez, con el reporte vacio. Un avance cuyo indicador ya no esta programado en su
+  vigencia programada tambien sale, con la meta vacia.
+- Entidad o Secretaría: la dependencia del proyecto; si no tiene, la entidad ejecutora.
+- Filtros: vigencia programada, clasificacion, entidad o secretaria, BPIN y nombre.
+- Permiso: `regalias.view_seguimientofisicoregalias`, y solo las hojas de la matriz (departamento,
+  descentralizadas, municipios) que el usuario ve.
+- Excel como rango, sin formato de tabla (pedido del usuario): `a_excel(..., como_tabla=False)`. Los
+  otros tres reportes siguen como Tabla de Excel.
+
+## 53. Avance financiero sin filtro de vigencia ni aviso de periodo vacio (2 de diciembre)
+
+Pedido del usuario: el corte es por fechas (Desde y Hasta), asi que se quita el filtro de vigencia; un
+`?vigencia=` de un enlace viejo se ignora para que no recorte sin que se vea (`tablero.Filtros` conserva
+el parametro). Tambien se quita el aviso "El periodo elegido no registra movimientos..."; queda "Último
+cargue realizado".

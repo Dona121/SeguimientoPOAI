@@ -1,0 +1,132 @@
+"""Reporte de seguimiento fisico de regalias (pedido del usuario, 2/12/2026), en la pagina Reportes.
+
+Una fila por indicador programado del proyecto en cada vigencia (programacion fisica) y por cada avance
+que se reporto sobre esa programacion: vigencia y mes del reporte y el valor reportado. Un indicador
+programado sin reportes sale una vez, con el reporte vacio. Un avance cuyo indicador ya no esta programado
+en su vigencia programada tambien sale, con la meta vacia, para que no se pierda.
+
+Sale como los otros reportes: Tabla de Excel sin formato propio (siifweb.reportes.a_excel).
+"""
+from .models import (AvanceIndicadorRegalias, ClasificacionRegalias, Mes, ProgramacionFisicaRegalias,
+                     ProyectoDepartamento, ProyectoDescentralizada, ProyectoMunicipio)
+
+G = "Seguimiento físico"
+COLUMNAS = [
+    ("bpin",                "BPIN",                  "texto",  G),
+    ("entidad",             "Entidad o Secretaría",  "texto",  G),
+    ("nombre_proyecto",     "Nombre del Proyecto",   "texto",  G),
+    ("codigo_producto",     "Código Producto",       "texto",  G),
+    ("producto",            "Producto",              "texto",  G),
+    ("ump",                 "UMP",                   "texto",  G),
+    ("codigo_indicador",    "Código Indicador",      "texto",  G),
+    ("indicador",           "Indicador",             "texto",  G),
+    ("umi",                 "UMI",                   "texto",  G),
+    ("tipo_indicador",      "Tipo de Indicador",     "texto",  G),
+    ("vigencia_programada", "Vigencia Programada",   "entero", G),
+    ("meta_vigencia",       "Meta Vigencia",         "numero", G),
+    ("vigencia_reportada",  "Vigencia Reportada",    "entero", G),
+    ("mes_reportado",       "Mes Reportado",         "texto",  G),
+    ("avance_ejecutado",    "Avance Ejecutado",      "numero", G),
+]
+ANCHOS = {"nombre_proyecto": 60, "producto": 50, "indicador": 50}
+
+# Cada hoja de la matriz es un permiso aparte: el reporte trae solo las que el usuario ve
+HOJAS = (ProyectoDepartamento, ProyectoDescentralizada, ProyectoMunicipio)
+
+
+def clasificaciones_visibles(usuario):
+    """Los codigos de clasificacion (departamento, descentralizada, municipio) que el usuario ve."""
+    visibles = []
+    for modelo in HOJAS:
+        nombre = modelo._meta.model_name
+        if usuario.has_perm(f"regalias.view_{nombre}") or usuario.has_perm(f"regalias.change_{nombre}"):
+            visibles.append(modelo.CLASIFICACION)
+    return visibles
+
+
+def _datos_del_proyecto(proyecto):
+    # Departamento: la secretaria; descentralizadas y municipios pueden tener solo la entidad ejecutora
+    entidad = proyecto.dependencia or proyecto.entidad_ejecutora
+    return {"bpin": proyecto.bpin, "entidad": str(entidad) if entidad else None,
+            "nombre_proyecto": proyecto.nombre}
+
+
+def _datos_del_indicador(indicador):
+    producto = indicador.producto
+    return {
+        "codigo_producto": producto.codigo if producto else None,
+        "producto": producto.nombre if producto else None,
+        "ump": producto.medido_a_traves_de.nombre if producto and producto.medido_a_traves_de_id else None,
+        "codigo_indicador": indicador.codigo,
+        "indicador": indicador.nombre,
+        "umi": indicador.unidad_medida.nombre if indicador.unidad_medida_id else None,
+        "tipo_indicador": "Principal" if indicador.principal else "Secundario",
+    }
+
+
+def _datos_del_avance(avance):
+    if avance is None:
+        return {"vigencia_reportada": None, "mes_reportado": None, "avance_ejecutado": None}
+    s = avance.seguimiento
+    return {"vigencia_reportada": s.vigencia, "mes_reportado": Mes(s.mes).label,
+            "avance_ejecutado": avance.avance_fisico}
+
+
+def construir(clasificaciones, vigencias=None, bpines=None, nombre=None, entidad=None, clasificacion=None):
+    """Las filas del reporte, ordenadas por BPIN, producto, indicador, vigencia programada y reporte.
+    `clasificaciones`: los codigos que el usuario puede ver; `clasificacion`: la que eligio en el filtro."""
+
+    def filtrar(qs, prefijo):
+        qs = qs.filter(**{f"{prefijo}clasificacion__codigo__in": clasificaciones})
+        if clasificacion:
+            qs = qs.filter(**{f"{prefijo}clasificacion_id": clasificacion})
+        if vigencias:
+            campo = "vigencia" if prefijo == "proyecto__" else "seguimiento__vigencia_programada"
+            qs = qs.filter(**{f"{campo}__in": vigencias})
+        if bpines:
+            qs = qs.filter(**{f"{prefijo}bpin__in": bpines})
+        if nombre:
+            qs = qs.filter(**{f"{prefijo}nombre__icontains": nombre})
+        if entidad:
+            qs = qs.filter(**{f"{prefijo}dependencia_id": entidad})
+        return qs
+
+    relacionados = ("indicador__producto__medido_a_traves_de", "indicador__unidad_medida")
+    programadas = filtrar(
+        ProgramacionFisicaRegalias.objects.select_related(
+            "proyecto__dependencia", "proyecto__entidad_ejecutora", *relacionados),
+        "proyecto__")
+    avances = filtrar(
+        AvanceIndicadorRegalias.objects.select_related(
+            "seguimiento__proyecto__dependencia", "seguimiento__proyecto__entidad_ejecutora", *relacionados),
+        "seguimiento__proyecto__")
+
+    # Los avances por (proyecto, vigencia programada, indicador), del reporte mas antiguo al mas reciente
+    por_programacion = {}
+    for a in avances.order_by("seguimiento__vigencia", "seguimiento__mes"):
+        llave = (a.seguimiento.proyecto_id, a.seguimiento.vigencia_programada, a.indicador_id)
+        por_programacion.setdefault(llave, []).append(a)
+
+    filas = []
+    for p in programadas:
+        base = {**_datos_del_proyecto(p.proyecto), **_datos_del_indicador(p.indicador),
+                "vigencia_programada": p.vigencia, "meta_vigencia": p.valor}
+        for avance in por_programacion.pop((p.proyecto_id, p.vigencia, p.indicador_id), [None]):
+            filas.append({**base, **_datos_del_avance(avance)})
+    # Lo que queda: avances sobre una programacion que ya no existe
+    for lista in por_programacion.values():
+        for a in lista:
+            s = a.seguimiento
+            filas.append({**_datos_del_proyecto(s.proyecto), **_datos_del_indicador(a.indicador),
+                          "vigencia_programada": s.vigencia_programada, "meta_vigencia": None,
+                          **_datos_del_avance(a)})
+
+    orden_mes = {m.label: m.value for m in Mes}
+    filas.sort(key=lambda f: (f["bpin"], f["codigo_producto"] or "", f["codigo_indicador"],
+                              f["vigencia_programada"], f["vigencia_reportada"] or 0,
+                              orden_mes.get(f["mes_reportado"], 0)))
+    return filas
+
+
+def opciones_de_clasificacion(clasificaciones):
+    return ClasificacionRegalias.objects.filter(codigo__in=clasificaciones).order_by("nombre")

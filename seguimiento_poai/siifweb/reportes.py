@@ -183,14 +183,17 @@ def construir(vigencias=None, bpines=None, nombre=None):
 
 
 def a_excel(filas, columnas=None, hoja="Reporte financiero", tabla="ReporteFinanciero",
-             anchos_col=None, con_formato=True):
+             anchos_col=None, con_formato=True, como_tabla=True):
     """El libro con dos filas de encabezado (grupos combinados y columnas) y una Tabla de
     Excel. Sin `columnas` es el Reporte Financiero.
 
     Con `con_formato=False` (los tres reportes de la pagina Reportes, desde el 28/11/2026, a
     pedido del usuario) sale la Tabla de Excel con su estilo de tabla y nada mas: una fila de
     encabezados, sin la fila de grupos, colores, bordes, alineaciones ni formatos de numero. Asi
-    salen tambien los Excel por tabla de la ficha (pdf_ficha.generar_excel)."""
+    salen tambien los Excel por tabla de la ficha (pdf_ficha.generar_excel).
+
+    Con `como_tabla=False` (sin formato) ni siquiera la Tabla de Excel: un rango simple, encabezados en
+    la fila 1 y los datos debajo (el de seguimiento fisico de regalias, pedido del usuario, 2/12/2026)."""
     columnas = columnas or COLUMNAS
     anchos_col = anchos_col if anchos_col is not None else {"nombre": 55}
     from itertools import groupby
@@ -207,6 +210,10 @@ def a_excel(filas, columnas=None, hoja="Reporte financiero", tabla="ReporteFinan
         ws.append([encabezado for _, encabezado, _, _ in columnas])
         for fila in filas:
             ws.append([fila.get(clave) for clave, _, _, _ in columnas])
+        if not como_tabla:
+            for col, (clave, encabezado, tipo, grupo) in enumerate(columnas, start=1):
+                ws.column_dimensions[get_column_letter(col)].width = anchos_col.get(clave, anchos[tipo])
+            return wb
         # Una Tabla de Excel necesita al menos una fila bajo el encabezado
         tabla = Table(displayName=tabla, ref=f"A1:{get_column_letter(len(columnas))}{max(len(filas), 1) + 1}")
         tabla.tableStyleInfo = TableStyleInfo(name="TableStyleMedium2", showRowStripes=True,

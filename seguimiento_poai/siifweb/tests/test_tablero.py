@@ -334,15 +334,24 @@ class HastaDondeLleganLosDatos(TableroBase):
 
 
 class ElAvisoDePeriodoVacio(LaPagina):
-    def test_un_periodo_posterior_a_los_datos_se_explica(self):
+    def test_ya_no_hay_aviso_de_periodo_sin_movimientos(self):
+        """Se quito el 2/12/2026 (pedido del usuario); queda "Ultimo cargue realizado"."""
         respuesta = self.client.get(reverse("admin:siifweb_proyecto_tablero"),
                                     {"desde": "2019-01-01", "hasta": "2019-12-31"})
-        self.assertContains(respuesta, "no registra movimientos")
-        self.assertContains(respuesta, "Los reportes cargados llegan hasta el")
-
-    def test_con_movimiento_no_aparece_el_aviso(self):
-        respuesta = self.client.get(reverse("admin:siifweb_proyecto_tablero"))
         self.assertNotContains(respuesta, "no registra movimientos")
+        self.assertNotContains(respuesta, "Los reportes cargados llegan hasta el")
+        self.assertContains(respuesta, "Último cargue realizado")
+
+
+class SinFiltroDeVigencia(LaPagina):
+    """El corte es por fechas (pedido del usuario, 2/12/2026)."""
+
+    def test_no_se_ofrece_y_un_enlace_viejo_no_recorta(self):
+        url = reverse("admin:siifweb_proyecto_tablero")
+        sin = self.client.get(url)
+        self.assertNotContains(sin, 'name="vigencia"')
+        con = self.client.get(url, {"vigencia": "1999"})
+        self.assertEqual(con.context["totales"], sin.context["totales"])
 
     def test_sin_atajos_de_periodo_y_con_el_ultimo_cargue(self):
         """Sin los atajos (esta semana, este mes...) y con "Ultimo cargue realizado" en vez de la

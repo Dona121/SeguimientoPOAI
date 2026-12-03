@@ -1,0 +1,101 @@
+"""El reporte Seguimiento fisico de regalias de la pagina Reportes (pedido del usuario, 2/12/2026): por
+indicador programado y vigencia, la meta y cada avance reportado sobre ella; en Excel sin formato propio."""
+import io
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
+from django.urls import reverse
+from openpyxl import load_workbook
+
+from regalias.reporte_seguimiento import COLUMNAS
+from siifweb.models import MedidoATravesDe
+
+from .fabricas import MUNICIPIO, proyecto
+from .test_seguimiento_fisico import ConElRol, programar, seguimiento
+
+URL = reverse("admin:siifweb_proyecto_reporte_regalias_fisico")
+ENCABEZADOS = ["BPIN", "Entidad o Secretaría", "Nombre del Proyecto", "Código Producto", "Producto", "UMP",
+               "Código Indicador", "Indicador", "UMI", "Tipo de Indicador", "Vigencia Programada",
+               "Meta Vigencia", "Vigencia Reportada", "Mes Reportado", "Avance Ejecutado"]
+
+
+class ElReporte(ConElRol):
+    def setUp(self):
+        super().setUp()
+        seguimiento(self.proyecto, 2026, 3, {self.via: "3"})
+        seguimiento(self.proyecto, 2026, 10, {self.via: "12.5"})
+        seguimiento(self.proyecto, 2026, 2, {self.via: "8"}, programada=2025)
+        self.via.principal = True
+        self.via.save()
+        producto = self.via.producto
+        producto.medido_a_traves_de = MedidoATravesDe.objects.create(nombre="Vía mejorada")
+        producto.save()
+
+    def filas(self, **parametros):
+        respuesta = self.client.get(URL, {"descargar": "xlsx", **parametros})
+        self.assertEqual(respuesta.status_code, 200)
+        hoja = load_workbook(io.BytesIO(respuesta.content)).active
+        self.assertEqual(len(hoja.tables), 0)            # rango, sin formato de tabla (2/12/2026)
+        self.assertEqual(hoja.title, "Seguimiento físico")
+        filas = list(hoja.iter_rows(values_only=True))
+        self.assertEqual(list(filas[0]), ENCABEZADOS)
+        return [dict(zip(ENCABEZADOS, f)) for f in filas[1:] if any(v is not None for v in f)]
+
+    def test_las_columnas_en_el_orden_pedido(self):
+        self.assertEqual([c[1] for c in COLUMNAS], ENCABEZADOS)
+
+    def test_una_fila_por_reporte_y_una_vacia_si_no_hay(self):
+        filas = [f for f in self.filas() if f["BPIN"] == self.proyecto.bpin]
+        resumen = [(f["Código Indicador"], f["Vigencia Programada"], f["Meta Vigencia"], f["Vigencia Reportada"],
+                    f["Mes Reportado"], f["Avance Ejecutado"]) for f in filas]
+        self.assertEqual(resumen, [
+            ("2402041", 2026, 2, None, None, None),            # programado y sin reportes
+            ("2402114", 2025, 8, 2026, "Febrero", 8),         # reportado en 2026 sobre lo de 2025
+            ("2402114", 2026, 20, 2026, "Marzo", 3),
+            ("2402114", 2026, 20, 2026, "Octubre", 12.5),
+        ])
+
+    def test_los_datos_del_producto_y_del_indicador(self):
+        fila = next(f for f in self.filas() if f["Código Indicador"] == "2402114")
+        self.assertEqual(fila["Código Producto"], "2402114")
+        self.assertEqual(fila["UMP"], "Vía mejorada")
+        self.assertEqual(fila["UMI"], "Kilómetros")
+        self.assertEqual(fila["Tipo de Indicador"], "Principal")
+        self.assertEqual(next(f for f in self.filas() if f["Código Indicador"] == "2402041")["Tipo de Indicador"],
+                         "Secundario")
+
+    def test_un_avance_sin_programacion_no_se_pierde(self):
+        seguimiento(self.proyecto, 2026, 5, {self.puente: "1"}, programada=2025)   # puente no esta en 2025
+        fila = next(f for f in self.filas() if f["Código Indicador"] == "2402041" and f["Vigencia Programada"] == 2025)
+        self.assertIsNone(fila["Meta Vigencia"])
+        self.assertEqual((fila["Mes Reportado"], fila["Avance Ejecutado"]), ("Mayo", 1))
+
+    def test_los_filtros(self):
+        self.assertEqual({f["Vigencia Programada"] for f in self.filas(vigencia=2025)}, {2025})
+        self.assertEqual({f["BPIN"] for f in self.filas(bpin=self.otro.bpin)}, {self.otro.bpin})
+
+    def test_sale_en_el_indice_y_su_pagina_abre(self):
+        self.assertContains(self.client.get(reverse("admin:siifweb_proyecto_reportes")), URL)
+        self.assertContains(self.client.get(URL), "Vigencia programada")
+
+
+class SoloLoQueElUsuarioVe(ConElRol):
+    def entrar_con(self, *codenames):
+        u = get_user_model().objects.create_user("solo", "solo@sucre.gov.co", "clave", is_staff=True)
+        u.user_permissions.add(*Permission.objects.filter(content_type__app_label="regalias", codename__in=codenames))
+        self.client.force_login(u)
+
+    def test_sin_el_permiso_del_seguimiento_no_hay_reporte(self):
+        self.entrar_con("view_proyectodepartamento")
+        self.assertEqual(self.client.get(URL).status_code, 403)
+
+    def test_quien_ve_solo_municipios_no_recibe_los_del_departamento(self):
+        municipal = proyecto("2025000050009", MUNICIPIO)
+        programar(municipal, 2026, self.via, "5")
+        self.entrar_con("view_proyectomunicipio", "view_seguimientofisicoregalias")
+        respuesta = self.client.get(URL, {"descargar": "xlsx"})
+        filas = list(load_workbook(io.BytesIO(respuesta.content)).active.iter_rows(min_row=2, values_only=True))
+        self.assertEqual({f[0] for f in filas}, {municipal.bpin})
+        self.assertEqual(filas[0][11], 5)
+        self.assertIsInstance(filas[0][11], (int, float, Decimal))

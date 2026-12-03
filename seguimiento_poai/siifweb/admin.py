@@ -1108,14 +1108,17 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
         }
 
     # -----------------------------------------------------------------------
-    # Reportes: un indice y tres reportes, cada uno con su pagina y su Excel
+    # Reportes: un indice y cuatro reportes, cada uno con su pagina y su Excel
     # -----------------------------------------------------------------------
     # Cada reporte se define por sus filtros, sus columnas y su constructor (reportes.py),
     # y comparte la pagina (_pagina_reporte). Como la ficha: admin_view() solo exige ser
     # staff, asi que el permiso se revisa dentro.
 
     def _reportes(self, request):
-        """Los tres reportes, con lo que necesita su pagina. Solo los que el usuario abre."""
+        """Los cuatro reportes, con lo que necesita su pagina. Solo los que el usuario abre."""
+        from regalias import reporte_seguimiento
+        from regalias.models import ProgramacionFisicaRegalias
+
         from . import reportes
 
         def lista(nombre):
@@ -1149,6 +1152,9 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
         ]
         de_la_meta = lambda: {"mts": lista("mt"), "linea": entero("linea"),  # noqa: E731
                               "sector": entero("sector"), "dependencia": entero("dependencia")}
+        # Seguimiento fisico de regalias: solo las hojas de la matriz (departamento, descentralizadas,
+        # municipios) que el usuario ve
+        hojas_de_regalias = reporte_seguimiento.clasificaciones_visibles(request.user)
         todos = [
             {
                 "clave": "financiero", "titulo": "Reporte Financiero del proyecto",
@@ -1193,6 +1199,35 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
                     bpines=lista("bpin"), nombre=request.GET.get("nombre", "").strip()),
                 "excel": {"hoja": "Proyectos programados", "tabla": "ProyectosProgramados",
                           "anchos_col": {"nombre_proyecto": 60}},
+            },
+            {
+                # Pedido del usuario (2/12/2026): lo programado por indicador y vigencia, y lo reportado
+                "clave": "regalias_fisico", "titulo": "Seguimiento físico de regalías",
+                "url": "admin:siifweb_proyecto_reporte_regalias_fisico", "archivo": "seguimiento_fisico_regalias",
+                "permiso": bool(hojas_de_regalias)
+                and request.user.has_perm("regalias.view_seguimientofisicoregalias"),
+                "filtros": lambda: [
+                    {"tipo": "vigencias", "nombre": "vigencia", "etiqueta": "Vigencia programada",
+                     "opciones": sorted(ProgramacionFisicaRegalias.objects.order_by()
+                                        .filter(proyecto__clasificacion__codigo__in=hojas_de_regalias)
+                                        .values_list("vigencia", flat=True).distinct()),
+                     "valor": set(vigencias())},
+                    opciones("clasificacion", "Clasificación",
+                             reporte_seguimiento.opciones_de_clasificacion(hojas_de_regalias)),
+                    opciones("entidad", "Entidad o secretaría",
+                             DependenciaResponsable.objects.filter(proyectos_regalias__isnull=False)
+                             .distinct().order_by("nombre")),
+                    texto("bpin", "BPIN", "Uno o varios, separados por coma o espacio"),
+                    texto("nombre", "Nombre del proyecto", "Parte del nombre..."),
+                ],
+                "columnas": lambda: reporte_seguimiento.COLUMNAS,
+                "construir": lambda: reporte_seguimiento.construir(
+                    hojas_de_regalias, vigencias=vigencias(), bpines=lista("bpin"),
+                    nombre=request.GET.get("nombre", "").strip(), entidad=entero("entidad"),
+                    clasificacion=entero("clasificacion")),
+                # Rango de Excel, sin formato de tabla (pedido del usuario, 2/12/2026)
+                "excel": {"hoja": "Seguimiento físico", "como_tabla": False,
+                          "anchos_col": reporte_seguimiento.ANCHOS},
             },
         ]
         return [r for r in todos if r["permiso"]]
@@ -1257,6 +1292,9 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
     def reporte_proyectos(self, request):
         return self._pagina_reporte(request, "proyectos")
 
+    def reporte_regalias_fisico(self, request):
+        return self._pagina_reporte(request, "regalias_fisico")
+
     def tablero(self, request):
         """Tablero de gestion por dependencia responsable (POAI).
 
@@ -1279,15 +1317,13 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
             desde = fecha_del_get(request, "desde")
             hasta = fecha_del_get(request, "hasta")
 
+        # Sin filtro de vigencia (pedido del usuario, 2/12/2026): el corte es por fechas. Un
+        # ?vigencia= de un enlace viejo se ignora, para que no recorte sin que se vea.
         filtros = tablero.Filtros(
             desde=desde, hasta=hasta,
-            vigencias=tuple(int(v) for v in request.GET.getlist("vigencia") if v.isdigit()),
             dependencia=entero("dependencia"), clasificacion=entero("clasificacion"))
 
         filas, totales = tablero.por_dependencia(filtros)
-        # El conteo de documentos ya no se muestra, pero es lo que distingue un periodo
-        # sin movimiento de una dependencia que no gestiono.
-        movimientos = sum(totales[m] for m in ("cdps", "rps", "obligaciones", "actas"))
 
         # El enlace de cada fila conserva el corte de fechas y cambia solo la dependencia
         def con_dependencia(pk):
@@ -1324,15 +1360,11 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
             ],
             # Los atajos de periodo ya no se muestran (28/11/2026); ?preset= sigue sirviendo en enlaces viejos
             "preset": preset,
-            # Los reportes se cargan por tandas: el corte de hoy casi nunca es el corte
-            # de los datos. Sin este aviso, un periodo reciente se lee como una
-            # dependencia que no hizo nada, cuando lo que pasa es que aun no se ha cargado.
+            # Los reportes se cargan por tandas: "Ultimo cargue realizado" dice hasta donde llegan.
+            # El aviso de periodo sin movimientos se quito el 2/12/2026 (pedido del usuario).
             "ultimo_dato": tablero.ultimo_movimiento(),
-            "sin_movimiento": movimientos == 0,
             "desde": desde.isoformat() if desde else "",
             "hasta": hasta.isoformat() if hasta else "",
-            "vigencias_disponibles": sorted(Cdp.objects.values_list("vigencia", flat=True).distinct()),
-            "vigencias_sel": set(filtros.vigencias),
             "dependencia_sel": filtros.dependencia,
             "clasificacion_sel": filtros.clasificacion,
             "limpiar": reverse("admin:siifweb_proyecto_tablero"),
@@ -1351,6 +1383,8 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
                  name="siifweb_proyecto_reporte_plan"),
             path("reporte-proyectos-programados/", self.admin_site.admin_view(self.reporte_proyectos),
                  name="siifweb_proyecto_reporte_proyectos"),
+            path("reporte-seguimiento-fisico-regalias/", self.admin_site.admin_view(self.reporte_regalias_fisico),
+                 name="siifweb_proyecto_reporte_regalias_fisico"),
             path("tablero/", self.admin_site.admin_view(self.tablero),
                  name="siifweb_proyecto_tablero"),
             path("<path:object_id>/ficha-ejecucion/",

@@ -82,18 +82,6 @@
         </div>
       </div>
 
-      <div>
-        <span class="lbl">Vigencia</span>
-        <div class="flex flex-wrap gap-2">
-          {% for v in vigencias_disponibles %}
-          <label class="chip">
-            <input type="checkbox" name="vigencia" value="{{ v }}" {% if v in vigencias_sel %}checked{% endif %}>
-            {{ v }}
-          </label>
-          {% endfor %}
-        </div>
-      </div>
-
       <div class="flex items-center gap-3 flex-wrap">
         <button type="submit" class="btn-verde inline-flex items-center gap-1.5 rounded-default
                 px-4 py-2.5 text-sm font-semibold">
@@ -106,16 +94,6 @@
     </div>
   </section>
   </form>
-
-  {% if sin_movimiento %}
-  <div class="border rounded-default px-4 py-3 text-sm border-yellow-600 text-yellow-700
-              dark:text-yellow-500">
-    <strong>El periodo elegido no registra movimientos.</strong>
-    {% if ultimo_dato %}Los reportes cargados llegan hasta el {{ ultimo_dato }};
-    un periodo posterior sale en cero porque el dato todavia no existe, no porque las
-    dependencias no hayan gestionado.{% endif %}
-  </div>
-  {% endif %}
 
   {# ---- Totales del periodo ---- #}
   <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
