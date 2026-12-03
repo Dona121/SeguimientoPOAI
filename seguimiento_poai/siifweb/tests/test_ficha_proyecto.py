@@ -36,7 +36,8 @@ class Paneles(FichaBase):
         respuesta = self.client.get(self.url(self.proy))
         self.assertEqual(respuesta.status_code, 200)
         self.assertEqual(respuesta.context["panel"], "siifweb")
-        self.assertIn("Cadena de ejecucion por vigencia", self.html(respuesta))
+        self.assertIn("Ejecución por vigencia", self.html(respuesta))
+        self.assertNotIn("Cadena de ejecucion", self.html(respuesta))   # 2/12/2026, pedido del usuario
 
     def test_panel_secop(self):
         respuesta = self.client.get(self.url(self.proy, "secop"))
@@ -211,6 +212,17 @@ class PanelSiifweb(FichaBase):
         for texto in ["sin contrato adjudicado", "contratos electronicos adjudicados",
                       "suma del valor de esos contratos", "contraste: RP"]:
             self.assertNotIn(texto, html)
+
+    def test_sin_la_nota_de_fechas_y_las_descargas_en_gris(self):
+        """Pedido del usuario (2/12/2026): sin "CDPs por fecha de disponibilidad..." junto al filtro, y los
+        botones de Excel y PDF en gris, sin cambio al pasar el mouse."""
+        html = self.html(self.client.get(self.url(self.proy, "siifweb")))
+        self.assertNotIn("por fecha de disponibilidad", html)
+        self.assertIn("Descargar Excel", html)
+        estilo = html.split(".btn-pdf {", 1)[1].split("}", 1)[0]
+        self.assertIn("color: var(--color-base-500)", estilo)
+        self.assertNotIn("primary", estilo)
+        self.assertIn(".btn-pdf:hover { color: var(--color-base-500); background: none; }", html)
 
     def test_el_objeto_del_registro_del_rp_se_muestra(self):
         html = self.html(self.client.get(self.url(self.proy, "siifweb")))

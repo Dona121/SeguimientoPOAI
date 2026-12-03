@@ -1684,3 +1684,14 @@ se muestran en mayusculas, sino como estan escritos, con la primera letra en may
 - "Plan de Desarrollo" pasa a "Plan de desarrollo" (`config/settings.py` y las pruebas que buscan el grupo por
   nombre). Las siglas se conservan: SIIFWEB, CUIPO, Catálogo PIIP, Listas CHIP.
 - Prueba: `test_los_grupos_del_menu_lateral_sin_mayusculas_forzadas` en `siifweb/tests/test_admin_y_sistema.py`.
+
+## 60. Ficha del proyecto: "Ejecución por vigencia", descargas en gris y sin la nota de fechas (2 de diciembre)
+
+Pedido del usuario, en el panel SIIFWEB de `siifweb/ficha_proyecto.html`:
+
+- "Cadena de ejecucion por vigencia" pasa a "Ejecución por vigencia".
+- Los botones Descargar Excel y Descargar PDF de CDPs, RPs y obligaciones van en gris (borde base-300, texto e
+  icono base-500) y no cambian al pasar el mouse; antes eran verdes con fondo gris al pasar.
+- Se quita la nota "CDPs por fecha de disponibilidad, RPs por fecha de registro y obligaciones por fecha de
+  obligación" del filtro de fechas (el usuario eligio quitarla).
+- Prueba: `test_sin_la_nota_de_fechas_y_las_descargas_en_gris` en `siifweb/tests/test_ficha_proyecto.py`.
