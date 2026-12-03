@@ -1138,9 +1138,11 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
             return {"tipo": "lista", "nombre": nombre, "etiqueta": etiqueta,
                     "valor": entero(nombre), "opciones": [(o.pk, str(o)) for o in queryset]}
 
-        def chips(disponibles):
-            return {"tipo": "vigencias", "nombre": "vigencia", "etiqueta": "Vigencia",
-                    "opciones": disponibles, "valor": set(vigencias())}
+        def selector_de_vigencias(disponibles, etiqueta="Vigencia"):
+            # Desplegable con casillas, varias a la vez (pedido del usuario, 2/12/2026)
+            elegidas = set(vigencias())
+            return {"tipo": "vigencias", "nombre": "vigencia", "etiqueta": etiqueta,
+                    "opciones": disponibles, "valor": [v for v in disponibles if v in elegidas]}
 
         filtros_de_la_meta = lambda: [  # noqa: E731
             texto("mt", "MT", "Una o varias, separadas por coma o espacio"),
@@ -1160,7 +1162,7 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
                 "url": "admin:siifweb_proyecto_reporte_financiero", "archivo": "reporte_financiero",
                 "permiso": self.has_view_permission(request),
                 "filtros": lambda: [
-                    chips(sorted(Cdp.objects.values_list("vigencia", flat=True).distinct())),
+                    selector_de_vigencias(sorted(Cdp.objects.values_list("vigencia", flat=True).distinct())),
                     texto("bpin", "BPIN", "Uno o varios, separados por coma o espacio"),
                     texto("nombre", "Nombre del proyecto", "Parte del nombre..."),
                 ],
@@ -1185,8 +1187,8 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
                 "filtros": lambda: [
                     # order_by() vacio: el orden por defecto incluye meta__codigo y con el
                     # el distinct repetiria cada ano una vez por meta
-                    chips(sorted(v for v in ProgramacionMeta.objects.order_by()
-                                 .values_list("vigencia", flat=True).distinct() if v)),
+                    selector_de_vigencias(sorted(v for v in ProgramacionMeta.objects.order_by()
+                                                 .values_list("vigencia", flat=True).distinct() if v)),
                     *filtros_de_la_meta(),
                     opciones("tipo_banco", "Tipo de banco", TipoBanco.objects.all()),
                     texto("bpin", "BPIN", "Uno o varios, separados por coma o espacio"),
@@ -1207,8 +1209,7 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
                 and request.user.has_perm("regalias.view_seguimientofisicoregalias"),
                 "filtros": lambda: [
                     # Todas las vigencias del sistema, no solo las ya programadas (pedido del usuario)
-                    {"tipo": "vigencias", "nombre": "vigencia", "etiqueta": "Vigencia programada",
-                     "opciones": [v for v, _ in listado_vigencias()], "valor": set(vigencias())},
+                    selector_de_vigencias([v for v, _ in listado_vigencias()], "Vigencia programada"),
                     opciones("clasificacion", "Clasificación",
                              reporte_seguimiento.opciones_de_clasificacion(hojas_de_regalias)),
                     opciones("entidad", "Entidad o secretaría",

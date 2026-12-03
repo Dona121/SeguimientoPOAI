@@ -78,6 +78,26 @@ class ElIndice(Base):
                 self.assertEqual(len(vigencias), len(set(vigencias)))
                 self.assertEqual(vigencias, sorted(vigencias))
 
+    def test_la_vigencia_es_un_desplegable_con_casillas(self):
+        """Para elegir varias a la vez (pedido del usuario, 2/12/2026)."""
+        from .fabricas import cadena, proyecto
+        cadena(proyecto(), vigencia=2024)
+        cadena(proyecto("202500000000002"), vigencia=2025, nro="2")
+        for nombre in ("reporte_financiero", "reporte_proyectos", "reporte_regalias_fisico"):
+            with self.subTest(reporte=nombre):
+                url = reverse(f"admin:siifweb_proyecto_{nombre}")
+                sin_elegir = self.client.get(url)
+                opciones = next(f for f in sin_elegir.context["filtros"] if f["tipo"] == "vigencias")["opciones"]
+                self.assertGreaterEqual(len(opciones), 2)
+                self.assertContains(sin_elegir, '<span class="resumen">Todas</span>')
+                elegidas = opciones[-2:]
+                html = self.client.get(url, {"vigencia": elegidas}).content.decode()
+                self.assertEqual(html.count('<details class="multi">'), 1)
+                self.assertIn(f'<span class="resumen">{elegidas[0]}, {elegidas[1]}</span>', html)
+                for v in opciones:
+                    self.assertIn(f'type="checkbox" name="vigencia" value="{v}"', html)
+                    self.assertEqual(f'value="{v}" checked' in html, v in elegidas)
+
     def test_cada_reporte_tiene_su_pagina(self):
         for nombre in ("reporte_financiero", "reporte_plan", "reporte_proyectos"):
             with self.subTest(reporte=nombre):

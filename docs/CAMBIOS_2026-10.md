@@ -1655,3 +1655,15 @@ el Excel por ODBC: `reportes.regalias_departamento`, `reportes.regalias_descentr
   `siifweb/tests/test_sql_reportes.py` ahora revisa tambien las tablas `regalias_`.
 - Como con la otra vista: una migracion que cambie o borre una columna que usan hace fallar el migrate de
   Railway; hay que borrar la vista antes de subirla y crearla de nuevo despues (`sql/README.md`).
+
+## 57. Filtro de vigencia como desplegable en los reportes (2 de diciembre)
+
+Pedido del usuario: en Reporte Financiero del proyecto, Proyectos programados y Seguimiento fisico de regalias
+la vigencia pasa de una fila de casillas sueltas a un desplegable con casillas, junto a los demas filtros,
+para elegir varias. Cerrado muestra las elegidas ("2025, 2026") o "Todas"; se cierra al hacer clic fuera.
+
+- `siifweb/templates/siifweb/reporte.html`: `<details class="multi">` con las casillas `vigencia` de siempre,
+  asi que los enlaces y la descarga no cambian.
+- `ProyectoAdmin._reportes`: un solo `selector_de_vigencias(disponibles, etiqueta)` para los tres (antes
+  `chips` y un diccionario aparte en regalias); el valor va ordenado y solo con vigencias de la lista.
+- `siifweb/tests/test_reportes.py`: `test_la_vigencia_es_un_desplegable_con_casillas`.
