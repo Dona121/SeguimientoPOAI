@@ -1628,3 +1628,9 @@ curso** (el mismo tope que tenia la de metas: `range(2010, año + 4)`).
   formulario corta las futuras.
 - Revisado en produccion (solo lectura, 2/12/2026): en los 21 campos con estas choices ninguna fila queda
   fuera de 2010-2029 (los valores van de 2017 a 2027).
+
+## 55. Seguimiento fisico sin la nota de la vigencia programada (2 de diciembre)
+
+Pedido del usuario: se quita "Elija la vigencia programada para ver sus indicadores." de
+`regalias/_avances_por_indicador.html` (y la linea del script que la mostraba u ocultaba). Mientras no se
+elige la vigencia programada, el bloque de indicadores queda vacio.

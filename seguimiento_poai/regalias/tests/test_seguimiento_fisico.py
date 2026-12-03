@@ -156,7 +156,7 @@ class Agregar(ConElRol):
         self.assertEqual([(v, visible, [i.codigo for i, _m, _c in filas]) for v, visible, filas in nuevo.bloques()],
                          [(2026, False, ["2402041", "2402114"]), (2025, False, ["2402114"]),
                           (2023, False, ["2402041"])])
-        self.assertContains(respuesta, "Elija la vigencia programada para ver sus indicadores.")
+        self.assertNotContains(respuesta, "Elija la vigencia programada")   # sin la nota (2/12/2026)
         self.assertContains(respuesta, "Meta 2025: 8 Kilómetros")
         self.assertContains(respuesta, "Meta 2026: 2 Número")
         self.assertEqual(self.post(agregar(2026, 10, avances={self.via: "1"}, programada=2024)).status_code, 200)

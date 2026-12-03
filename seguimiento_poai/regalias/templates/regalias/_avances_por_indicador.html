@@ -2,10 +2,10 @@
 El avance acumulado de cada indicador programado en una vigencia, frente a su meta, de
 regalias/seguimiento_fisico.html: un bloque por vigencia programada y se ve el de la elegida (lo cambia
 el script de la pagina). Una linea separa cada indicador. Ninguna casilla es obligatoria: el indicador
-que no se reporta queda vacio. Recibe form (regalias.seguimiento.SeguimientoForm).
+que no se reporta queda vacio. Recibe form (regalias.seguimiento.SeguimientoForm). Sin nota mientras no
+se elige la vigencia programada (pedido del usuario, 2/12/2026).
 {% endcomment %}
 {% with bloques=form.bloques %}
-<p class="nota sin-programada"{% for vigencia, visible, filas in bloques %}{% if visible %} hidden{% endif %}{% endfor %}>Elija la vigencia programada para ver sus indicadores.</p>
 {% for vigencia, visible, filas in bloques %}
 <div class="bloque-vigencia" data-vigencia="{{ vigencia }}"{% if not visible %} hidden{% endif %}>
   {% for indicador, meta, casilla in filas %}
