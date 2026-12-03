@@ -73,11 +73,20 @@ class ElReporte(ConElRol):
 
     def test_los_filtros(self):
         self.assertEqual({f["Vigencia Programada"] for f in self.filas(vigencia=2025)}, {2025})
+        # Sin vigencia programada elegida, todas (pedido del usuario, 2/12/2026)
+        self.assertEqual({f["Vigencia Programada"] for f in self.filas()}, {2025, 2026})
+        self.assertEqual({f["Vigencia Programada"] for f in self.filas(vigencia=[2025, 2026])}, {2025, 2026})
         self.assertEqual({f["BPIN"] for f in self.filas(bpin=self.otro.bpin)}, {self.otro.bpin})
 
     def test_sale_en_el_indice_y_su_pagina_abre(self):
         self.assertContains(self.client.get(reverse("admin:siifweb_proyecto_reportes")), URL)
         self.assertContains(self.client.get(URL), "Vigencia programada")
+
+    def test_el_filtro_ofrece_todas_las_vigencias(self):
+        """No solo las ya programadas (2/12/2026): desde 2010 hasta tres años despues del año en curso."""
+        from django.utils import timezone
+        filtro = next(f for f in self.client.get(URL).context["filtros"] if f["tipo"] == "vigencias")
+        self.assertEqual(filtro["opciones"], list(range(2010, timezone.localdate().year + 4)))
 
 
 class SoloLoQueElUsuarioVe(ConElRol):

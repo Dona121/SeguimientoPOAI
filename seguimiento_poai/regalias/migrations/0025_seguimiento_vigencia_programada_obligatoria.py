@@ -14,7 +14,7 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name="seguimientofisicoregalias",
             name="vigencia_programada",
-            field=models.IntegerField(choices=siifweb.models.listado_vigencias_metas,
+            field=models.IntegerField(choices=siifweb.models.listado_vigencias,
                                       verbose_name="Vigencia programada"),
         ),
     ]

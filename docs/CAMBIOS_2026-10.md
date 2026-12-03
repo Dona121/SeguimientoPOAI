@@ -1602,7 +1602,8 @@ Pedido del usuario: un cuarto reporte en la pagina Reportes, **Seguimiento físi
   reportes sale una vez, con el reporte vacio. Un avance cuyo indicador ya no esta programado en su
   vigencia programada tambien sale, con la meta vacia.
 - Entidad o Secretaría: la dependencia del proyecto; si no tiene, la entidad ejecutora.
-- Filtros: vigencia programada, clasificacion, entidad o secretaria, BPIN y nombre.
+- Filtros: vigencia programada (todas las del sistema, no solo las ya programadas; sin ninguna elegida
+  trae todas), clasificacion, entidad o secretaria, BPIN y nombre.
 - Permiso: `regalias.view_seguimientofisicoregalias`, y solo las hojas de la matriz (departamento,
   descentralizadas, municipios) que el usuario ve.
 - Excel como rango, sin formato de tabla (pedido del usuario): `a_excel(..., como_tabla=False)`. Los
@@ -1614,3 +1615,16 @@ Pedido del usuario: el corte es por fechas (Desde y Hasta), asi que se quita el 
 `?vigencia=` de un enlace viejo se ignora para que no recorte sin que se vea (`tablero.Filtros` conserva
 el parametro). Tambien se quita el aviso "El periodo elegido no registra movimientos..."; queda "Último
 cargue realizado".
+
+## 54. Una sola lista de vigencias, desde 2010 (2 de diciembre)
+
+Pedido del usuario: `listado_vigencias` y `listado_vigencias_metas` (`siifweb/models.py`) quedan en una
+sola, `listado_vigencias`, de **2010** (regalias tiene proyectos de 2012) a **tres años despues del año en
+curso** (el mismo tope que tenia la de metas: `range(2010, año + 4)`).
+
+- Todas las referencias pasan a `listado_vigencias`, tambien en las migraciones viejas: es solo el nombre de
+  la funcion de choices, que no va a la base; `makemigrations --check` no detecta cambios.
+- La vigencia del reporte del seguimiento fisico de regalias sigue llegando solo al año en curso: el
+  formulario corta las futuras.
+- Revisado en produccion (solo lectura, 2/12/2026): en los 21 campos con estas choices ninguna fila queda
+  fuera de 2010-2029 (los valores van de 2017 a 2027).

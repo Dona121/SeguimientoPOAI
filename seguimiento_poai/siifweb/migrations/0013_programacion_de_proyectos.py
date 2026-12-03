@@ -65,7 +65,7 @@ class Migration(migrations.Migration):
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
                 ('fecha_creacion', models.DateTimeField(auto_now_add=True)),
                 ('fecha_actualizacion', models.DateTimeField(auto_now=True)),
-                ('vigencia', models.IntegerField(blank=True, choices=siifweb.models.listado_vigencias_metas, null=True, verbose_name='Vigencia')),
+                ('vigencia', models.IntegerField(blank=True, choices=siifweb.models.listado_vigencias, null=True, verbose_name='Vigencia')),
                 ('meta_vigencia', models.DecimalField(blank=True, decimal_places=5, max_digits=20, null=True, verbose_name='Meta de la vigencia')),
                 ('id_access', models.PositiveIntegerField(blank=True, editable=False, null=True, unique=True, verbose_name='Id en Access')),
                 ('meta', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='programaciones_de_proyectos', to='siifweb.metaindicador', verbose_name='Meta')),

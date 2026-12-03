@@ -199,7 +199,7 @@ class Agregar(ConElRol):
         año = timezone.localdate().year
         respuesta = self.client.get(url(self.proyecto))
         self.assertEqual([v for v, _ in respuesta.context["nuevo"].fields["vigencia"].choices],
-                         ["", *range(año, 2016, -1)])
+                         ["", *range(año, 2009, -1)])     # desde 2010 (2/12/2026)
         self.assertEqual(self.post(agregar(año + 1, 1, avances={self.via: "1"}, programada=2030)).status_code, 200)
         self.assertFalse(Seguimiento.objects.exists())
 

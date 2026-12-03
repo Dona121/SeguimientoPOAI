@@ -102,10 +102,12 @@ class SeguimientoForm(forms.ModelForm):
         self.instance.proyecto = proyecto
         self.metas = metas
         self.programada_antes = self.instance.vigencia_programada if self.instance.pk else None
-        # Las del reporte, la mas reciente primero y hasta el año en curso (listado_vigencias); las
-        # programadas, solo las de la programacion fisica
+        # Las del reporte, la mas reciente primero y hasta el año en curso: listado_vigencias llega a tres
+        # años mas (desde el 2/12/2026 es una sola para todo el sistema), pero no se reporta lo que no ha
+        # pasado. Las programadas, solo las de la programacion fisica
+        hoy = timezone.localdate().year
         self.fields["vigencia"].choices = [("", "---------")] + sorted(
-            (c for c in self.fields["vigencia"].choices if c[0] != ""), reverse=True)
+            (c for c in self.fields["vigencia"].choices if c[0] != "" and c[0] <= hoy), reverse=True)
         # La del seguimiento sigue en la lista aunque ya no tenga programacion
         programadas = sorted({*metas, *([self.programada_antes] if self.programada_antes else [])}, reverse=True)
         self.fields["vigencia_programada"].choices = [("", "---------")] + [(v, v) for v in programadas]

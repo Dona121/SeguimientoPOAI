@@ -39,7 +39,7 @@ from .models import (IndicadorMGA, IndicadorPDD, LineaEstrategica, MedidoATraves
                      ODS, PlanDesarrollo, ProductoMGA, ProgramaMGA, ProgramaPDD, SectorMGA, SectorPDD,
                      UnidadMedida, VigenciaMeta, indicadores_fuera_del_programa)
 from .models import (MESES, Municipio, ObservacionProyecto, PeriodoReporte, ProgramacionMeta,
-                     ProgramacionProyectos, SeguimientoMeta, TipoBanco, listado_vigencias_metas)
+                     ProgramacionProyectos, SeguimientoMeta, TipoBanco, listado_vigencias)
 from .models import ClasificacionFuenteSiifweb, DescripcionProductoCatalogo
 from .models import (PASOS, RADICACION, TRAMITES, Departamento, FormulacionProyecto, IndicadorCatalogo, IndicadorProyecto,
                      MedidaTiempo, ObservacionProyectoSiifweb, ProductoCatalogo, ProgramacionFinanciera,
@@ -1117,7 +1117,6 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
     def _reportes(self, request):
         """Los cuatro reportes, con lo que necesita su pagina. Solo los que el usuario abre."""
         from regalias import reporte_seguimiento
-        from regalias.models import ProgramacionFisicaRegalias
 
         from . import reportes
 
@@ -1207,11 +1206,9 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
                 "permiso": bool(hojas_de_regalias)
                 and request.user.has_perm("regalias.view_seguimientofisicoregalias"),
                 "filtros": lambda: [
+                    # Todas las vigencias del sistema, no solo las ya programadas (pedido del usuario)
                     {"tipo": "vigencias", "nombre": "vigencia", "etiqueta": "Vigencia programada",
-                     "opciones": sorted(ProgramacionFisicaRegalias.objects.order_by()
-                                        .filter(proyecto__clasificacion__codigo__in=hojas_de_regalias)
-                                        .values_list("vigencia", flat=True).distinct()),
-                     "valor": set(vigencias())},
+                     "opciones": [v for v, _ in listado_vigencias()], "valor": set(vigencias())},
                     opciones("clasificacion", "Clasificación",
                              reporte_seguimiento.opciones_de_clasificacion(hojas_de_regalias)),
                     opciones("entidad", "Entidad o secretaría",
@@ -1924,7 +1921,7 @@ def leer_programaciones(post, sin_vigencia=False):
     """
     metas = post.getlist("meta")
     metas_ok = {m.pk: m for m in MetaIndicador.objects.filter(pk__in=[x for x in metas if x.isdigit()])}
-    vigencias_ok = {v for v, _ in listado_vigencias_metas()}
+    vigencias_ok = {v for v, _ in listado_vigencias()}
     ids = post.getlist("programacion")
     filas, vistas = [], set()
     for i, (m, v, valor) in enumerate(zip(metas, post.getlist("vigencia"), post.getlist("meta_vigencia")),
@@ -2246,7 +2243,7 @@ class MetaIndicadorAdmin(ListaDeMetas, ModelAdmin):
             # Las vigencias del plan (2024-2027), no las del ano: una meta se programa para
             # el cuatrienio
             "vigencias": sorted(set(VigenciaMeta.objects.order_by().values_list("vigencia", flat=True)))
-                         or [v for v, _ in listado_vigencias_metas()],
+                         or [v for v, _ in listado_vigencias()],
             "metas": [(m.pk, f"{m.codigo} - {m.indicador_mga.codigo}: {corto(m.indicador_mga.descripcion, 70)}")
                       for m in MetaIndicador.objects.select_related("indicador_mga").order_by("codigo")],
             "tipos_banco": TipoBanco.objects.all(),

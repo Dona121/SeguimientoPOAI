@@ -231,7 +231,7 @@ class Migration(migrations.Migration):
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
                 ('fecha_creacion', models.DateTimeField(auto_now_add=True)),
                 ('fecha_actualizacion', models.DateTimeField(auto_now=True)),
-                ('vigencia', models.IntegerField(choices=siifweb.models.listado_vigencias_metas, verbose_name='Vigencia')),
+                ('vigencia', models.IntegerField(choices=siifweb.models.listado_vigencias, verbose_name='Vigencia')),
                 ('valor', models.DecimalField(decimal_places=3, max_digits=20, verbose_name='Valor')),
                 ('meta_indicador', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='vigencias', to='siifweb.metaindicador', verbose_name='Meta Indicador')),
             ],

@@ -16,7 +16,7 @@ from django.db import models
 from django.utils import timezone
 
 from siifweb.models import (DependenciaResponsable, EntidadAportante, Fechas, Fuente, IndicadorCatalogo, Municipio,
-                            SectorMGA, listado_vigencias, listado_vigencias_metas)
+                            SectorMGA, listado_vigencias)
 
 
 class ClasificacionRegalias(Fechas):
@@ -423,7 +423,7 @@ class ProgramacionFinancieraRegalias(Fechas):
     productos de la misma fuente se sumo (migracion 0017); en SIIFWEB la financiera sigue por producto."""
     proyecto = models.ForeignKey(ProyectoRegalias, on_delete=models.CASCADE, related_name="programacion_financiera",
                                  verbose_name="Proyecto")
-    vigencia = models.IntegerField(choices=listado_vigencias_metas, verbose_name="Vigencia")
+    vigencia = models.IntegerField(choices=listado_vigencias, verbose_name="Vigencia")
     # Vacia solo en lo programado antes de que existiera el campo (27/11/2026): la pantalla no
     # guarda esos valores hasta que se les asigna la entidad
     entidad_aportante = models.ForeignKey(EntidadAportante, on_delete=models.PROTECT, null=True, blank=False,
@@ -448,7 +448,7 @@ class ProgramacionFisicaRegalias(Fechas):
     """Lo que el proyecto programa avanzar en cada indicador del catalogo PIIP, por vigencia."""
     proyecto = models.ForeignKey(ProyectoRegalias, on_delete=models.CASCADE, related_name="programacion_fisica",
                                  verbose_name="Proyecto")
-    vigencia = models.IntegerField(choices=listado_vigencias_metas, verbose_name="Vigencia")
+    vigencia = models.IntegerField(choices=listado_vigencias, verbose_name="Vigencia")
     indicador = models.ForeignKey(IndicadorCatalogo, on_delete=models.PROTECT, related_name="programacion_regalias",
                                   verbose_name="Indicador")
     valor = _valor_programado()
@@ -525,7 +525,7 @@ class SeguimientoFisicoRegalias(Fechas):
     vigencia = models.IntegerField(choices=listado_vigencias, verbose_name="Vigencia del reporte")
     mes = models.IntegerField(choices=Mes.choices, verbose_name="Mes del reporte")
     # Una de las vigencias de la programacion fisica del proyecto; puede ser anterior a la del reporte
-    vigencia_programada = models.IntegerField(choices=listado_vigencias_metas, verbose_name="Vigencia programada")
+    vigencia_programada = models.IntegerField(choices=listado_vigencias, verbose_name="Vigencia programada")
     usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                 related_name="seguimientos_regalias", verbose_name="Usuario")
 

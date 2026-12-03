@@ -10,7 +10,7 @@ Los modelos vienen de la app de convocatorias del equipo (Estudio/Django/convoca
 - Los indicadores MGA del proyecto van por meta del plan (siifweb.MetaIndicador), y las fuentes de
   financiacion son las del listado unico (siifweb.Fuente).
 - Los valores son Decimal(20,5) como el resto del sistema, con su moneda (la app original usaba
-  djmoney). La vigencia es de las del sistema (listado_vigencias_metas), no un catalogo.
+  djmoney). La vigencia es de las del sistema (listado_vigencias), no un catalogo.
 - Lo que se quita de la app original: sus propias dependencias, sectores, municipios, vigencias,
   indicadores y fuentes (lo reemplazan los de siifweb) y el perfil de usuario por dependencia (el
   acceso es por el rol Convocatorias, que ve todo).
@@ -24,7 +24,7 @@ from django.db import models
 from django.utils import timezone
 
 from siifweb.models import (DependenciaResponsable, Fechas, Fuente, MetaIndicador, Municipio, SectorMGA,
-                            listado_vigencias_metas)
+                            listado_vigencias)
 
 
 def _valor(nombre, **kwargs):
@@ -269,7 +269,7 @@ class MetaProyectoConvocatoria(Fechas):
     el proyecto se propone en cada vigencia."""
     proyecto = models.ForeignKey(ProyectoConvocatoria, on_delete=models.CASCADE, related_name="metas",
                                  verbose_name="Proyecto")
-    vigencia = models.IntegerField(choices=listado_vigencias_metas, verbose_name="Vigencia")
+    vigencia = models.IntegerField(choices=listado_vigencias, verbose_name="Vigencia")
     meta = models.ForeignKey(MetaIndicador, on_delete=models.PROTECT, related_name="proyectos_convocatoria",
                              verbose_name="Meta del plan")
     valor = _valor("Meta del proyecto")
@@ -289,7 +289,7 @@ class MetaProyectoConvocatoria(Fechas):
 class FuenteProyectoConvocatoria(Fechas):
     proyecto = models.ForeignKey(ProyectoConvocatoria, on_delete=models.CASCADE, related_name="fuentes",
                                  verbose_name="Proyecto")
-    vigencia = models.IntegerField(choices=listado_vigencias_metas, verbose_name="Vigencia")
+    vigencia = models.IntegerField(choices=listado_vigencias, verbose_name="Vigencia")
     fuente = models.ForeignKey(Fuente, on_delete=models.PROTECT, related_name="proyectos_convocatoria",
                                verbose_name="Fuente")
     valor_comprometido = _valor("Valor comprometido", null=True, blank=True)

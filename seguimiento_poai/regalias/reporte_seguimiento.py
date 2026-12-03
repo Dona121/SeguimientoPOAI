@@ -74,7 +74,8 @@ def _datos_del_avance(avance):
 
 def construir(clasificaciones, vigencias=None, bpines=None, nombre=None, entidad=None, clasificacion=None):
     """Las filas del reporte, ordenadas por BPIN, producto, indicador, vigencia programada y reporte.
-    `clasificaciones`: los codigos que el usuario puede ver; `clasificacion`: la que eligio en el filtro."""
+    `clasificaciones`: los codigos que el usuario puede ver; `clasificacion`: la que eligio en el filtro.
+    Sin `vigencias` (ninguna vigencia programada elegida) trae todas."""
 
     def filtrar(qs, prefijo):
         qs = qs.filter(**{f"{prefijo}clasificacion__codigo__in": clasificaciones})

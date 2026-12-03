@@ -45,7 +45,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.db.models import Case, F, IntegerField, Q, Sum, Value, When, prefetch_related_objects
 
-from .models import EntidadAportante, Fuente, IndicadorCatalogo, ProductoCatalogo, listado_vigencias_metas
+from .models import EntidadAportante, Fuente, IndicadorCatalogo, ProductoCatalogo, listado_vigencias
 
 CERO = Decimal(0)
 ENTEROS = 15
@@ -100,7 +100,7 @@ def en_casilla(valor):
 
 
 def vigencias_validas():
-    return [v for v, _ in listado_vigencias_metas()]
+    return [v for v, _ in listado_vigencias()]
 
 
 def _ids(valores, validos=None):

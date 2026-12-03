@@ -12,8 +12,14 @@ from django.utils.translation import gettext_lazy as _
 
 
 def listado_vigencias():
+    """Las vigencias que se pueden elegir en todo el sistema: desde 2010 (regalias tiene proyectos de
+    2012) hasta tres años despues del año en curso (una meta se programa para el cuatrienio entero).
+
+    Hasta el 2/12/2026 habia dos: esta, de 2017 al año en curso, y listado_vigencias, de 2017 a tres
+    años despues; el usuario pidio dejar una sola. Donde no tiene sentido un año futuro (la vigencia del
+    reporte del seguimiento fisico de regalias) el formulario la corta en el año en curso."""
     year = timezone.localdate().year
-    return [(y, y) for y in range(2017, year + 1)]
+    return [(y, y) for y in range(2010, year + 4)]
 
 
 # 0 - Operación
@@ -1195,21 +1201,9 @@ def indicadores_pdd_del_programa_de_la_meta(sender, instance, action, reverse, p
                 % ', '.join(str(i) for i in fuera))
 
 
-def listado_vigencias_metas():
-    """Las vigencias que se pueden elegir para una meta.
-
-    Como `listado_vigencias`, pero con tres años más: ese llega hasta el año en
-    curso, y una meta se programa para el cuatrienio entero, así que necesita
-    los años que aún no han llegado. Va aparte para no abrir años futuros en
-    las demás vigencias de siifweb (CDP, compromisos, obligaciones...).
-    """
-    year = timezone.localdate().year
-    return [(y, y) for y in range(2017, year + 4)]
-
-
 class VigenciaMeta(Fechas):
     meta_indicador = models.ForeignKey(MetaIndicador, verbose_name="Meta Indicador", on_delete=models.CASCADE, related_name='vigencias')
-    vigencia = models.IntegerField(verbose_name="Vigencia", choices=listado_vigencias_metas)
+    vigencia = models.IntegerField(verbose_name="Vigencia", choices=listado_vigencias)
     valor = models.DecimalField(max_digits=20, decimal_places=3, verbose_name="Valor")
 
     class Meta:
@@ -1352,7 +1346,7 @@ class ProgramacionMeta(Fechas):
                                  related_name="programaciones", verbose_name="Proyecto")
     meta = models.ForeignKey(MetaIndicador, on_delete=models.PROTECT,
                              related_name="programaciones_de_proyectos", verbose_name="Meta")
-    vigencia = models.IntegerField(choices=listado_vigencias_metas, null=True, blank=True,
+    vigencia = models.IntegerField(choices=listado_vigencias, null=True, blank=True,
                                    verbose_name="Vigencia")
     # Cinco decimales: en Access hay metas viales en kilometros con cuatro (3,0976 km), y
     # con tres se redondeaban. VigenciaMeta.valor sigue con tres, que es lo que trae SUTEC.
@@ -1400,7 +1394,7 @@ class PeriodoReporte(Fechas):
     Cubre el cierre: la vigencia 2026 puede ir del 1 de enero de 2026 al 15 de febrero de
     2027, y en esas semanas de 2027 quedan abiertas dos vigencias a la vez.
     """
-    vigencia = models.IntegerField(choices=listado_vigencias_metas, unique=True, verbose_name="Vigencia")
+    vigencia = models.IntegerField(choices=listado_vigencias, unique=True, verbose_name="Vigencia")
     fecha_inicio = models.DateField(verbose_name="Fecha de inicio del reporte")
     fecha_fin = models.DateField(verbose_name="Fecha de fin del reporte")
 
@@ -1434,7 +1428,7 @@ class SeguimientoMeta(Fechas):
                              verbose_name="Meta")
     proyecto = models.ForeignKey(ProgramacionProyectos, on_delete=models.CASCADE, related_name="seguimientos",
                                  verbose_name="Proyecto")
-    vigencia = models.IntegerField(choices=listado_vigencias_metas, verbose_name="Vigencia")
+    vigencia = models.IntegerField(choices=listado_vigencias, verbose_name="Vigencia")
     mes = models.PositiveSmallIntegerField(choices=MESES, verbose_name="Mes")
     # Cinco decimales, como la meta de la vigencia del proyecto (ProgramacionMeta). Es lo del
     # mes, no el acumulado: lo de la vigencia es la suma de sus meses
@@ -1681,7 +1675,7 @@ class IndicadorProyecto(Fechas):
 class MetaVigenciaIndicador(Fechas):
     indicador_proyecto = models.ForeignKey(IndicadorProyecto, on_delete=models.CASCADE, related_name="metas",
                                            verbose_name="Indicador del proyecto")
-    vigencia = models.IntegerField(choices=listado_vigencias_metas, verbose_name="Vigencia")
+    vigencia = models.IntegerField(choices=listado_vigencias, verbose_name="Vigencia")
     meta = models.DecimalField(max_digits=20, decimal_places=5, verbose_name="Meta de la vigencia")
 
     class Meta:
@@ -1725,7 +1719,7 @@ class ProgramacionFinanciera(Fechas):
     va por producto."""
     proyecto = models.ForeignKey(Proyecto, on_delete=models.CASCADE, related_name="programacion_financiera",
                                  verbose_name="Proyecto")
-    vigencia = models.IntegerField(choices=listado_vigencias_metas, verbose_name="Vigencia")
+    vigencia = models.IntegerField(choices=listado_vigencias, verbose_name="Vigencia")
     # Vacia solo en lo programado antes de que existiera el campo (27/11/2026): la pantalla no
     # guarda esos valores hasta que se les asigna la entidad
     entidad_aportante = models.ForeignKey(EntidadAportante, on_delete=models.PROTECT, null=True, blank=False,
@@ -1762,7 +1756,7 @@ class ProgramacionFisica(Fechas):
     regalias.ProgramacionFisicaRegalias."""
     proyecto = models.ForeignKey(Proyecto, on_delete=models.CASCADE, related_name="programacion_fisica",
                                  verbose_name="Proyecto")
-    vigencia = models.IntegerField(choices=listado_vigencias_metas, verbose_name="Vigencia")
+    vigencia = models.IntegerField(choices=listado_vigencias, verbose_name="Vigencia")
     indicador = models.ForeignKey(IndicadorCatalogo, on_delete=models.PROTECT, related_name="programacion_siifweb",
                                   verbose_name="Indicador")
     # Como la financiera: 20 digitos, 15 enteros y 5 decimales
