@@ -208,6 +208,18 @@ class LaFichaDeLaMeta(Base):
     def url(self, meta):
         return reverse("admin:siifweb_metaindicador_ficha", args=(meta.pk,))
 
+    def test_responsable_y_ods_en_texto_sin_recuadro(self):
+        """Pedido del usuario (2/12/2026): la dependencia como en la ficha de ejecucion y los ODS en
+        texto normal."""
+        from siifweb.models import ODS, DependenciaResponsable
+        meta = self.meta()
+        meta.dependencias_responsables.add(DependenciaResponsable.objects.create(nombre="Secretaria de Prueba"))
+        meta.ods.add(ODS.objects.create(descripcion="ODS de prueba"))
+        html = self.client.get(self.url(meta)).content.decode()
+        self.assertIn("<div>Responsable: Secretaria de Prueba</div>", html)
+        self.assertIn('<p class="text-sm text-base-700 mt-1 dark:text-base-300">ODS de prueba</p>', html)
+        self.assertNotIn("border-primary-600\">Secretaria de Prueba", html)
+
     def test_el_listado_va_de_menor_a_mayor_y_enlaza_la_ficha(self):
         respuesta = self.client.get(reverse("admin:siifweb_metaindicador_changelist"))
         codigos = [m.codigo for m in respuesta.context["cl"].result_list]

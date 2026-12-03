@@ -28,6 +28,14 @@
           Meta {{ meta.codigo }} - Indicador MGA {{ meta.indicador_mga.codigo }}</div>
         <h1 class="font-semibold text-xl mt-1 text-base-900 dark:text-base-100">
           {{ meta.indicador_mga.descripcion|striptags }}</h1>
+        {# Como en la ficha de ejecucion: "Responsable: ..." bajo el titulo (pedido del usuario, 2/12/2026) #}
+        {% if meta.dependencias_responsables.all %}
+        <div class="text-sm text-base-500 mt-1" style="display:flex;flex-direction:column;gap:.125rem">
+          {% for dependencia in meta.dependencias_responsables.all %}
+          <div>Responsable: {{ dependencia.nombre }}</div>
+          {% endfor %}
+        </div>
+        {% endif %}
         {# La linea jerarquica: el plan y la cadena MGA; la grilla va en estilo propio (.jerarquia) #}
         <dl class="jerarquia mt-3">
           {% for etiqueta, valor in jerarquia %}
@@ -41,25 +49,13 @@
           <p class="text-sm text-base-700 mt-1 dark:text-base-300">{{ producto.descripcion_producto }}</p>
         </div>
         {% endif %}{% endwith %}
-        {% if meta.dependencias_responsables.all %}
-        <div class="mt-3">
-          <div class="etiqueta-ficha">Dependencia{{ meta.dependencias_responsables.all|length|pluralize:"s" }}</div>
-          <div class="flex flex-wrap mt-1" style="gap:.25rem">
-            {% for dependencia in meta.dependencias_responsables.all %}
-            <span class="inline-block text-xs px-2 py-1 rounded-default border
-                         text-primary-600 border-primary-600">{{ dependencia.nombre }}</span>
-            {% endfor %}
-          </div>
-        </div>
-        {% endif %}
         {% if meta.ods.all %}
+        {# Texto normal, sin recuadro (pedido del usuario, 2/12/2026) #}
         <div class="mt-3">
           <div class="etiqueta-ficha">ODS</div>
-          <div class="flex flex-wrap mt-1" style="gap:.25rem">
-            {% for ods in meta.ods.all %}
-            <span class="inline-block text-xs px-2 py-1 rounded-default border text-base-500">{{ ods }}</span>
-            {% endfor %}
-          </div>
+          {% for ods in meta.ods.all %}
+          <p class="text-sm text-base-700 mt-1 dark:text-base-300">{{ ods }}</p>
+          {% endfor %}
         </div>
         {% endif %}
       </div>

@@ -268,12 +268,14 @@ class ElCatalogoDeProductosMGA(Base):
         self.assertTrue(valores["Indicador MGA"].startswith("240211400 - "))
         self.assertTrue(valores["Producto MGA"].startswith("2402114 - "))
         self.assertTrue(all(valores.values()), valores)
-        # Despues de la linea: descripcion, dependencias y ODS, en ese orden
+        # Despues de la linea: descripcion y ODS, en ese orden. Las dependencias van antes, bajo el titulo
+        # como "Responsable: ..." (como en la ficha de ejecucion, 2/12/2026)
         html = respuesta.content.decode()
         inicio = html.index('<dl class="jerarquia')
-        posiciones = [html.index(x, inicio) for x in ("Unidad de medida</dt>", "Descripción del producto",
-                                                      ">Dependencia", ">ODS<")]
+        posiciones = [html.index(x, inicio) for x in ("Unidad de medida</dt>", "Descripción del producto", ">ODS<")]
         self.assertEqual(posiciones, sorted(posiciones))
+        if meta.dependencias_responsables.exists():
+            self.assertLess(html.index("Responsable: "), inicio)
 
 
 class LasPlantillas(TestCase):

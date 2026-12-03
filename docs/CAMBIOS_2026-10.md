@@ -1579,3 +1579,11 @@ Pedido del usuario:
 Pedido del usuario: las tarjetas de la pagina de Reportes quedan con el icono y el titulo, sin la linea
 "N columnas - Excel" (ni "Tres hojas con fórmulas - Excel" en la matriz de regalias). El globo de la
 matriz sobre como se agrupan las fuentes sigue.
+
+## 51. Ficha de la meta: responsable y ODS en texto (2 de diciembre)
+
+Pedido del usuario, en `siifweb/ficha_meta.html`:
+
+- Las dependencias responsables van como en la ficha de ejecucion: "Responsable: ..." en gris bajo el
+  titulo, una debajo de la otra, sin recuadros.
+- Los ODS quedan en texto normal bajo su etiqueta, uno por linea, sin recuadro.
