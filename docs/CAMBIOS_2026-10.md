@@ -1634,3 +1634,24 @@ curso** (el mismo tope que tenia la de metas: `range(2010, año + 4)`).
 Pedido del usuario: se quita "Elija la vigencia programada para ver sus indicadores." de
 `regalias/_avances_por_indicador.html` (y la linea del script que la mostraba u ocultaba). Mientras no se
 elige la vigencia programada, el bloque de indicadores queda vacio.
+
+## 56. Vistas de regalias para Excel en Supabase (2 de diciembre)
+
+Pedido del usuario: como `reportes.seguimiento_proyectos`, una vista por hoja de la matriz de regalias para
+el Excel por ODBC: `reportes.regalias_departamento`, `reportes.regalias_descentralizadas` y
+`reportes.regalias_municipios` (scripts `sql/vista_regalias_*.sql`).
+
+- Las columnas de la hoja en el mismo orden, sin las de formula: el equipo las pone en Excel con las formulas
+  de la matriz.
+- META PROGRAMADA (programacion fisica: vigencia - indicador - meta) y AVANCE META (seguimiento fisico:
+  vigencia del reporte - mes - vigencia programada - indicador - avance) despues de SECTOR; en el
+  departamento reemplazan al INDICADOR DE PRODUCTO MGA. La vigencia programada va en el avance porque 42 de
+  los 45 reportes de hoy son sobre lo programado en otra vigencia.
+- Un nombre de columna se acorto (limite de 63 bytes de Postgres).
+- Creadas en produccion el 2/12/2026 con el usuario principal, con `grant select` para `reporte_excel`, despues
+  de comparar las tres consultas con la matriz del aplicativo en solo lectura (58, 16 y 104 proyectos, sin
+  diferencias).
+- `regalias/tests/test_vistas_regalias.py` falla si la matriz cambia sus columnas y los scripts no;
+  `siifweb/tests/test_sql_reportes.py` ahora revisa tambien las tablas `regalias_`.
+- Como con la otra vista: una migracion que cambie o borre una columna que usan hace fallar el migrate de
+  Railway; hay que borrar la vista antes de subirla y crearla de nuevo despues (`sql/README.md`).

@@ -1,21 +1,28 @@
-# Reporte de Excel por ODBC: la vista `reportes.seguimiento_proyectos`
+# Reportes de Excel por ODBC: las vistas del esquema `reportes`
 
-El equipo tiene un reporte en Excel conectado por ODBC a la base de datos de Supabase, para
-verlo actualizado sin exportar nada del aplicativo. Esta carpeta guarda las consultas de ese
-reporte, para que queden versionadas junto con el código y se actualicen cuando cambien los
-modelos.
+El equipo tiene reportes en Excel conectados por ODBC a la base de datos de Supabase, para
+verlos actualizados sin exportar nada del aplicativo. Esta carpeta guarda las consultas de esos
+reportes, para que queden versionadas junto con el código y se actualicen cuando cambien los
+modelos:
+
+- `reportes.seguimiento_proyectos`: los proyectos de SIIFWEB (la mayor parte de este documento).
+- `reportes.regalias_departamento`, `reportes.regalias_descentralizadas` y
+  `reportes.regalias_municipios`: las tres hojas de la matriz de regalías (sección
+  "Vistas de regalías").
 
 ## Archivos
 
 | archivo | para qué |
 |---|---|
 | `vista_seguimiento_proyectos.sql` | **La que se usa.** La consulta de la vista `reportes.seguimiento_proyectos`: una fila por proyecto con los nombres de columna del reporte. Su encabezado resume cómo crearla. |
+| `vista_regalias_departamento.sql`, `vista_regalias_descentralizadas.sql`, `vista_regalias_municipios.sql` | Las consultas de las tres vistas de regalías. |
 | `auditoria_consulta_original.sql` | La consulta que escribió el equipo en el SQL editor de Supabase, con correcciones menores y una nota de lo que se cambió y lo que no. Es de referencia (auditoría): no se usa para la vista. |
 | `README.md` | Este documento. |
 
-La prueba `seguimiento_poai/siifweb/tests/test_sql_reportes.py` lee los dos scripts y falla si
-nombran una tabla o una columna que ya no existe en los modelos, o si la vista repite un nombre
-de columna o tiene uno de más de 63 bytes.
+La prueba `seguimiento_poai/siifweb/tests/test_sql_reportes.py` lee los scripts y falla si
+nombran una tabla o una columna que ya no existe en los modelos, o si una vista repite un nombre
+de columna o tiene uno de más de 63 bytes. `seguimiento_poai/regalias/tests/test_vistas_regalias.py`
+falla si la matriz de regalías cambia sus columnas y las vistas de regalías no.
 
 ## Por qué una vista
 
@@ -159,15 +166,50 @@ commit;
 
 Excel no se entera: mientras la vista se llame igual, la conexión sigue funcionando.
 
+## Vistas de regalías
+
+Desde el 2/12/2026 hay una vista por hoja de la matriz de regalías (la que descarga el
+aplicativo, `regalias/excel.py`), una fila por proyecto:
+
+| vista | hoja de la matriz | proyectos |
+|---|---|---|
+| `reportes.regalias_departamento` | MatrizSeguimientoEvaluacion | del departamento, sin cerrados ni desaprobados |
+| `reportes.regalias_descentralizadas` | OtrosEjecutoresDescentralizadas | todos los de descentralizadas |
+| `reportes.regalias_municipios` | OtrosEjecutoresMunicipios | todos los de municipios |
+
+Cada una trae las columnas de su hoja, en el mismo orden y con los mismos valores, con estas
+diferencias:
+
+- **Sin las columnas de fórmula:** desempeño en el cronograma y en el costo, columna apoyo y
+  columna apoyo 2, brecha físico - financiera, calificación de ejecución y, en el departamento,
+  calificación información a tiempo (en descentralizadas esa se digita y sí va). El equipo las
+  pone en Excel con las fórmulas de la matriz.
+- **META PROGRAMADA y AVANCE META** van después de SECTOR. En el departamento reemplazan al
+  INDICADOR DE PRODUCTO MGA.
+  - META PROGRAMADA: la programación física, una línea por vigencia e indicador, por ejemplo
+    `2022 - 240204100 - Vía terciaria mejorada - 39.96`.
+  - AVANCE META: el seguimiento físico, una línea por reporte e indicador, por ejemplo
+    `2024 - Junio - programada 2022 - 240204100 - Vía terciaria mejorada - 39.96`. Lleva la
+    vigencia programada porque la mayoría de los reportes son sobre lo programado en otra
+    vigencia.
+- "DIAS DESDE LA FECHA DE SUSCRIPCIÓN HASTA LA FECHA DEL ACTA DE INICIO" se llama
+  "DIAS DESDE LA SUSCRIPCIÓN HASTA LA FECHA DEL ACTA DE INICIO": el nombre de la matriz pasa de
+  63 bytes.
+
+Se crean y se actualizan como `seguimiento_proyectos` (secciones anteriores), cada una con su
+nombre y su `grant select ... to reporte_excel`. En Excel se usa la misma conexión ODBC: las
+vistas aparecen bajo `reportes`.
+
 ## Cuidado con las migraciones del aplicativo
 
-La vista depende de columnas de las tablas del aplicativo. Si una migración de Django cambia o
+Las vistas dependen de columnas de las tablas del aplicativo. Si una migración de Django cambia o
 borra una de esas columnas, el `migrate` que corre Railway al desplegar falla ("cannot alter ...
 because other objects depend on it") y el despliegue no termina. Cuando una migración toque esas
 columnas:
 
-1. Actualizar `vista_seguimiento_proyectos.sql` (la prueba `test_sql_reportes.py` avisa).
-2. Antes de subir, borrar la vista en Supabase: `drop view reportes.seguimiento_proyectos;`.
+1. Actualizar el script de la vista (la prueba `test_sql_reportes.py` avisa).
+2. Antes de subir, borrar la vista en Supabase, por ejemplo
+   `drop view reportes.seguimiento_proyectos;`.
 3. Subir y esperar a que Railway termine.
 4. Volver a crear la vista y dar el permiso (sección "Actualizar la vista", segundo bloque).
 
@@ -183,3 +225,6 @@ Agregar tablas o columnas nuevas no afecta la vista.
   aviso del límite de Excel.
 - **25/11/2026:** nombres y orden de columnas del reporte; programación financiera con el detalle
   por vigencia, fuente, meta y valor; línea en blanco entre contratos y procesos.
+- **2/12/2026:** tres vistas de regalías, una por hoja de la matriz, con META PROGRAMADA y
+  AVANCE META y sin las columnas de fórmula. Se compararon en producción, en solo lectura, con
+  la matriz del aplicativo: 58, 16 y 104 proyectos, sin diferencias.
