@@ -343,6 +343,14 @@ class ElAvisoDePeriodoVacio(LaPagina):
         self.assertContains(respuesta, "Último cargue realizado")
 
 
+class SinAyudaEnLaGestionPorDependencia(LaPagina):
+    def test_el_titulo_va_sin_el_globo_de_ayuda(self):
+        """Se quito el 2/12/2026 (pedido del usuario)."""
+        respuesta = self.client.get(reverse("admin:siifweb_proyecto_tablero"))
+        self.assertContains(respuesta, "Gestion por dependencia responsable</h2>")
+        self.assertNotContains(respuesta, "Que muestra la tabla")
+
+
 class SinFiltroDeVigencia(LaPagina):
     """El corte es por fechas (pedido del usuario, 2/12/2026)."""
 

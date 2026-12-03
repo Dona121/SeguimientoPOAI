@@ -1667,3 +1667,9 @@ para elegir varias. Cerrado muestra las elegidas ("2025, 2026") o "Todas"; se ci
 - `ProyectoAdmin._reportes`: un solo `selector_de_vigencias(disponibles, etiqueta)` para los tres (antes
   `chips` y un diccionario aparte en regalias); el valor va ordenado y solo con vigencias de la lista.
 - `siifweb/tests/test_reportes.py`: `test_la_vigencia_es_un_desplegable_con_casillas`.
+
+## 58. Avance financiero: sin la ayuda de la gestion por dependencia (2 de diciembre)
+
+Pedido del usuario: se quita el globo de ayuda ("Que muestra la tabla") del titulo "Gestion por dependencia
+responsable" en `siifweb/tablero.html`. Prueba: `SinAyudaEnLaGestionPorDependencia` en
+`siifweb/tests/test_tablero.py`.
