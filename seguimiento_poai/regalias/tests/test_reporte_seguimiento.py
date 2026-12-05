@@ -75,14 +75,14 @@ class ElReporte(ConElRol):
         # El tipo de acumulacion sale del indicador programado en el proyecto (en 2026)
         self.assertEqual(fila["Tipo de Acumulación"], "Acumulativo")
 
-    def test_una_vigencia_en_cero_no_esta_programada(self):
-        """El cero marca una vigencia que no se programo (5/12/2026): no sale en el reporte ni se le reporta avance."""
-        from regalias.seguimiento import metas_del_proyecto
+    def test_una_vigencia_en_cero_sale_con_meta_cero_y_su_avance(self):
+        """A una vigencia en cero tambien se le reporta avance (5/12/2026): sale con meta 0 y lo reportado."""
         ProgramacionIndicadorRegalias.objects.get(proyecto=self.proyecto, indicador=self.puente).vigencias.create(
             vigencia=2027, valor=0)
-        self.assertNotIn(2027, {f["Vigencia Programada"] for f in self.filas() if f["BPIN"] == self.proyecto.bpin})
-        self.assertNotIn(2027, metas_del_proyecto(self.proyecto))
-        self.assertIn(2026, metas_del_proyecto(self.proyecto))
+        seguimiento(self.proyecto, 2027, 4, {self.puente: "1"}, programada=2027)
+        fila = next(f for f in self.filas() if f["BPIN"] == self.proyecto.bpin and f["Vigencia Programada"] == 2027)
+        self.assertEqual((fila["Código Indicador"], fila["Meta Vigencia"], fila["Mes Reportado"], fila["Avance Ejecutado"]),
+                         ("2402041", 0, "Abril", 1))
 
     def test_el_tipo_de_acumulacion_del_indicador(self):
         """Pedido del usuario (5/12/2026): Acumulativo o No acumulativo, el del indicador programado."""

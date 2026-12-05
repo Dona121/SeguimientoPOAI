@@ -49,7 +49,7 @@ class LaTabla(TestCase):
                                                       unidad_medida=kilometros)
         programado = cls.via.indicadores_programados.create(indicador=via_urbana, acumula=True,
                                                             meta_total=Decimal("4.0976"))
-        # 2027 en cero: no se programo y no sale en la lista (5/12/2026)
+        # 2027 en cero: sale como las demas (5/12/2026)
         for vigencia, valor in ((2026, "3.0976"), (2025, "1"), (2027, "0")):
             programado.vigencias.create(vigencia=vigencia, valor=Decimal(valor))
 
@@ -94,8 +94,8 @@ class LaTabla(TestCase):
         self.assertContains(respuesta, "Indicadores y programación")
         self.assertContains(respuesta, 'title="999990100 - Vía urbana mejorada"')
         self.assertContains(respuesta, "999990100 - Vía urbana mejorada</div>")
-        self.assertContains(respuesta, "<div>2025 - 1 Kilómetros</div><div>2026 - 3,098 Kilómetros</div>")
-        self.assertNotContains(respuesta, "<div>2027 - ")
+        self.assertContains(respuesta, "<div>2025 - 1 Kilómetros</div><div>2026 - 3,098 Kilómetros</div>"
+                                       "<div>2027 - 0 Kilómetros</div>")
 
     def test_sin_ver_la_programacion_fisica_no_hay_indicadores(self):
         consulta = get_user_model().objects.create_user("consulta", "consulta@sucre.gov.co", "clave", is_staff=True)

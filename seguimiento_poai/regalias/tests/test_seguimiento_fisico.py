@@ -170,6 +170,17 @@ class Agregar(ConElRol):
         self.assertEqual(self.post(agregar(2026, 10, avances={self.via: "1"}, programada=2024)).status_code, 200)
         self.assertFalse(Seguimiento.objects.exists())
 
+    def test_se_reporta_avance_en_una_vigencia_programada_en_cero(self):
+        """En PIIP hay un proyecto con 0 programado en una vigencia y ejecucion reportada en ella (usuario,
+        5/12/2026): la vigencia en cero se ofrece y el avance se guarda, sin porcentaje."""
+        ProgramacionIndicadorRegalias.objects.get(proyecto=self.proyecto, indicador=self.puente).vigencias.create(
+            vigencia=2025, valor=0)
+        self.assertContains(self.client.get(url(self.proyecto)), "Meta 2025: 0 Número")
+        self.post(agregar(2026, 2, avances={self.puente: "1"}, programada=2025))
+        s = Seguimiento.objects.get(proyecto=self.proyecto)
+        self.assertEqual([(a.indicador, a.avance_fisico) for a in s.avances.all()], [(self.puente, Decimal(1))])
+        self.assertContains(self.client.get(url(self.proyecto)), "2402041: 1 de 0 Número")
+
     def test_reporta_sobre_lo_programado_en_otra_vigencia(self):
         """El avance va frente a la meta de la vigencia programada, aunque el reporte sea de otra."""
         self.post(agregar(2026, 3, avances={self.via: "7"}, programada=2025))

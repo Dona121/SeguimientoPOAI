@@ -233,6 +233,6 @@ Agregar tablas o columnas nuevas no afecta la vista.
   al proyecto y al indicador por esa tabla; el texto no cambia. Como la migración 0028 borra
   `proyecto_id` e `indicador_id` de `regalias_programacionfisicaregalias`, las tres vistas de
   regalías se borraron antes de desplegarla y se volvieron a crear después (5/12/2026).
-- **5/12/2026:** la programación física de regalías admite cero (vigencia no programada). META
-  PROGRAMADA lo deja fuera (`where rpf.valor > 0`). La migración 0029 solo cambia una restricción, así
-  que las vistas no se borran: se actualizan con `create or replace view`, que conserva el permiso.
+- **5/12/2026:** la programación física de regalías admite cero (vigencia no programada, a la que
+  también se le reporta avance). META PROGRAMADA lo muestra como las demás vigencias. La migración 0029
+  solo cambia una restricción: las vistas no cambian.

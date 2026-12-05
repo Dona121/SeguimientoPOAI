@@ -99,10 +99,10 @@ def construir(clasificaciones, vigencias=None, bpines=None, nombre=None, entidad
         return qs
 
     relacionados = ("indicador__producto__medido_a_traves_de", "indicador__unidad_medida")
-    # El proyecto y el indicador de la programacion fisica estan en su indicador programado (4/12/2026). Sin las
-    # vigencias en cero: no se programaron (5/12/2026)
+    # El proyecto y el indicador de la programacion fisica estan en su indicador programado (4/12/2026). Las
+    # vigencias en cero salen con meta 0: tambien se les reporta avance (5/12/2026)
     programadas = filtrar(
-        ProgramacionFisicaRegalias.objects.filter(valor__gt=0).select_related(
+        ProgramacionFisicaRegalias.objects.select_related(
             "indicador_programado__proyecto__dependencia", "indicador_programado__proyecto__entidad_ejecutora",
             *(f"indicador_programado__{r}" for r in relacionados)),
         "indicador_programado__proyecto__")

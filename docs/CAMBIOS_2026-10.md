@@ -1759,14 +1759,15 @@ Pedido del usuario: "el cero tambien es indicacion que una vigencia no se progra
 leia como casilla vacia y no se guardaba, y una vigencia con solo ceros desaparecia al guardar.
 
 - Migracion 0029: la restriccion de `ProgramacionFisicaRegalias.valor` pasa de mayor que cero a cero o mas
-  (`programacion_fisica_regalias_no_negativa`). No toca columnas: las vistas de Excel no se borran.
+  (`programacion_fisica_regalias_no_negativa`). No toca columnas: las vistas de Excel no cambian.
 - Pantalla (`regalias/programacion.py`): un 0 escrito deja fila; una casilla vacia no. El 0 guardado se ve
   como 0 y la vigencia sigue al abrir. En el cuadre el cero no cuenta (ni en la suma ni en el promedio, como ya
   hacia `ProgramacionIndicadorRegalias.cuadres`); un indicador con solo ceros no tiene que cuadrar. La
   sincronizacion es propia (`_sincronizar_vigencias`): la de SIIFWEB borra el cero.
-- Fuera de la pantalla de programacion la vigencia en cero cuenta como no programada: el seguimiento fisico
-  (no se le reporta avance), la lista de proyectos, el reporte de seguimiento fisico y META PROGRAMADA de las
-  tres vistas de Excel (`where rpf.valor > 0`; al desplegar se actualizan con `create or replace view`).
+- Una vigencia en cero es una vigencia programada como las demas (usuario: en PIIP hay un proyecto con 0
+  programado en una vigencia y ejecucion reportada en ella): en el seguimiento fisico se le reporta avance (sin
+  porcentaje, la meta es 0) y sale con 0 en la lista de proyectos, el reporte de seguimiento fisico y META
+  PROGRAMADA de las vistas de Excel.
 
 ## 65. Programacion: el encabezado sin lo de cada vigencia y con el nombre completo (5 de diciembre)
 
@@ -1774,3 +1775,9 @@ Pedido del usuario: en el encabezado de la pantalla de programacion, "Valor prog
 de cada vigencia entre parentesis (SIIFWEB y regalias, `_programacion_totales.html`; la logica solo calcula el
 total). En regalias el nombre del proyecto sale completo (antes se cortaba en 120 caracteres; en SIIFWEB ya salia
 completo).
+
+## 66. Programacion: los avisos de guardado y de cambios pendientes en gris (5 de diciembre)
+
+Pedido del usuario: "Guardado: ..." y "Hay cambios sin guardar." salen en gris, sin fondo de color, en todas las
+pestanas de programacion (`_programacion_estilos.html`, compartido con SIIFWEB y convocatorias). Los errores siguen
+en rojo.

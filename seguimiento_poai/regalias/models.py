@@ -496,8 +496,8 @@ class ProgramacionFisicaRegalias(Fechas):
     """Lo que el proyecto programa avanzar de un indicador en una vigencia. El proyecto y el indicador
     salen del indicador programado (ProgramacionIndicadorRegalias) desde el 4/12/2026; antes estaban
     aqui. Vacio no se guarda: la pantalla lo borra. El cero si (pedido del usuario, 5/12/2026): marca una vigencia
-    que no se programo. Fuera de la pantalla de programacion (seguimiento, lista, reportes y vistas de Excel) una
-    vigencia en cero cuenta como no programada."""
+    que no se programo, pero es una vigencia programada como las demas: se le puede reportar avance (en PIIP hay un
+    proyecto con 0 en una vigencia y ejecucion reportada en ella) y sale en la lista, los reportes y las vistas."""
     indicador_programado = models.ForeignKey(ProgramacionIndicadorRegalias, on_delete=models.CASCADE,
                                              related_name="vigencias", verbose_name="Indicador programado")
     vigencia = models.IntegerField(choices=listado_vigencias, verbose_name="Vigencia")

@@ -79,9 +79,10 @@ def ultimo_avance_por_vigencia(proyectos):
 
 def metas_del_proyecto(proyecto):
     """{vigencia: [(indicador, meta)]} de la programacion fisica del proyecto, de la vigencia mas reciente
-    a la mas antigua y por codigo del indicador. Sin las vigencias en cero: no se programaron (5/12/2026)."""
+    a la mas antigua y por codigo del indicador. Las vigencias en cero tambien: se les puede reportar avance (en
+    PIIP hay un proyecto con 0 programado en una vigencia y ejecucion reportada en ella; usuario, 5/12/2026)."""
     metas = {}
-    for f in (ProgramacionFisicaRegalias.objects.filter(indicador_programado__proyecto=proyecto, valor__gt=0)
+    for f in (ProgramacionFisicaRegalias.objects.filter(indicador_programado__proyecto=proyecto)
               .select_related("indicador_programado__indicador__unidad_medida")
               .order_by("-vigencia", "indicador_programado__indicador__codigo")):
         metas.setdefault(f.vigencia, []).append((f.indicador, f.valor))
