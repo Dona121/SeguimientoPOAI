@@ -319,7 +319,7 @@ Los avances se guardan en porcentaje (0–100).
 ### 3.3 Programación
 
 **`ProgramacionFinancieraRegalias`:**
-- Campos: `proyecto` (FK, CASCADE), `vigencia` (choices `listado_vigencias`, 2010 a año en curso + 3),
+- Campos: `proyecto` (FK, CASCADE), `vigencia` (choices `listado_vigencias`, 2010 a año en curso + 11 desde el 4/12/2026),
   `entidad_aportante` (FK `siifweb.EntidadAportante`, PROTECT), `fuente` (FK `FuenteSGR`,
   PROTECT), `producto` (FK `ProductoCatalogo`, PROTECT) y `valor` (Decimal(20,5), no negativo).
 - No se repite la combinación proyecto + vigencia + entidad aportante + fuente + producto.

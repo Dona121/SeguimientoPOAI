@@ -13,13 +13,15 @@ from django.utils.translation import gettext_lazy as _
 
 def listado_vigencias():
     """Las vigencias que se pueden elegir en todo el sistema: desde 2010 (regalias tiene proyectos de
-    2012) hasta tres años despues del año en curso (una meta se programa para el cuatrienio entero).
+    2012) hasta once años despues del año en curso. Hasta el 4/12/2026 llegaba a tres años (una meta se
+    programa para el cuatrienio entero); el usuario la extendio porque hay proyectos con metas fisicas
+    programadas en 2032 y puede haber posteriores.
 
     Hasta el 2/12/2026 habia dos: esta, de 2017 al año en curso, y listado_vigencias, de 2017 a tres
     años despues; el usuario pidio dejar una sola. Donde no tiene sentido un año futuro (la vigencia del
     reporte del seguimiento fisico de regalias) el formulario la corta en el año en curso."""
     year = timezone.localdate().year
-    return [(y, y) for y in range(2010, year + 4)]
+    return [(y, y) for y in range(2010, year + 12)]
 
 
 # 0 - Operación

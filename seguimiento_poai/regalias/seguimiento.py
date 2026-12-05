@@ -102,7 +102,7 @@ class SeguimientoForm(forms.ModelForm):
         self.instance.proyecto = proyecto
         self.metas = metas
         self.programada_antes = self.instance.vigencia_programada if self.instance.pk else None
-        # Las del reporte, la mas reciente primero y hasta el año en curso: listado_vigencias llega a tres
+        # Las del reporte, la mas reciente primero y hasta el año en curso: listado_vigencias llega a once
         # años mas (desde el 2/12/2026 es una sola para todo el sistema), pero no se reporta lo que no ha
         # pasado. Las programadas, solo las de la programacion fisica
         hoy = timezone.localdate().year

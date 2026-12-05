@@ -83,10 +83,12 @@ class ElReporte(ConElRol):
         self.assertContains(self.client.get(URL), "Vigencia programada")
 
     def test_el_filtro_ofrece_todas_las_vigencias(self):
-        """No solo las ya programadas (2/12/2026): desde 2010 hasta tres años despues del año en curso."""
+        """No solo las ya programadas (2/12/2026): desde 2010 hasta once años despues del año en curso
+        (antes tres; el usuario lo extendio el 4/12/2026)."""
         from django.utils import timezone
         filtro = next(f for f in self.client.get(URL).context["filtros"] if f["tipo"] == "vigencias")
-        self.assertEqual(filtro["opciones"], list(range(2010, timezone.localdate().year + 4)))
+        self.assertEqual(filtro["opciones"], list(range(2010, timezone.localdate().year + 12)))
+        self.assertIn(2032, filtro["opciones"])     # el proyecto con meta fisica en 2032
 
 
 class SoloLoQueElUsuarioVe(ConElRol):

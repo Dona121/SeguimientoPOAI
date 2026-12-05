@@ -1695,3 +1695,17 @@ Pedido del usuario, en el panel SIIFWEB de `siifweb/ficha_proyecto.html`:
 - Se quita la nota "CDPs por fecha de disponibilidad, RPs por fecha de registro y obligaciones por fecha de
   obligación" del filtro de fechas (el usuario eligio quitarla).
 - Prueba: `test_sin_la_nota_de_fechas_y_las_descargas_en_gris` en `siifweb/tests/test_ficha_proyecto.py`.
+
+## 61. Vigencias hasta el año en curso + 11 (4 de diciembre)
+
+Pedido del usuario: `listado_vigencias` (`siifweb/models.py`), la lista unica de vigencias del sistema, va de
+2010 al año en curso + 11 (hoy 2037); antes llegaba a + 3 (2029). Motivo: un proyecto tiene meta fisica
+programada en 2032 y puede haber posteriores.
+
+- Sin migracion: los campos usan la funcion como `choices`, y Django guarda la referencia, no la lista
+  (`makemigrations --check` sin cambios).
+- Se amplian con ella los selectores y validaciones que la usan: programacion financiera y fisica, regalias,
+  convocatorias, CUIPO, metas y el filtro de vigencia programada del reporte de seguimiento fisico. La
+  vigencia del reporte del seguimiento fisico sigue cortada en el año en curso.
+- Prueba: `test_el_filtro_ofrece_todas_las_vigencias` (`regalias/tests/test_reporte_seguimiento.py`) espera
+  2010..año + 11 e incluye 2032.
