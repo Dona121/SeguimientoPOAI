@@ -244,8 +244,9 @@ class MetaTotalYAcumulacion(Base):
 
     def test_primero_el_indicador_y_su_meta_y_despues_las_vigencias(self):
         """Como en las plataformas del gobierno (4/12/2026): el indicador con su meta se guarda sin vigencias
-        (queda por programar); cuando tiene valores, tienen que cuadrar."""
-        respuesta = self.guardar_varias(self.km, {}, "1", "10")
+        (queda por programar); cuando tiene valores, tienen que cuadrar. El usuario deja las vigencias en cero
+        mientras tanto: cuenta como vacio."""
+        respuesta = self.guardar_varias(self.km, {2025: "0", 2026: "0"}, "1", "10")
         self.assertContains(respuesta, "Guardado: 1 nuevos.")
         p = self.programado(self.km)
         self.assertEqual((p.acumula, p.meta_total, p.vigencias.count()), (True, Decimal(10), 0))
