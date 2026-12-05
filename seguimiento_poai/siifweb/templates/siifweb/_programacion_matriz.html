@@ -35,7 +35,7 @@ una sola columna con el valor de cada fuente. Ver siifweb/programacion_financier
     {% if mensaje %}<p class="aviso ok" role="status">{{ mensaje }}</p>{% endif %}
     {% if advertencia %}<p class="aviso mal" role="alert">{{ advertencia }}</p>{% endif %}
     {% if m.errores %}<p class="aviso mal" role="alert">{{ m.errores }} casilla{{ m.errores|pluralize }} con error (en rojo; el detalle al pasar el mouse). No se guardó nada.</p>{% endif %}
-    {% if m.sin_entidad %}<p class="aviso mal" role="alert">Hay valores sin entidad aportante en {{ m.sin_entidad|join:", " }}. Asígnela con el botón «Asignar entidad»: mientras tengan valor, esta pestaña no se guarda.</p>{% endif %}
+    {% if m.sin_entidad %}<p class="aviso mal" role="alert">Hay valores sin entidad aportante en {{ m.sin_entidad|join:", " }}. Asígnela con el botón "Asignar entidad": mientras tengan valor, esta pestaña no se guarda.</p>{% endif %}
     {% if editable %}
     <p class="aviso pendiente" id="pf-pendiente"{% if not m.pendiente or m.errores %} hidden{% endif %}>
       Hay cambios sin guardar{% if m.por_borrar %}: al guardar se borran {{ m.por_borrar }} valor{{ m.por_borrar|pluralize:"es" }} de lo que se quitó{% endif %}.

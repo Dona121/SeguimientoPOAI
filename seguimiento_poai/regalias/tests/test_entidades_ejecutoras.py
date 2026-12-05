@@ -41,7 +41,7 @@ class ElComandoLasJunta(TestCase):
 
     def test_sin_aplicar_solo_muestra(self):
         salida = homologar()
-        self.assertIn("Queda «MUNICIPIO DE SINCÉ» (1 proyectos); se le juntan: «MUNICIPIO DE SINCE» (2 proyectos)",
+        self.assertIn('Queda "MUNICIPIO DE SINCÉ" (1 proyectos); se le juntan: "MUNICIPIO DE SINCE" (2 proyectos)',
                       salida)
         self.assertIn("Sin cambios", salida)
         self.assertEqual(EntidadEjecutora.objects.count(), 3)

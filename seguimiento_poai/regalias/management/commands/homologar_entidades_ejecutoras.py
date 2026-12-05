@@ -76,8 +76,8 @@ class Command(BaseCommand):
             self.stdout.write("No hay entidades ejecutoras repetidas.")
             return
         for queda, otras in grupos:
-            detalle = ", ".join(f"«{o.nombre}» ({o.n} proyectos)" for o in otras)
-            self.stdout.write(f"Queda «{queda.nombre}» ({queda.n} proyectos); se le juntan: {detalle}")
+            detalle = ", ".join(f'"{o.nombre}" ({o.n} proyectos)' for o in otras)
+            self.stdout.write(f'Queda "{queda.nombre}" ({queda.n} proyectos); se le juntan: {detalle}')
         if not aplicar:
             self.stdout.write("Sin cambios: corra con --aplicar para hacerlo.")
             return

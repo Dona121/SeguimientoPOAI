@@ -22,8 +22,9 @@ y las pantallas del proyecto de convocatorias (30/11/2026).{% endcomment %}
   .dark .pf .boton.gris { background:var(--color-base-800); color:var(--color-base-200); border-color:var(--color-base-700); }
   .pf .boton .material-symbols-outlined { font-size:18px; }
   .pf .aviso { font-size:.85rem; padding:.55rem 1.25rem; }
-  /* Guardado (fondo verde) y cambios sin guardar (fondo amarillo) con el texto en gris (pedido del usuario,
-     5/12/2026); los errores en rojo */
+  /* Guardado (fondo verde) y cambios sin guardar (fondo amarillo) con el texto en gris y en negrilla (pedido
+     del usuario, 5/12/2026; admin_styles.css fuerza 400 en los p); los errores en rojo */
+  .pf .aviso.ok, .pf .aviso.pendiente { font-weight:600 !important; }
   .pf .aviso.ok { background:#ecfdf3; color:var(--color-base-500); }
   .pf .aviso.mal { background:#fdecea; color:#b42318; }
   .pf .aviso.pendiente { background:#fff7e6; color:var(--color-base-500); }

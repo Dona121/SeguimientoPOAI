@@ -1781,3 +1781,12 @@ completo).
 Pedido del usuario: "Guardado: ..." y "Hay cambios sin guardar." conservan su fondo (verde y amarillo) con el
 texto en gris, en todas las pestanas de programacion (`_programacion_estilos.html`, compartido con SIIFWEB y
 convocatorias). Los errores siguen en rojo.
+
+## 67. Comillas inglesas en lugar de las latinas y avisos en negrilla (5 de diciembre)
+
+Pedido del usuario: los textos del sistema usan comillas dobles inglesas ("") en lugar de las latinas. Se eligieron
+las dobles y no las simples porque las simples cierran atributos de HTML (`hx-vals='...'`) y codigo JavaScript de
+las plantillas, y se confunden con el apostrofe. Cambian "Nada coincide con ..." de las ventanas de agregar
+(programacion y CUIPO), el aviso del boton "Asignar entidad" y la salida del comando
+`homologar_entidades_ejecutoras`. Los comentarios del codigo quedan como estaban. Los avisos de guardado y de
+cambios sin guardar de la programacion van en negrilla (gris, 600).

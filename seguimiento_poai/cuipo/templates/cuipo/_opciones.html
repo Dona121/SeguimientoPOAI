@@ -11,7 +11,7 @@
   <b>{{ o.codigo }}</b><span>{{ o.descripcion }}</span>
 </button>
 {% empty %}
-<p class="nota">{% if texto %}Nada coincide con «{{ texto }}».{% else %}No hay opciones disponibles.{% endif %}</p>
+<p class="nota">{% if texto %}Nada coincide con "{{ texto }}".{% else %}No hay opciones disponibles.{% endif %}</p>
 {% endfor %}
 {% if paginas > 1 %}
 {% url 'admin:cuipo_distribuir_elegir' dist.pk as u_elegir %}
