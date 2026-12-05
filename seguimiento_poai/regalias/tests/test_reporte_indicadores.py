@@ -1,6 +1,10 @@
 """El reporte Indicadores proyectos regalias de la pagina Reportes (pedido del usuario, 5/12/2026): cada
-indicador programado del proyecto con su tipo de acumulacion y su meta total; en Excel como rango."""
+indicador programado del proyecto con su tipo de acumulacion y su meta total; en Excel como rango. Dice si el
+indicador es el principal y el archivo lleva la hora de la descarga."""
 import io
+from datetime import datetime
+from unittest import mock
+from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
@@ -16,7 +20,7 @@ from .test_seguimiento_fisico import ConElRol, programar
 
 URL = reverse("admin:siifweb_proyecto_reporte_regalias_indicadores")
 ENCABEZADOS = ["BPIN", "Nombre del Proyecto", "Responsable", "Código Producto", "Producto", "Código Indicador",
-               "Indicador", "Tipo de Acumulación", "Meta Total del Indicador"]
+               "Indicador", "Indicador Principal", "Tipo de Acumulación", "Meta Total del Indicador"]
 
 
 class ElReporte(ConElRol):
@@ -26,6 +30,8 @@ class ElReporte(ConElRol):
         self.proyecto.dependencia = self.secretaria
         self.proyecto.save()
         ProgramacionIndicadorRegalias.objects.filter(proyecto=self.proyecto, indicador=self.puente).update(acumula=False)
+        type(self.via).objects.filter(pk=self.via.pk).update(principal=True)
+        type(self.puente).objects.filter(pk=self.puente.pk).update(principal=False)
 
     def filas(self, **parametros):
         respuesta = self.client.get(URL, {"descargar": "xlsx", **parametros})
@@ -42,13 +48,24 @@ class ElReporte(ConElRol):
 
     def test_una_fila_por_indicador_programado(self):
         """La meta total es la del indicador, no la de cada vigencia: la via del proyecto suma 8 + 20."""
-        resumen = [(f["BPIN"], f["Código Producto"], f["Código Indicador"], f["Tipo de Acumulación"],
-                    f["Meta Total del Indicador"]) for f in self.filas()]
+        resumen = [(f["BPIN"], f["Código Producto"], f["Código Indicador"], f["Indicador Principal"],
+                    f["Tipo de Acumulación"], f["Meta Total del Indicador"]) for f in self.filas()]
         self.assertEqual(resumen, [
-            ("2025000050001", "2402041", "2402041", "No acumulativo", 2),
-            ("2025000050001", "2402114", "2402114", "Acumulativo", 28),
-            ("2025000050002", "2402114", "2402114", "Acumulativo", 10),
+            ("2025000050001", "2402041", "2402041", "No", "No acumulativo", 2),
+            ("2025000050001", "2402114", "2402114", "Sí", "Acumulativo", 28),
+            ("2025000050002", "2402114", "2402114", "Sí", "Acumulativo", 10),
         ])
+
+    def test_el_archivo_lleva_la_fecha_y_la_hora_de_la_descarga(self):
+        ahora = datetime(2026, 12, 5, 14, 18, 0, tzinfo=ZoneInfo("America/Bogota"))
+        with mock.patch("siifweb.admin.timezone.localtime", return_value=ahora):
+            respuesta = self.client.get(URL, {"descargar": "xlsx"})
+        self.assertEqual(respuesta["Content-Disposition"],
+                         'attachment; filename="indicadores_proyectos_regalias_20261205_141800.xlsx"')
+
+    def test_los_demas_reportes_siguen_solo_con_la_fecha(self):
+        respuesta = self.client.get(reverse("admin:siifweb_proyecto_reporte_regalias_fisico"), {"descargar": "xlsx"})
+        self.assertRegex(respuesta["Content-Disposition"], r'filename="seguimiento_fisico_regalias_\d{8}\.xlsx"$')
 
     def test_los_datos_del_proyecto_y_del_indicador(self):
         fila = next(f for f in self.filas() if f["Código Indicador"] == "2402114" and f["BPIN"] == self.proyecto.bpin)

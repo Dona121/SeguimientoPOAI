@@ -2,7 +2,8 @@
 
 Una fila por indicador programado de cada proyecto de regalias: el proyecto, su responsable (la entidad o
 secretaria; en municipios, la entidad ejecutora), el producto, el indicador, el tipo de acumulacion y la
-meta total. Los proyectos sin indicadores programados no salen.
+meta total. Los proyectos sin indicadores programados no salen. Desde el 5/12/2026 (pedido del usuario) dice
+si el indicador es el principal del producto (Si) o uno secundario (No).
 
 Como el de seguimiento fisico (reporte_seguimiento): solo las hojas de la matriz que el usuario ve, y en
 Excel como rango, sin formato de tabla.
@@ -19,6 +20,7 @@ COLUMNAS = [
     ("producto",         "Producto",                 "texto",  G),
     ("codigo_indicador", "Código Indicador",         "texto",  G),
     ("indicador",        "Indicador",                "texto",  G),
+    ("principal",        "Indicador Principal",      "texto",  G),
     ("tipo_acumulacion", "Tipo de Acumulación",      "texto",  G),
     ("meta_total",       "Meta Total del Indicador", "numero", G),
 ]
@@ -49,6 +51,7 @@ def construir(clasificaciones, bpines=None, nombre=None, entidad=None, clasifica
             "responsable": str(responsable) if responsable else None,
             "codigo_producto": indicador.producto.codigo, "producto": indicador.producto.nombre,
             "codigo_indicador": indicador.codigo, "indicador": indicador.nombre,
+            "principal": "Sí" if indicador.principal else "No",
             "tipo_acumulacion": ACUMULACION[p.acumula], "meta_total": p.meta_total,
         })
     return filas

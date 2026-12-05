@@ -1790,3 +1790,11 @@ las plantillas, y se confunden con el apostrofe. Cambian "Nada coincide con ..."
 (programacion y CUIPO), el aviso del boton "Asignar entidad" y la salida del comando
 `homologar_entidades_ejecutoras`. Los comentarios del codigo quedan como estaban. Los avisos de guardado y de
 cambios sin guardar de la programacion van en negrilla (600), en negro (§66).
+
+## 68. Indicadores proyectos regalias: indicador principal y hora en el nombre del archivo (5 de diciembre)
+
+Pedido del usuario: el reporte trae la columna "Indicador Principal" despues de "Indicador", con "Sí" para el
+indicador principal del producto y "No" para los secundarios (el campo `principal` del catalogo). El archivo se
+descarga con la fecha y la hora de la descarga, `indicadores_proyectos_regalias_AAAAMMDD_HHMMSS.xlsx` (hora de
+Bogota); los demas reportes siguen solo con la fecha (`archivo_con_hora` en la lista de reportes de
+`siifweb/admin.py`).

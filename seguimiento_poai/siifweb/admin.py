@@ -1232,7 +1232,7 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
                 # acumulacion y su meta total. Como el de seguimiento fisico, en rango de Excel
                 "clave": "regalias_indicadores", "titulo": "Indicadores proyectos regalías",
                 "url": "admin:siifweb_proyecto_reporte_regalias_indicadores",
-                "archivo": "indicadores_proyectos_regalias",
+                "archivo": "indicadores_proyectos_regalias", "archivo_con_hora": True,
                 "permiso": bool(hojas_de_regalias)
                 and request.user.has_perm("regalias.view_programacionindicadorregalias"),
                 "filtros": lambda: [
@@ -1290,8 +1290,9 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
             resp = HttpResponse(
                 buffer.getvalue(),
                 content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-            resp["Content-Disposition"] = (
-                f'attachment; filename="{reporte["archivo"]}_{timezone.localdate():%Y%m%d}.xlsx"')
+            # Con la hora de la descarga si el reporte la pide (Indicadores proyectos regalias, 5/12/2026)
+            fecha = timezone.localtime().strftime("%Y%m%d_%H%M%S" if reporte.get("archivo_con_hora") else "%Y%m%d")
+            resp["Content-Disposition"] = f'attachment; filename="{reporte["archivo"]}_{fecha}.xlsx"'
             return resp
 
         contexto = {
