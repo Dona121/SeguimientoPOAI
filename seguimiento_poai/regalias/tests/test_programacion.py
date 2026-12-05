@@ -14,7 +14,8 @@ from django.urls import reverse
 from siifweb.models import EntidadAportante, Fuente, IndicadorCatalogo, ProductoCatalogo
 
 from regalias import programacion, servicios
-from regalias.models import CambioProyectoRegalias, ProgramacionFinancieraRegalias, ProgramacionFisicaRegalias
+from regalias.models import (CambioProyectoRegalias, ProgramacionFinancieraRegalias, ProgramacionFisicaRegalias,
+                             ProgramacionIndicadorRegalias)
 
 from .fabricas import DEPARTAMENTO, proyecto, usuario_de
 
@@ -64,9 +65,14 @@ class Base(TestCase):
         datos.update({f"v-{vigencia}-{e}-{f.pk}": texto for f, texto in valores.items()})
         return self.client.post(self.url("pf_guardar"), datos)
 
-    def guardar_fisica(self, valores, vigencia=2026):
-        datos = {"panel": "fisica", "vigencias": [vigencia], f"indicadores-{vigencia}": [i.pk for i in valores]}
+    def guardar_fisica(self, valores, vigencia=2026, metas=None):
+        """valores: {indicador: texto} de la vigencia. metas: {indicador: (acumula, meta total)}; si no se
+        dicen, cada indicador acumula y su meta es su valor (una sola vigencia: cuadra)."""
+        metas = metas if metas is not None else {i: ("1", texto) for i, texto in valores.items()}
+        datos = {"panel": "fisica", "vigencias": [vigencia], "indicadores": [i.pk for i in valores]}
         datos.update({f"v-{vigencia}-{i.pk}": texto for i, texto in valores.items()})
+        for i, (acumula, meta) in metas.items():
+            datos.update({f"acumula-{i.pk}": acumula, f"meta-{i.pk}": meta})
         return self.client.post(self.url("pf_guardar"), datos)
 
 
@@ -161,17 +167,166 @@ class PestanaFisica(Base):
         self.assertEqual(programacion.descuadres(self.proy), {})
         # cada pestana con sus propias vigencias
         self.assertEqual(sorted(programacion.estado_guardado(self.proy)), [2025, 2027])
-        self.assertEqual(sorted(programacion.estado_guardado(self.proy, fisica=True)), [2026])
+        self.assertEqual(programacion.vigencias_de(programacion.estado_guardado(self.proy, fisica=True)), [2026])
         self.proy.refresh_from_db()
         self.assertEqual((self.proy.valor_sgr, self.proy.valor_total), (Decimal(300), Decimal(300)))
 
     def test_la_ventana_de_indicadores_no_marca_nada(self):
+        """Los indicadores se agregan al proyecto (en=0), no a una vigencia (4/12/2026)."""
         self.guardar_financiera({self.regional: "100"}, vigencia=2025)
-        respuesta = self.client.get(self.url("pf_elegir"), {"panel": "fisica", "tipo": "indicador", "en": 2026,
+        respuesta = self.client.get(self.url("pf_elegir"), {"panel": "fisica", "tipo": "indicador", "en": 0,
                                                             "vigencias": [2026], "q": "99901"})
+        self.assertContains(respuesta, "Agregar un indicador al proyecto")
+        self.assertContains(respuesta, '"en": "0"')
         lista = respuesta.context["lista"]
         self.assertTrue({self.km.pk, self.puentes.pk} <= {x[0] for x in lista})
         self.assertFalse(any(x[3] for x in lista))
+
+
+class MetaTotalYAcumulacion(Base):
+    """Cada indicador tiene su meta total y si acumula, y las vigencias cuadran con ella al guardar (pedido del
+    usuario, 4/12/2026): la suma si acumula; si no, el maximo o el promedio."""
+
+    def guardar_varias(self, indicador, valores, acumula, meta):
+        """valores: {vigencia: texto} del indicador."""
+        datos = {"panel": "fisica", "indicadores": [indicador.pk], "vigencias": list(valores),
+                 f"acumula-{indicador.pk}": acumula, f"meta-{indicador.pk}": meta}
+        for v, texto in valores.items():
+            datos[f"v-{v}-{indicador.pk}"] = texto
+        return self.client.post(self.url("pf_guardar"), datos)
+
+    def programado(self, indicador):
+        return self.proy.indicadores_programados.get(indicador=indicador)
+
+    def test_si_acumula_la_suma_es_la_meta_total(self):
+        respuesta = self.guardar_varias(self.km, {2025: "4", 2026: "6"}, "1", "10")
+        self.assertContains(respuesta, "Guardado: 2 nuevos.")
+        p = self.programado(self.km)
+        self.assertEqual((p.acumula, p.meta_total), (True, Decimal(10)))
+        self.assertEqual(sorted(p.vigencias.values_list("vigencia", "valor")), [(2025, 4), (2026, 6)])
+
+    def test_si_acumula_y_no_suma_la_meta_no_guarda_nada(self):
+        respuesta = self.guardar_varias(self.km, {2025: "4", 2026: "6"}, "1", "6")
+        self.assertContains(respuesta, "Acumula: la suma de las vigencias (10) tiene que ser la meta total (6).")
+        self.assertContains(respuesta, "No se guardó nada.")
+        self.assertFalse(ProgramacionIndicadorRegalias.objects.exists())
+        self.assertFalse(ProgramacionFisicaRegalias.objects.exists())
+
+    def test_el_mismo_centro_fortalecido_tres_anos_no_acumula(self):
+        """El caso del usuario: un centro de investigacion, 1 en 2023, 2024 y 2025, meta 1."""
+        respuesta = self.guardar_varias(self.puentes, {2023: "1", 2024: "1", 2025: "1"}, "0", "1")
+        self.assertContains(respuesta, "Guardado: 3 nuevos.")
+        self.assertEqual(self.programado(self.puentes).acumula, False)
+        # Si se marcara que acumula, la meta tendria que ser 3
+        respuesta = self.guardar_varias(self.puentes, {2023: "1", 2024: "1", 2025: "1"}, "1", "1")
+        self.assertContains(respuesta, "Acumula: la suma de las vigencias (3) tiene que ser la meta total (1).")
+
+    def test_si_no_acumula_vale_el_maximo_o_el_promedio(self):
+        self.assertContains(self.guardar_varias(self.km, {2025: "2", 2026: "4"}, "0", "4"), "Guardado: 2 nuevos.")
+        self.assertContains(self.guardar_varias(self.km, {2025: "2", 2026: "4"}, "0", "3"), "Guardado: 1 cambiados.")
+        self.assertEqual(self.programado(self.km).meta_total, Decimal(3))
+        respuesta = self.guardar_varias(self.km, {2025: "2", 2026: "4"}, "0", "5")
+        self.assertContains(respuesta, "No acumula: la meta total (5) tiene que ser el mayor valor de las vigencias "
+                                       "(4) o su promedio (3).")
+        self.assertEqual(self.programado(self.km).meta_total, Decimal(3))
+
+    def test_el_promedio_con_los_decimales_de_la_meta(self):
+        """1, 1 y 2: el promedio es 1.33333 (5 decimales, como la meta)."""
+        respuesta = self.guardar_varias(self.km, {2024: "1", 2025: "1", 2026: "2"}, "0", "1.33333")
+        self.assertContains(respuesta, "Guardado: 3 nuevos.")
+
+    def test_sin_acumula_o_sin_meta_no_guarda(self):
+        self.assertContains(self.guardar_varias(self.km, {2026: "5"}, "", "5"), "Indique si el indicador acumula.")
+        self.assertContains(self.guardar_varias(self.km, {2026: "5"}, "1", ""),
+                            "Escriba la meta total del indicador.")
+        self.assertContains(self.guardar_varias(self.km, {2026: "5"}, "1", "abc"), "tiene que ser un número")
+        self.assertFalse(ProgramacionIndicadorRegalias.objects.exists())
+
+    def test_primero_el_indicador_y_su_meta_y_despues_las_vigencias(self):
+        """Como en las plataformas del gobierno (4/12/2026): el indicador con su meta se guarda sin vigencias
+        (queda por programar); cuando tiene valores, tienen que cuadrar."""
+        respuesta = self.guardar_varias(self.km, {}, "1", "10")
+        self.assertContains(respuesta, "Guardado: 1 nuevos.")
+        p = self.programado(self.km)
+        self.assertEqual((p.acumula, p.meta_total, p.vigencias.count()), (True, Decimal(10), 0))
+        self.assertContains(self.guardar_varias(self.km, {2025: "4"}, "1", "10"), "la suma de las vigencias (4)")
+        self.assertContains(self.guardar_varias(self.km, {2025: "4", 2026: "6"}, "1", "10"), "Guardado: 2 nuevos.")
+
+    def test_quitar_el_indicador_de_todas_las_vigencias_borra_su_meta(self):
+        self.guardar_varias(self.km, {2025: "4", 2026: "6"}, "1", "10")
+        respuesta = self.client.post(self.url("pf_guardar"), {"panel": "fisica", "vigencias": [2025, 2026]})
+        self.assertContains(respuesta, "Guardado: 2 borrados.")
+        self.assertFalse(ProgramacionIndicadorRegalias.objects.exists())
+        self.assertFalse(ProgramacionFisicaRegalias.objects.exists())
+
+    def test_cada_vigencia_muestra_todos_los_indicadores(self):
+        datos = {"panel": "fisica", "indicadores": [self.km.pk], "vigencias": [2025, 2026], "en": 0,
+                 "agregar_indicador": self.puentes.pk}
+        respuesta = self.client.get(self.url("pf_matriz"), datos)
+        m = respuesta.context["m"]
+        self.assertEqual([x["indicador"] for x in m["metas"]], [self.km, self.puentes])
+        self.assertEqual([[f["indicador"] for f in b["filas"]] for b in m["bloques"]],
+                         [[self.km, self.puentes], [self.km, self.puentes]])
+        for v in (2025, 2026):
+            self.assertContains(respuesta, f'name="v-{v}-{self.puentes.pk}"')
+        # Quitar el indicador lo quita de todas las vigencias
+        datos.update({"indicadores": [self.km.pk, self.puentes.pk], "quitar_indicador": self.km.pk})
+        datos.pop("agregar_indicador")
+        m = self.client.get(self.url("pf_matriz"), datos).context["m"]
+        self.assertEqual([[f["indicador"] for f in b["filas"]] for b in m["bloques"]], [[self.puentes], [self.puentes]])
+
+    def test_la_pestana_muestra_los_indicadores_con_meta_y_acumulacion(self):
+        self.guardar_varias(self.km, {2025: "2", 2026: "4"}, "0", "4")
+        respuesta = self.client.get(self.url("programacion"), {"panel": "fisica"})
+        self.assertContains(respuesta, '<span class="titulo">Indicadores</span>')
+        self.assertContains(respuesta, f'name="meta-{self.km.pk}" id="pf-meta-{self.km.pk}" value="4"')
+        self.assertContains(respuesta, '<option value="0" selected>No</option>')
+        self.assertContains(respuesta, "Máximo 4 - Promedio 3")
+        self.assertNotContains(respuesta, 'class="nota-error"')
+        self.assertContains(respuesta, '<span class="titulo">Programación por vigencia</span>')
+
+    def test_agregar_o_quitar_conserva_lo_digitado_en_la_meta(self):
+        respuesta = self.client.get(self.url("pf_matriz"), {
+            "panel": "fisica", "vigencias": [2026], "indicadores": [self.km.pk], f"v-2026-{self.km.pk}": "3",
+            f"acumula-{self.km.pk}": "1", f"meta-{self.km.pk}": "3", "agregar_vigencia": "2027"})
+        self.assertContains(respuesta, f'name="meta-{self.km.pk}" id="pf-meta-{self.km.pk}" value="3"')
+        self.assertContains(respuesta, '<option value="1" selected>Sí</option>')
+        self.assertTrue(respuesta.context["m"]["pendiente"])
+
+
+class EnLaBaseDeDatos(TestCase):
+    """Lo que la base asegura por su cuenta: meta y valores mayores que cero, un indicador una vez por
+    proyecto y una vigencia por indicador programado."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.proy = proyecto("2025000020009", DEPARTAMENTO)
+        cls.km = indicador_piip("999010100", producto_piip("9990101"))
+
+    def test_meta_y_valor_mayores_que_cero(self):
+        from django.db import IntegrityError, transaction
+        with transaction.atomic(), self.assertRaises(IntegrityError):
+            self.proy.indicadores_programados.create(indicador=self.km, acumula=True, meta_total=0)
+        p = self.proy.indicadores_programados.create(indicador=self.km, acumula=True, meta_total=5)
+        with transaction.atomic(), self.assertRaises(IntegrityError):
+            p.vigencias.create(vigencia=2026, valor=0)
+
+    def test_sin_repetir_indicador_ni_vigencia(self):
+        from django.db import IntegrityError, transaction
+        p = self.proy.indicadores_programados.create(indicador=self.km, acumula=True, meta_total=5)
+        with transaction.atomic(), self.assertRaises(IntegrityError):
+            self.proy.indicadores_programados.create(indicador=self.km, acumula=False, meta_total=5)
+        p.vigencias.create(vigencia=2026, valor=5)
+        with transaction.atomic(), self.assertRaises(IntegrityError):
+            p.vigencias.create(vigencia=2026, valor=1)
+
+    def test_cuadra(self):
+        p = ProgramacionIndicadorRegalias(acumula=True, meta_total=Decimal(10))
+        self.assertTrue(p.cuadra([Decimal(4), Decimal(6)]))
+        p.acumula = False
+        self.assertFalse(p.cuadra([Decimal(4), Decimal(6)]))
+        self.assertTrue(p.cuadra([Decimal(10), Decimal(10)]))           # maximo y promedio
+        self.assertTrue(p.cuadra([Decimal(5), Decimal(15)]))            # promedio
 
 
 class PorEntidadAportante(Base):

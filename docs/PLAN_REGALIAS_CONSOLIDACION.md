@@ -333,17 +333,29 @@ Los avances se guardan en porcentaje (0–100).
     como "Sin entidad aportante", con el botón "Asignar entidad", y mientras tenga valor la
     pestaña no se guarda.
 
+**`ProgramacionIndicadorRegalias`** (4/12/2026, pedido del usuario):
+- El indicador del proyecto con su meta total y si acumula: `proyecto`, `indicador` (FK
+  `IndicadorCatalogo`, PROTECT), `acumula` y `meta_total` (Decimal(20,5), mayor que cero).
+- Un indicador una sola vez por proyecto.
+- Las vigencias cuadran con la meta total: la suma si acumula; si no, el máximo o el promedio
+  (cualquiera de los dos). Lo revisa la pantalla al guardar, porque la base no compara una fila con la
+  suma de otras. Un indicador sin vigencias queda por programar.
+
 **`ProgramacionFisicaRegalias`:**
-- Campos: `proyecto`, `vigencia`, `indicador` (FK `IndicadorCatalogo`, PROTECT) y `valor`
-  (Decimal(20,5)).
-- No se repite la combinación proyecto + vigencia + indicador.
+- Campos: `indicador_programado` (FK al anterior), `vigencia` y `valor` (Decimal(20,5), mayor que
+  cero). El proyecto y el indicador salen del indicador programado; hasta el 4/12/2026 estaban aquí.
+- No se repite la combinación indicador programado + vigencia.
+- Migraciones 0026-0028: lo que había quedó como que acumula, con la meta total igual a la suma de sus
+  vigencias (decisión del usuario).
 
 Se diligencian en una pantalla "Programación" del proyecto, con la estructura de
 `siifweb/programacion_financiera.py`:
 - **Pestañas:** financiera y física, con un bloque por vigencia.
 - **Financiera:** entidades aportantes y, debajo de cada una, sus fuentes en las filas;
   productos en las columnas.
-- **Física:** indicadores en las filas.
+- **Física:** desde el 4/12/2026, como en las plataformas del gobierno: primero los indicadores del
+  proyecto con Acumula y Meta total, y después las vigencias, cada una con todos los indicadores
+  (plantilla `regalias/_programacion_fisica.html`).
 - **Vigencias:** las de las dos pestañas no tienen que coincidir. Un proyecto puede tener
   fuentes en 2025 y 2027 y la meta física en 2026 (caso real, decisión del 27/11). Cada
   pestaña muestra solo sus vigencias, y la relación entre las dos es por producto en todo el

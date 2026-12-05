@@ -10,6 +10,8 @@ programacion; guardar, agregar, cambiar y borrar.
 Cada admin pone:
 - PANELES_PROGRAMACION: (clave, titulo, modelo de sus permisos en la app del admin).
 - PLANTILLA_PROGRAMACION: la pagina (el encabezado cambia: dependencia en SIIFWEB, entidad en regalias).
+- PLANTILLA_FISICA: la pestana fisica. Regalias tiene la suya desde el 4/12/2026: primero los indicadores
+  con su meta total y si acumulan, y despues las vigencias.
 - RUTA_PROGRAMACION: el tramo de la URL ("programacion-financiera" en SIIFWEB, "programacion" en regalias).
 - logica_pf: el modulo con la logica (regalias.programacion cambia el orden de las fuentes).
 - despues_de_guardar_pf: lo que hace al guardar (regalias recalcula el proyecto y deja el historial).
@@ -29,6 +31,7 @@ class ProgramacionDelProyectoMixin:
     PANELES_PROGRAMACION = (("financiera", "Financiera", "programacionfinanciera"),
                             ("fisica", "Física", "programacionfisica"))
     PLANTILLA_PROGRAMACION = "siifweb/programacion_financiera.html"
+    PLANTILLA_FISICA = "siifweb/_programacion_fisica.html"
     RUTA_PROGRAMACION = "programacion-financiera"
     logica_pf = programacion_financiera
 
@@ -76,11 +79,11 @@ class ProgramacionDelProyectoMixin:
         matriz = self.logica_pf.matriz_fisica if panel == "fisica" else self.logica_pf.matriz
         return {"opts": self.model._meta, "proyecto": proyecto, "panel": panel, "m": matriz(proyecto, **kwargs),
                 "mensaje": mensaje, "advertencia": advertencia, "parcial": parcial,
-                "editable": self._puede_programar(request, panel)}
+                "editable": self._puede_programar(request, panel), "plantilla_fisica": self.PLANTILLA_FISICA}
 
     def _matriz_pf(self, request, proyecto, panel, **kwargs):
         contexto = self._contexto_pf(request, proyecto, panel, parcial=True, **kwargs)
-        plantilla = "siifweb/_programacion_fisica.html" if panel == "fisica" else "siifweb/_programacion_matriz.html"
+        plantilla = self.PLANTILLA_FISICA if panel == "fisica" else "siifweb/_programacion_matriz.html"
         return HttpResponse(render_to_string(plantilla, contexto, request=request))
 
     def pagina_de_programacion(self, request, object_id):
@@ -161,7 +164,8 @@ class ProgramacionDelProyectoMixin:
         asignar = tipo == "entidad" and datos.get("asignar") == "1"
         texto = datos.get("q", "")
         opciones = self.logica_pf.opciones(tipo, texto, presentes, datos.get("pagina", 1), marcados)
-        contexto = {"opts": self.model._meta, "proyecto": proyecto, "tipo": tipo, "texto": texto, "en": en or "",
+        contexto = {"opts": self.model._meta, "proyecto": proyecto, "tipo": tipo, "texto": texto,
+                    "en": "" if en is None else en,
                     "entidad": entidad or "",
                     "nombre_entidad": EntidadAportante.objects.filter(pk=entidad).first() if entidad else None,
                     "asignar": "1" if asignar else "", "accion": "asignar_entidad" if asignar else f"agregar_{tipo}",

@@ -1709,3 +1709,32 @@ programada en 2032 y puede haber posteriores.
   vigencia del reporte del seguimiento fisico sigue cortada en el año en curso.
 - Prueba: `test_el_filtro_ofrece_todas_las_vigencias` (`regalias/tests/test_reporte_seguimiento.py`) espera
   2010..año + 11 e incluye 2032.
+
+## 62. Regalias: indicadores con meta total y acumulacion (4 de diciembre)
+
+Pedido del usuario: un indicador puede no acumular (un centro de investigacion fortalecido en 2023, 2024 y
+2025, 1 cada año, meta 1), y la programacion fisica no lo consideraba. Se agrega un modelo entre el proyecto y
+la programacion fisica, solo en regalias por ahora (SIIFWEB tiene el mismo caso: en la formulacion PIIP hay 54
+indicadores no acumulativos con varias vigencias).
+
+- `ProgramacionIndicadorRegalias`: proyecto, indicador, `acumula` y `meta_total`. Unico por proyecto e
+  indicador; meta mayor que cero (CHECK).
+- `ProgramacionFisicaRegalias`: `indicador_programado`, vigencia y valor; unica por indicador programado y
+  vigencia; valor mayor que cero (CHECK). Se quitan `proyecto` e `indicador` (salen del indicador programado;
+  el modelo tiene propiedades con esos nombres).
+- Cuadre al guardar (decision del usuario: exacto, revisado en la aplicacion dentro de la transaccion): si
+  acumula, la suma de las vigencias es la meta total; si no, el maximo o el promedio (cualquiera de los dos,
+  pedido del usuario). Un indicador sin vigencias se guarda: queda por programar.
+- Pantalla (pedido del usuario, como las plataformas del gobierno): primero los indicadores con Acumula y Meta
+  total (y lo programado: la suma, o "Maximo x - Promedio y"), despues las vigencias, cada una con todos los
+  indicadores. Plantilla propia `regalias/_programacion_fisica.html`; `ProgramacionDelProyectoMixin` tiene
+  `PLANTILLA_FISICA`. En el estado de la pestana la clave 0 es el bloque de indicadores.
+- Migraciones 0026 (modelo nuevo y llave), 0027 (datos: cada par proyecto/indicador queda como que acumula,
+  con la meta igual a la suma, decision del usuario; permisos del rol Regalias) y 0028 (quita las columnas
+  viejas). En la sqlite local: 106 indicadores, todos cuadran, 113 filas conservadas. En produccion hay 137
+  pares; 18 con varias vigencias para revisar.
+- Se ajustan la lista de proyectos, el seguimiento fisico, el reporte de seguimiento fisico, el indicador MGA
+  de la matriz, el admin (solo lectura, con el indicador programado) y las tres vistas de Excel
+  (`sql/vista_regalias_*.sql`).
+- Despliegue: la 0028 borra columnas que leen las vistas de regalias en Supabase. Antes de subir, respaldo de
+  Supabase y borrar las tres vistas; despues, volver a crearlas.

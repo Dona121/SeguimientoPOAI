@@ -25,6 +25,7 @@ migracion_de_entidades = importlib.import_module("regalias.migrations.0013_permi
 migracion_de_fuentes = importlib.import_module("regalias.migrations.0015_datos_fuente_unica")
 migracion_de_seguimiento = importlib.import_module("regalias.migrations.0020_permisos_seguimiento_fisico")
 migracion_de_plazos = importlib.import_module("regalias.migrations.0022_datos_plazo_modificacion")
+migracion_de_indicadores = importlib.import_module("regalias.migrations.0027_datos_indicador_programado")
 
 LISTADOS = ("proyectodepartamento", "proyectodescentralizada", "proyectomunicipio", "contratoregalias",
             "cargaregalias", "cambioproyectoregalias", "entidadejecutora", "responsablegesproy",
@@ -38,7 +39,7 @@ class ElRolExiste(TestCase):
         esperados = {(app, codigo) for app, codigos in migracion_del_rol.PERMISOS.items() for codigo in codigos}
         esperados |= {("regalias", codigo) for codigo in migracion_de_cargas.PERMISOS + migracion_de_comentarios.PERMISOS
                       + migracion_de_programacion.PERMISOS + migracion_de_seguimiento.PERMISOS
-                      + migracion_de_plazos.PERMISOS
+                      + migracion_de_plazos.PERMISOS + migracion_de_indicadores.PERMISOS
                       if codigo not in migracion_de_fuentes.RETIRADOS}
         esperados |= {("siifweb", codigo) for codigo in migracion_de_entidades.PERMISOS + migracion_de_fuentes.PERMISOS}
         self.assertEqual(tiene, esperados)
@@ -51,7 +52,7 @@ class ElRolExiste(TestCase):
         self.assertEqual(sorted(c for c in codigos if c.startswith("delete_")),
                          ["delete_comentarioproyectoregalias", "delete_evidenciaseguimientoregalias",
                           "delete_programacionfinancieraregalias", "delete_programacionfisicaregalias",
-                          "delete_seguimientofisicoregalias"])
+                          "delete_programacionindicadorregalias", "delete_seguimientofisicoregalias"])
 
     def test_de_siifweb_solo_ve_los_catalogos_del_formulario_y_agrega_productos_indicadores_y_entidades(self):
         codigos = set(Group.objects.get(name=ROL).permissions

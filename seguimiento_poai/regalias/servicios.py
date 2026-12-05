@@ -141,8 +141,8 @@ def valores_de_programacion(proyecto):
             valores[campo] += fila["total"]
         valores["valor_total"] = sum((f["total"] for f in filas), Decimal(0))
         valores["fuentes"] = ", ".join(sorted({f["fuente__nombre"] for f in filas}))
-    indicadores = (proyecto.programacion_fisica.values_list("indicador__codigo", "indicador__nombre")
-                   .distinct().order_by("indicador__codigo"))
+    indicadores = (proyecto.indicadores_programados.values_list("indicador__codigo", "indicador__nombre")
+                   .order_by("indicador__codigo"))
     valores["indicadores_mga"] = "; ".join(f"{codigo} - {nombre}" for codigo, nombre in indicadores)
     return valores
 

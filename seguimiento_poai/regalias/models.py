@@ -9,6 +9,7 @@ Las tres hojas de la matriz (Departamento, Descentralizadas y Municipios) viven 
 tabla y se distinguen por la clasificacion. Ver PLAN_REGALIAS_CONSOLIDACION.md.
 """
 from datetime import timedelta
+from decimal import Decimal
 
 from django.conf import settings
 from django.core.validators import MinValueValidator
@@ -444,24 +445,82 @@ class ProgramacionFinancieraRegalias(Fechas):
         return f"{self.proyecto.bpin} - {self.vigencia} - {entidad} - {self.fuente}: {self.valor}"
 
 
-class ProgramacionFisicaRegalias(Fechas):
-    """Lo que el proyecto programa avanzar en cada indicador del catalogo PIIP, por vigencia."""
-    proyecto = models.ForeignKey(ProyectoRegalias, on_delete=models.CASCADE, related_name="programacion_fisica",
+class ProgramacionIndicadorRegalias(Fechas):
+    """Un indicador del catalogo PIIP en el proyecto, con su meta total y si acumula (pedido del usuario,
+    4/12/2026). La programacion fisica reparte esa meta por vigencia y tiene que cuadrar con ella:
+
+    - Si acumula, la suma de las vigencias es la meta total (vias: 4 km en 2025 y 6 en 2026, meta 10).
+    - Si no acumula, la meta total es el maximo o el promedio de las vigencias; cualquiera de los dos
+      cuadra (decision del usuario, 4/12/2026). Por ejemplo, un centro de investigacion fortalecido en
+      2023, 2024 y 2025: 1 cada año, meta 1. En la formulacion PIIP de SIIFWEB casi siempre es el maximo
+      (51 de 54 indicadores no acumulativos con varias vigencias).
+
+    Lo revisa la pantalla de programacion (regalias.programacion) al guardar, con todas las vigencias
+    juntas: una base de datos no compara una fila con la suma de otras. Lo que la base si asegura: un
+    indicador una vez por proyecto y meta mayor que cero."""
+    proyecto = models.ForeignKey(ProyectoRegalias, on_delete=models.CASCADE, related_name="indicadores_programados",
                                  verbose_name="Proyecto")
-    vigencia = models.IntegerField(choices=listado_vigencias, verbose_name="Vigencia")
-    indicador = models.ForeignKey(IndicadorCatalogo, on_delete=models.PROTECT, related_name="programacion_regalias",
+    indicador = models.ForeignKey(IndicadorCatalogo, on_delete=models.PROTECT, related_name="programados_regalias",
                                   verbose_name="Indicador")
+    acumula = models.BooleanField(verbose_name="Acumula")
+    meta_total = _valor_programado("Meta total")
+
+    class Meta:
+        verbose_name = "Indicador programado de regalías"
+        verbose_name_plural = "Indicadores programados de regalías"
+        ordering = ("proyecto__bpin", "indicador__codigo")
+        constraints = [
+            models.UniqueConstraint(fields=["proyecto", "indicador"], name="indicador_programado_regalias_unico"),
+            models.CheckConstraint(condition=models.Q(meta_total__gt=0), name="meta_total_regalias_positiva"),
+        ]
+
+    def __str__(self):
+        return f"{self.proyecto.bpin} - {self.indicador.codigo}: {self.meta_total}"
+
+    @staticmethod
+    def cuadres(acumula, valores):
+        """Con que puede cuadrar la meta total: {"suma": x} si acumula; si no, {"maximo": x, "promedio": y}
+        de las vigencias con valor (el promedio con los 5 decimales de la meta)."""
+        valores = [v for v in valores if v]
+        if acumula:
+            return {"suma": sum(valores, Decimal(0))}
+        if not valores:
+            return {"maximo": Decimal(0), "promedio": Decimal(0)}
+        return {"maximo": max(valores), "promedio": (sum(valores) / len(valores)).quantize(Decimal("0.00001"))}
+
+    def cuadra(self, valores):
+        return self.meta_total in self.cuadres(self.acumula, valores).values()
+
+
+class ProgramacionFisicaRegalias(Fechas):
+    """Lo que el proyecto programa avanzar de un indicador en una vigencia. El proyecto y el indicador
+    salen del indicador programado (ProgramacionIndicadorRegalias) desde el 4/12/2026; antes estaban
+    aqui. Vacio o cero no se guarda: la pantalla lo borra."""
+    indicador_programado = models.ForeignKey(ProgramacionIndicadorRegalias, on_delete=models.CASCADE,
+                                             related_name="vigencias", verbose_name="Indicador programado")
+    vigencia = models.IntegerField(choices=listado_vigencias, verbose_name="Vigencia")
     valor = _valor_programado()
 
     class Meta:
         verbose_name = "Programación física de regalías"
         verbose_name_plural = "Programación física de regalías"
-        ordering = ("proyecto__bpin", "-vigencia", "indicador__codigo")
-        constraints = [models.UniqueConstraint(fields=["proyecto", "vigencia", "indicador"],
-                                               name="programacion_fisica_regalias_unica")]
+        ordering = ("indicador_programado__proyecto__bpin", "-vigencia", "indicador_programado__indicador__codigo")
+        constraints = [
+            models.UniqueConstraint(fields=["indicador_programado", "vigencia"],
+                                    name="programacion_fisica_regalias_unica"),
+            models.CheckConstraint(condition=models.Q(valor__gt=0), name="programacion_fisica_regalias_positiva"),
+        ]
 
     def __str__(self):
         return f"{self.proyecto.bpin} - {self.vigencia} - {self.indicador.codigo}: {self.valor}"
+
+    @property
+    def proyecto(self):
+        return self.indicador_programado.proyecto
+
+    @property
+    def indicador(self):
+        return self.indicador_programado.indicador
 
 
 # ---------- Seguimiento fisico (1/12/2026) ----------

@@ -23,12 +23,13 @@
 -- ============================================================================================
 with
 meta_programada as (                         -- vigencia programada - indicador - meta
-  select rpf.proyecto_id,
+  select rpi.proyecto_id,
          string_agg(concat(rpf.vigencia, ' - ', sic.codigo, ' - ', sic.nombre, ' - ', round(rpf.valor, 2)), E'\n'
                     order by rpf.vigencia, sic.codigo) as texto
   from regalias_programacionfisicaregalias rpf
-  join siifweb_indicadorcatalogo sic on sic.id = rpf.indicador_id
-  group by rpf.proyecto_id
+  join regalias_programacionindicadorregalias rpi on rpi.id = rpf.indicador_programado_id
+  join siifweb_indicadorcatalogo sic on sic.id = rpi.indicador_id
+  group by rpi.proyecto_id
 ),
 avance_meta as (                             -- vigencia del reporte - mes - programada - indicador - avance
   select rsf.proyecto_id,

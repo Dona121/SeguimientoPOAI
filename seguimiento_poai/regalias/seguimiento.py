@@ -81,8 +81,9 @@ def metas_del_proyecto(proyecto):
     """{vigencia: [(indicador, meta)]} de la programacion fisica del proyecto, de la vigencia mas reciente
     a la mas antigua y por codigo del indicador."""
     metas = {}
-    for f in (ProgramacionFisicaRegalias.objects.filter(proyecto=proyecto)
-              .select_related("indicador__unidad_medida").order_by("-vigencia", "indicador__codigo")):
+    for f in (ProgramacionFisicaRegalias.objects.filter(indicador_programado__proyecto=proyecto)
+              .select_related("indicador_programado__indicador__unidad_medida")
+              .order_by("-vigencia", "indicador_programado__indicador__codigo")):
         metas.setdefault(f.vigencia, []).append((f.indicador, f.valor))
     return metas
 

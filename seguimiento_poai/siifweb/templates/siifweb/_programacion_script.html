@@ -7,7 +7,7 @@ salir con cambios pide confirmar. Lo usan las mismas pantallas que _programacion
   });
   // Al digitar: la casilla queda marcada y aparece el aviso de cambios sin guardar
   document.addEventListener("input", function (e) {
-    if (!e.target.matches("#pf-matriz input.entrada")) { return; }
+    if (!e.target.matches("#pf-matriz .entrada")) { return; }
     e.target.classList.add("cambio");
     var aviso = document.getElementById("pf-pendiente");
     if (aviso) { aviso.hidden = false; }

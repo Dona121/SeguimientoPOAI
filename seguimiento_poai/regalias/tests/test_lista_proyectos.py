@@ -13,7 +13,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from regalias.models import ContratoRegalias, EstadoProyectoRegalias, ProgramacionFisicaRegalias, ProyectoRegalias
+from regalias.models import ContratoRegalias, EstadoProyectoRegalias, ProyectoRegalias
 from siifweb.models import IndicadorCatalogo, ProductoCatalogo, UnidadMedida
 
 from .fabricas import DEPARTAMENTO, MUNICIPIO, catalogos, estado, proyecto, usuario_de
@@ -47,9 +47,10 @@ class LaTabla(TestCase):
         kilometros = UnidadMedida.objects.get_or_create(nombre="Kilómetros")[0]
         via_urbana = IndicadorCatalogo.objects.create(codigo="999990100", producto=producto, nombre="Vía urbana mejorada",
                                                       unidad_medida=kilometros)
+        programado = cls.via.indicadores_programados.create(indicador=via_urbana, acumula=True,
+                                                            meta_total=Decimal("4.0976"))
         for vigencia, valor in ((2026, "3.0976"), (2025, "1")):
-            ProgramacionFisicaRegalias.objects.create(proyecto=cls.via, vigencia=vigencia, indicador=via_urbana,
-                                                      valor=Decimal(valor))
+            programado.vigencias.create(vigencia=vigencia, valor=Decimal(valor))
 
     def setUp(self):
         self.client.force_login(self.usuario)

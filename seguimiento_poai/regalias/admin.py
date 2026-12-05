@@ -28,7 +28,8 @@ from django.utils import timezone
 from . import cargas, excel, programacion, servicios
 from .models import (CambioProyectoRegalias, CargaRegalias, ClasificacionRegalias, ComentarioProyectoRegalias,
                      ContratoRegalias, EntidadEjecutora, EstadoProyectoRegalias,
-                     ProgramacionFinancieraRegalias, ProgramacionFisicaRegalias, ProyectoDepartamento,
+                     ProgramacionFinancieraRegalias, ProgramacionFisicaRegalias, ProgramacionIndicadorRegalias,
+                     ProyectoDepartamento,
                      PlazoModificacion, ProyectoDescentralizada, ProyectoMunicipio, ProyectoRegalias,
                      ResponsableGesproy, SeguimientoFisicoRegalias)
 from .seguimiento import SeguimientoFisicoMixin, ultimo_avance_por_vigencia
@@ -287,9 +288,11 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
         ver_indicadores = request.user.has_perm("regalias.view_programacionfisicaregalias")
         programado = {}
         if ver_indicadores:
-            for f in (ProgramacionFisicaRegalias.objects.filter(proyecto_id__in=ids)
-                      .select_related("indicador__unidad_medida").order_by("indicador__codigo", "vigencia")):
-                programado.setdefault(f.proyecto_id, {}).setdefault(f.indicador, []).append((f.vigencia, cantidad(f.valor)))
+            for f in (ProgramacionFisicaRegalias.objects.filter(indicador_programado__proyecto_id__in=ids)
+                      .select_related("indicador_programado__indicador__unidad_medida")
+                      .order_by("indicador_programado__indicador__codigo", "vigencia")):
+                programado.setdefault(f.indicador_programado.proyecto_id, {}).setdefault(f.indicador, []).append(
+                    (f.vigencia, cantidad(f.valor)))
         if self.columna_entidad == "entidad_ejecutora":
             prefetch_related_objects(proyectos, "municipios")
         hoy = timezone.localdate()
@@ -411,6 +414,8 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
     PANELES_PROGRAMACION = (("financiera", "Financiera", "programacionfinancieraregalias"),
                             ("fisica", "Física", "programacionfisicaregalias"))
     PLANTILLA_PROGRAMACION = "regalias/programacion.html"
+    # Primero los indicadores con su meta total y si acumulan, despues las vigencias (4/12/2026)
+    PLANTILLA_FISICA = "regalias/_programacion_fisica.html"
     RUTA_PROGRAMACION = "programacion"
     logica_pf = programacion
 
@@ -759,7 +764,24 @@ class ProgramacionFinancieraRegaliasAdmin(ProgramacionRegaliasAdmin):
     list_select_related = ("proyecto", "entidad_aportante", "fuente")
 
 
+@admin.register(ProgramacionIndicadorRegalias)
+class ProgramacionIndicadorRegaliasAdmin(ProgramacionRegaliasAdmin):
+    """El indicador del proyecto con su meta total y si acumula (4/12/2026)."""
+    list_display = ("bpin", "indicador", "acumula", "meta_total")
+    list_filter = ("acumula",)
+    list_select_related = ("proyecto", "indicador")
+
+
 @admin.register(ProgramacionFisicaRegalias)
 class ProgramacionFisicaRegaliasAdmin(ProgramacionRegaliasAdmin):
     list_display = ("bpin", "vigencia", "indicador", "valor")
-    list_select_related = ("proyecto", "indicador")
+    list_select_related = ("indicador_programado__proyecto", "indicador_programado__indicador")
+    search_fields = ("indicador_programado__proyecto__bpin",)
+
+    @display(description="BPIN", ordering="indicador_programado__proyecto__bpin")
+    def bpin(self, obj):
+        return obj.proyecto.bpin
+
+    @display(description="Indicador", ordering="indicador_programado__indicador__codigo")
+    def indicador(self, obj):
+        return obj.indicador

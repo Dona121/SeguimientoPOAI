@@ -57,7 +57,7 @@ siifweb/programacion_financiera.py.
   </div>
   {% endif %}
 
-  {% if panel == "fisica" %}{% include "siifweb/_programacion_fisica.html" %}{% else %}{% include "siifweb/_programacion_matriz.html" %}{% endif %}
+  {% if panel == "fisica" %}{% include plantilla_fisica|default:"siifweb/_programacion_fisica.html" %}{% else %}{% include "siifweb/_programacion_matriz.html" %}{% endif %}
   <div id="pf-elegir"></div>
 </div>
 {% include "siifweb/_programacion_script.html" %}

@@ -2,22 +2,248 @@
 
 Desde el 30/11/2026 es la misma logica de SIIFWEB (siifweb.programacion_financiera), con la fisica
 por indicador del catalogo PIIP. La financiera de regalias no va por producto (el equipo determino
-que no hace falta, 30/11/2026): la logica lo sabe por el modelo (con_producto). Aqui solo cambia el
-orden de las fuentes en el buscador: primero las de regalias. Las vistas son las de
+que no hace falta, 30/11/2026): la logica lo sabe por el modelo (con_producto). Las vistas son las de
 siifweb.programacion_admin; despues de guardar, el admin recalcula el proyecto (fuentes, valores,
 indicador MGA) con servicios.guardar_proyecto, que deja el cambio en el historial con el usuario.
+
+Lo propio de regalias:
+- El orden de las fuentes en el buscador: primero las de regalias.
+- La fisica, desde el 4/12/2026 (pedido del usuario), como en las plataformas del gobierno: primero los
+  indicadores del proyecto con su meta total y si acumulan (ProgramacionIndicadorRegalias) y despues la
+  programacion por vigencia. Cada vigencia muestra todos los indicadores del proyecto. Al guardar, un
+  indicador necesita Acumula y meta total; si tiene valores en alguna vigencia, tienen que cuadrar con
+  la meta: la suma si acumula; si no, el maximo o el promedio (cualquiera de los dos). Sin valores en
+  ninguna vigencia se guarda igual: queda por programar.
+
+En el estado de la pestana fisica, la clave INDICADORES (0, que no es una vigencia) es el bloque de
+indicadores del proyecto; las demas claves son las vigencias. La ventana de agregar un indicador va con
+en=0. En la pagina viajan los campos ocultos "indicadores" y "vigencias", y las casillas acumula-<indicador>
+("1" o "0"), meta-<indicador> y v-<vigencia>-<indicador>; en los digitados, ("acumula", indicador),
+("meta", indicador) y (vigencia, indicador).
 """
-from siifweb.models import Fuente
+from django.db import transaction
+
+from siifweb.models import Fuente, IndicadorCatalogo
 from siifweb.programacion_financiera import (CERO, PLURAL, POR_PAGINA, SIN_ENTIDAD, cambiar_estado,  # noqa: F401
-                                             con_producto, descuadres, digitados_de, en_casilla, estado_de, estado_guardado,
-                                             guardar, guardar_fisica, leer_valor, marcadas, matriz, matriz_fisica,
-                                             mensaje_descuadre, productos_de_la_fisica, productos_financieros,
+                                             con_producto, descuadres, en_casilla, guardar, leer_valor, marcadas,
+                                             matriz, mensaje_descuadre, productos_financieros,
                                              versiones_del_catalogo, vigencias_validas)
+from siifweb.programacion_financiera import _ids, _leer_o_none, _mensaje, _sincronizar
+from siifweb.programacion_financiera import digitados_de as _digitados_de
+from siifweb.programacion_financiera import estado_de as _estado_de
+from siifweb.programacion_financiera import estado_guardado as _estado_guardado
 from siifweb.programacion_financiera import opciones as _opciones
 
+from .models import ProgramacionFisicaRegalias, ProgramacionIndicadorRegalias
+
 FUENTES_PRIMERO = Fuente.Tipo.REGALIAS
+INDICADORES = 0
+ACUMULA = {"1": True, "0": False}
 
 
 def opciones(tipo, texto="", excluir=(), pagina=1, marcados=()):
     """El listado de la ventana para agregar, con las fuentes de regalias primero."""
     return _opciones(tipo, texto, excluir, pagina, marcados, fuentes_primero=FUENTES_PRIMERO)
+
+
+# ---------------------------------------------------------------------------
+# El estado de la pestana fisica: los indicadores del proyecto y las vigencias
+# ---------------------------------------------------------------------------
+
+def _con_indicadores(indicadores, vigencias):
+    """{0: indicadores, vigencia: los mismos indicadores...}: cada vigencia muestra todos."""
+    estado = {INDICADORES: {"indicadores": list(indicadores)}}
+    for v in vigencias:
+        estado[v] = {"indicadores": list(indicadores)}
+    return estado
+
+
+def indicadores_de(estado):
+    return estado.get(INDICADORES, {}).get("indicadores", [])
+
+
+def vigencias_de(estado):
+    return sorted(v for v in estado if v != INDICADORES)
+
+
+def productos_de_la_fisica(proyecto):
+    """Los productos de los indicadores programados del proyecto."""
+    return set(proyecto.indicadores_programados.values_list("indicador__producto_id", flat=True))
+
+
+def estado_guardado(proyecto, fisica=False):
+    """Lo que se ve al abrir. La fisica: los indicadores programados y las vigencias que tienen valores."""
+    if not fisica:
+        return _estado_guardado(proyecto)
+    indicadores = list(proyecto.indicadores_programados.order_by("indicador__codigo")
+                       .values_list("indicador_id", flat=True))
+    vigencias = (ProgramacionFisicaRegalias.objects.filter(indicador_programado__proyecto=proyecto)
+                 .order_by().values_list("vigencia", flat=True).distinct())
+    return _con_indicadores(indicadores, sorted(set(vigencias)))
+
+
+def estado_de(datos, fisica=False):
+    """Lo que se ve, leido del formulario. La fisica: los indicadores del proyecto y las vigencias."""
+    if not fisica:
+        return _estado_de(datos)
+    return _con_indicadores(_ids(datos.getlist("indicadores")), _ids(datos.getlist("vigencias"),
+                                                                     set(vigencias_validas())))
+
+
+def digitados_de(datos):
+    """Las casillas de siempre y, en la fisica, la meta total y si acumula de cada indicador."""
+    digitados = _digitados_de(datos)
+    for clave in datos:
+        partes = clave.split("-")
+        if len(partes) == 2 and partes[0] in ("meta", "acumula") and partes[1].isdigit():
+            digitados[(partes[0], int(partes[1]))] = datos.get(clave, "")
+    return digitados
+
+
+# ---------------------------------------------------------------------------
+# Cuadre con la meta total
+# ---------------------------------------------------------------------------
+
+def _numero(valor):
+    return en_casilla(valor) or "0"
+
+
+def resumen(cuadres):
+    """Lo programado, como se muestra: "4.5" si acumula; "Máximo 3 - Promedio 2.5" si no."""
+    if "suma" in cuadres:
+        return _numero(cuadres["suma"])
+    return f"Máximo {_numero(cuadres['maximo'])} - Promedio {_numero(cuadres['promedio'])}"
+
+
+def explicar(cuadres, meta):
+    """Por que no cuadra, en palabras del equipo."""
+    if "suma" in cuadres:
+        return (f"Acumula: la suma de las vigencias ({_numero(cuadres['suma'])}) tiene que ser la meta total "
+                f"({_numero(meta)}).")
+    return (f"No acumula: la meta total ({_numero(meta)}) tiene que ser el mayor valor de las vigencias "
+            f"({_numero(cuadres['maximo'])}) o su promedio ({_numero(cuadres['promedio'])}).")
+
+
+def _texto_acumula(programado):
+    return "" if programado is None else ("1" if programado.acumula else "0")
+
+
+# ---------------------------------------------------------------------------
+# La pestana fisica
+# ---------------------------------------------------------------------------
+
+def matriz_fisica(proyecto, estado=None, digitados=None, errores=None):
+    """El bloque de indicadores (Acumula, Meta total y lo programado) y un bloque por vigencia con todos
+    los indicadores. Sin estado (al abrir) sale de lo guardado; con estado, lo que se ve, con lo digitado."""
+    estado = estado_guardado(proyecto, fisica=True) if estado is None else estado
+    digitados, errores = digitados or {}, errores or {}
+    guardados = {(f.vigencia, f.indicador_programado.indicador_id): f.valor
+                 for f in ProgramacionFisicaRegalias.objects.filter(indicador_programado__proyecto=proyecto)
+                 .select_related("indicador_programado")}
+    programados = {p.indicador_id: p for p in proyecto.indicadores_programados.all()}
+    todos = {i.pk: i for i in IndicadorCatalogo.objects.filter(pk__in=indicadores_de(estado))
+             .select_related("producto", "unidad_medida")}
+    indicadores = sorted((todos[x] for x in indicadores_de(estado) if x in todos), key=lambda i: i.codigo)
+
+    bloques, visibles, por_indicador = [], set(), {i.pk: [] for i in indicadores}
+    for v in vigencias_de(estado):
+        filas = []
+        for i in indicadores:
+            clave = (v, i.pk)
+            visibles.add(clave)
+            guardado = guardados.get(clave)
+            texto = digitados[clave] if clave in digitados else en_casilla(guardado)
+            leido = _leer_o_none(texto)
+            por_indicador[i.pk].append(leido or CERO)
+            filas.append({"indicador": i, "texto": texto, "nombre": f"v-{v}-{i.pk}", "con": bool(leido),
+                          "cambio": leido is None or leido != (guardado or CERO), "error": errores.get(clave, "")})
+        bloques.append({"vigencia": v, "filas": filas})
+
+    metas = []
+    for i in indicadores:
+        guardado = programados.get(i.pk)
+        texto_meta = digitados.get(("meta", i.pk), en_casilla(guardado.meta_total) if guardado else "")
+        texto_acumula = digitados.get(("acumula", i.pk), _texto_acumula(guardado))
+        acumula, meta = ACUMULA.get(texto_acumula), _leer_o_none(texto_meta)
+        con_valores = any(por_indicador[i.pk])
+        cuadres = (ProgramacionIndicadorRegalias.cuadres(acumula, por_indicador[i.pk])
+                   if acumula is not None and con_valores else None)
+        metas.append({
+            "indicador": i, "texto_meta": texto_meta, "acumula": texto_acumula,
+            "nombre_meta": f"meta-{i.pk}", "nombre_acumula": f"acumula-{i.pk}",
+            "programado": resumen(cuadres) if cuadres else "",
+            "cambio_meta": meta is None or meta != (guardado.meta_total if guardado else CERO),
+            "cambio_acumula": texto_acumula != _texto_acumula(guardado),
+            "error_meta": errores.get(("meta", i.pk), ""), "error_acumula": errores.get(("acumula", i.pk), ""),
+        })
+
+    por_borrar = (len([c for c in guardados if c not in visibles])
+                  + len([i for i in programados if i not in por_indicador]))
+    pendiente = (bool(por_borrar) or any(f["cambio"] for b in bloques for f in b["filas"])
+                 or any(m["cambio_meta"] or m["cambio_acumula"] for m in metas))
+    return {"bloques": bloques, "metas": metas, "indicadores": [i.pk for i in indicadores],
+            "por_borrar": por_borrar, "errores": len(errores), "descuadre": {}, "pendiente": pendiente}
+
+
+def guardar_fisica(proyecto, estado, digitados):
+    """Deja los indicadores del proyecto y su programacion por vigencia como se ven. Devuelve
+    ({casilla: error}, mensaje). Con algun error no cambia nada:
+
+    - una casilla que no es un numero valido (como en SIIFWEB);
+    - un indicador sin Acumula o sin meta total;
+    - un indicador con valores en las vigencias que no cuadran con su meta total (la suma si acumula; si
+      no, el maximo o el promedio).
+
+    Un indicador sin valores en ninguna vigencia se guarda con su meta: queda por programar. Uno que se
+    quito de la pestana se borra, con sus vigencias."""
+    indicadores = list(IndicadorCatalogo.objects.filter(pk__in=indicadores_de(estado)).values_list("pk", flat=True))
+    errores, nuevos = {}, {}
+    for i in indicadores:
+        valores = {}
+        for v in vigencias_de(estado):
+            try:
+                valor = leer_valor(digitados.get((v, i), ""))
+            except ValueError as e:
+                errores[(v, i)] = str(e)
+                continue
+            if valor:
+                valores[v] = valor
+        acumula = ACUMULA.get(digitados.get(("acumula", i), ""))
+        if acumula is None:
+            errores[("acumula", i)] = "Indique si el indicador acumula."
+        try:
+            meta = leer_valor(digitados.get(("meta", i), ""))
+        except ValueError as e:
+            errores[("meta", i)] = str(e)
+            continue
+        if not meta:
+            errores[("meta", i)] = "Escriba la meta total del indicador."
+        elif acumula is not None and valores:
+            cuadres = ProgramacionIndicadorRegalias.cuadres(acumula, valores.values())
+            if meta not in cuadres.values():
+                errores[("meta", i)] = explicar(cuadres, meta)
+        nuevos[i] = (acumula, meta, valores)
+    if errores:
+        return errores, ""
+
+    creados = cambiados = borrados = 0
+    with transaction.atomic():
+        existentes = {p.indicador_id: p for p in proyecto.indicadores_programados.all()}
+        for i, programado in existentes.items():
+            if i not in nuevos:
+                borrados += programado.vigencias.count() or 1
+                programado.delete()
+        for i, (acumula, meta, valores) in nuevos.items():
+            programado = existentes.get(i)
+            if programado is None:
+                programado = proyecto.indicadores_programados.create(indicador_id=i, acumula=acumula, meta_total=meta)
+                creados += 0 if valores else 1
+            elif (programado.acumula, programado.meta_total) != (acumula, meta):
+                programado.acumula, programado.meta_total = acumula, meta
+                programado.save(update_fields=["acumula", "meta_total", "fecha_actualizacion"])
+                cambiados += 1
+            c, m, b = _sincronizar(list(programado.vigencias.all()), {(v,): x for v, x in valores.items()},
+                                   lambda r: (r.vigencia,),
+                                   lambda clave, valor, p=programado: p.vigencias.create(vigencia=clave[0], valor=valor))
+            creados, cambiados, borrados = creados + c, cambiados + m, borrados + b
+    return {}, _mensaje(creados, cambiados, borrados)

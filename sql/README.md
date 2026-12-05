@@ -228,3 +228,8 @@ Agregar tablas o columnas nuevas no afecta la vista.
 - **2/12/2026:** tres vistas de regalías, una por hoja de la matriz, con META PROGRAMADA y
   AVANCE META y sin las columnas de fórmula. Se compararon en producción, en solo lectura, con
   la matriz del aplicativo: 58, 16 y 104 proyectos, sin diferencias.
+- **4/12/2026:** la programación física de regalías cuelga del indicador programado
+  (`regalias_programacionindicadorregalias`, con la meta total y si acumula). META PROGRAMADA llega
+  al proyecto y al indicador por esa tabla; el texto no cambia. Como la migración 0028 borra
+  `proyecto_id` e `indicador_id` de `regalias_programacionfisicaregalias`, hay que borrar las tres
+  vistas de regalías antes de desplegarla y volver a crearlas después.

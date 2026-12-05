@@ -21,7 +21,7 @@ from django.utils import timezone
 
 from regalias.models import AvanceIndicadorRegalias as Avance
 from regalias.models import EvidenciaSeguimientoRegalias as Evidencia
-from regalias.models import PlazoModificacion, ProgramacionFisicaRegalias
+from regalias.models import PlazoModificacion, ProgramacionFisicaRegalias, ProgramacionIndicadorRegalias
 from regalias.models import SeguimientoFisicoRegalias as Seguimiento
 from siifweb.models import IndicadorCatalogo, ProductoCatalogo, UnidadMedida
 
@@ -53,8 +53,16 @@ def indicador(codigo, nombre, unidad="Kilómetros"):
                                             unidad_medida=UnidadMedida.objects.get_or_create(nombre=unidad)[0])
 
 
-def programar(p, vigencia, ind, meta):
-    ProgramacionFisicaRegalias.objects.create(proyecto=p, vigencia=vigencia, indicador=ind, valor=Decimal(meta))
+def programar(p, vigencia, ind, meta, acumula=True):
+    """Programa el indicador en la vigencia (desde el 4/12/2026, por su indicador programado). La meta total
+    queda cuadrada con las vigencias: la suma si acumula, el maximo si no."""
+    programado, _ = ProgramacionIndicadorRegalias.objects.get_or_create(
+        proyecto=p, indicador=ind, defaults={"acumula": acumula, "meta_total": Decimal(meta)})
+    ProgramacionFisicaRegalias.objects.update_or_create(indicador_programado=programado, vigencia=vigencia,
+                                                        defaults={"valor": Decimal(meta)})
+    cuadres = programado.cuadres(programado.acumula, programado.vigencias.values_list("valor", flat=True))
+    programado.meta_total = cuadres.get("suma", cuadres.get("maximo"))
+    programado.save()
 
 
 def agregar(vigencia=2026, mes=10, avances=None, evidencias=(), programada=2026):
@@ -341,7 +349,7 @@ class CambiarYBorrar(ConElRol):
         self.assertEqual(self.octubre.avances.count(), 2)
 
     def test_el_avance_de_un_indicador_que_ya_no_esta_programado_se_conserva(self):
-        ProgramacionFisicaRegalias.objects.filter(proyecto=self.proyecto, indicador=self.puente).delete()
+        ProgramacionIndicadorRegalias.objects.filter(proyecto=self.proyecto, indicador=self.puente).delete()
         respuesta = self.client.get(url(self.proyecto))
         self.assertContains(respuesta, "2402041: 1 Número</span>")   # sin meta ni porcentaje
         self.post({"accion": "cambiar", "id": self.octubre.pk, f"s{self.octubre.pk}-vigencia": 2026,

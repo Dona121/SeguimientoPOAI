@@ -84,7 +84,7 @@ def construir(clasificaciones, vigencias=None, bpines=None, nombre=None, entidad
         if clasificacion:
             qs = qs.filter(**{f"{prefijo}clasificacion_id": clasificacion})
         if vigencias:
-            campo = "vigencia" if prefijo == "proyecto__" else "seguimiento__vigencia_programada"
+            campo = "seguimiento__vigencia_programada" if prefijo.startswith("seguimiento__") else "vigencia"
             qs = qs.filter(**{f"{campo}__in": vigencias})
         if bpines:
             qs = qs.filter(**{f"{prefijo}bpin__in": bpines})
@@ -95,10 +95,12 @@ def construir(clasificaciones, vigencias=None, bpines=None, nombre=None, entidad
         return qs
 
     relacionados = ("indicador__producto__medido_a_traves_de", "indicador__unidad_medida")
+    # El proyecto y el indicador de la programacion fisica estan en su indicador programado (4/12/2026)
     programadas = filtrar(
         ProgramacionFisicaRegalias.objects.select_related(
-            "proyecto__dependencia", "proyecto__entidad_ejecutora", *relacionados),
-        "proyecto__")
+            "indicador_programado__proyecto__dependencia", "indicador_programado__proyecto__entidad_ejecutora",
+            *(f"indicador_programado__{r}" for r in relacionados)),
+        "indicador_programado__proyecto__")
     avances = filtrar(
         AvanceIndicadorRegalias.objects.select_related(
             "seguimiento__proyecto__dependencia", "seguimiento__proyecto__entidad_ejecutora", *relacionados),
@@ -114,7 +116,8 @@ def construir(clasificaciones, vigencias=None, bpines=None, nombre=None, entidad
     for p in programadas:
         base = {**_datos_del_proyecto(p.proyecto), **_datos_del_indicador(p.indicador),
                 "vigencia_programada": p.vigencia, "meta_vigencia": p.valor}
-        for avance in por_programacion.pop((p.proyecto_id, p.vigencia, p.indicador_id), [None]):
+        llave = (p.indicador_programado.proyecto_id, p.vigencia, p.indicador_programado.indicador_id)
+        for avance in por_programacion.pop(llave, [None]):
             filas.append({**base, **_datos_del_avance(avance)})
     # Lo que queda: avances sobre una programacion que ya no existe
     for lista in por_programacion.values():
