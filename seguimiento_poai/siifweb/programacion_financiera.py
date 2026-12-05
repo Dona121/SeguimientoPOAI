@@ -387,14 +387,13 @@ def matriz(proyecto, estado=None, digitados=None, errores=None):
         })
 
     comun = _comun(bloques, _sin_lo_asignado(guardados, visibles), visibles, errores, proyecto)
-    por_vigencia = list(proyecto.programacion_financiera.values("vigencia").annotate(t=Sum("valor")).order_by("vigencia"))
+    total_proyecto = proyecto.programacion_financiera.aggregate(t=Sum("valor"))["t"] or CERO
     return {
         **comun, "con_producto": por_producto, "total": sum((b["total"] for b in bloques), CERO),
         "pendiente": bool(comun["por_borrar"])
                      or any(c["cambio"] for b in bloques for g in b["grupos"] for f in g["filas"] for c in f["celdas"]),
         "sin_entidad": [b["vigencia"] for b in bloques if b["sin_entidad"]],
-        "por_vigencia": [(p["vigencia"], p["t"]) for p in por_vigencia],
-        "total_proyecto": sum((p["t"] for p in por_vigencia), CERO),
+        "total_proyecto": total_proyecto,
     }
 
 

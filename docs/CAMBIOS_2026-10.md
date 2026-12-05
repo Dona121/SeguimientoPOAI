@@ -1767,3 +1767,10 @@ leia como casilla vacia y no se guardaba, y una vigencia con solo ceros desapare
 - Fuera de la pantalla de programacion la vigencia en cero cuenta como no programada: el seguimiento fisico
   (no se le reporta avance), la lista de proyectos, el reporte de seguimiento fisico y META PROGRAMADA de las
   tres vistas de Excel (`where rpf.valor > 0`; al desplegar se actualizan con `create or replace view`).
+
+## 65. Programacion: el encabezado sin lo de cada vigencia y con el nombre completo (5 de diciembre)
+
+Pedido del usuario: en el encabezado de la pantalla de programacion, "Valor programado (guardado)" ya no lleva lo
+de cada vigencia entre parentesis (SIIFWEB y regalias, `_programacion_totales.html`; la logica solo calcula el
+total). En regalias el nombre del proyecto sale completo (antes se cortaba en 120 caracteres; en SIIFWEB ya salia
+completo).

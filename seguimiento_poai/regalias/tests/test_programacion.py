@@ -171,6 +171,16 @@ class PestanaFisica(Base):
         self.proy.refresh_from_db()
         self.assertEqual((self.proy.valor_sgr, self.proy.valor_total), (Decimal(300), Decimal(300)))
 
+    def test_el_encabezado_con_el_nombre_completo_y_sin_lo_de_cada_vigencia(self):
+        """Pedido del usuario (5/12/2026): el nombre sin cortar y el valor programado sin el detalle por vigencia."""
+        self.proy.nombre = "Construcción " + "de la vía terciaria del municipio " * 6 + "fin del nombre"
+        self.proy.save()
+        self.guardar_financiera({self.regional: "100"}, vigencia=2025)
+        respuesta = self.client.get(self.url("programacion"))
+        self.assertContains(respuesta, f"<h2>{self.proy.bpin} - {self.proy.nombre}</h2>")
+        self.assertContains(respuesta, "Valor programado (guardado)")
+        self.assertNotContains(respuesta, "(2025: ")
+
     def test_la_ventana_de_indicadores_no_marca_nada(self):
         """Los indicadores se agregan al proyecto (en=0), no a una vigencia (4/12/2026)."""
         self.guardar_financiera({self.regional: "100"}, vigencia=2025)

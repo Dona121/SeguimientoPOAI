@@ -8,7 +8,8 @@ regalias).
 {% load admin_urls %}
 
 {% block encabezado_programacion %}
-      <h2>{{ proyecto.bpin }} - {{ proyecto.nombre|truncatechars:120 }}</h2>
+      {# El nombre completo (pedido del usuario, 5/12/2026) #}
+      <h2>{{ proyecto.bpin }} - {{ proyecto.nombre }}</h2>
       {% if proyecto.dependencia or proyecto.entidad_ejecutora %}<span class="dato">Entidad <b>{{ proyecto.dependencia|default:proyecto.entidad_ejecutora }}</b></span>{% endif %}
       <a href="{% url opts|admin_urlname:'change' proyecto.pk %}" class="border font-medium px-3 py-2 rounded-default text-sm
          text-base-700 dark:text-base-300 dark:border-base-700" style="margin-left:auto">Volver al proyecto</a>
