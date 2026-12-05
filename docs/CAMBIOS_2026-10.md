@@ -1778,6 +1778,6 @@ completo).
 
 ## 66. Programacion: los avisos de guardado y de cambios pendientes en gris (5 de diciembre)
 
-Pedido del usuario: "Guardado: ..." y "Hay cambios sin guardar." salen en gris, sin fondo de color, en todas las
-pestanas de programacion (`_programacion_estilos.html`, compartido con SIIFWEB y convocatorias). Los errores siguen
-en rojo.
+Pedido del usuario: "Guardado: ..." y "Hay cambios sin guardar." conservan su fondo (verde y amarillo) con el
+texto en gris, en todas las pestanas de programacion (`_programacion_estilos.html`, compartido con SIIFWEB y
+convocatorias). Los errores siguen en rojo.
