@@ -8,6 +8,7 @@ from django.contrib.auth.models import Permission
 from django.urls import reverse
 from openpyxl import load_workbook
 
+from regalias.models import ProgramacionIndicadorRegalias
 from regalias.reporte_seguimiento import COLUMNAS
 from siifweb.models import MedidoATravesDe
 
@@ -16,7 +17,8 @@ from .test_seguimiento_fisico import ConElRol, programar, seguimiento
 
 URL = reverse("admin:siifweb_proyecto_reporte_regalias_fisico")
 ENCABEZADOS = ["BPIN", "Entidad o Secretaría", "Nombre del Proyecto", "Código Producto", "Producto", "UMP",
-               "Código Indicador", "Indicador", "UMI", "Tipo de Indicador", "Vigencia Programada",
+               "Código Indicador", "Indicador", "UMI", "Tipo de Indicador", "Tipo de Acumulación",
+               "Vigencia Programada",
                "Meta Vigencia", "Vigencia Reportada", "Mes Reportado", "Número Mes Reportado", "Avance Ejecutado"]
 
 
@@ -70,6 +72,16 @@ class ElReporte(ConElRol):
         fila = next(f for f in self.filas() if f["Código Indicador"] == "2402041" and f["Vigencia Programada"] == 2025)
         self.assertIsNone(fila["Meta Vigencia"])
         self.assertEqual((fila["Mes Reportado"], fila["Avance Ejecutado"]), ("Mayo", 1))
+        # El tipo de acumulacion sale del indicador programado en el proyecto (en 2026)
+        self.assertEqual(fila["Tipo de Acumulación"], "Acumulativo")
+
+    def test_el_tipo_de_acumulacion_del_indicador(self):
+        """Pedido del usuario (5/12/2026): Acumulativo o No acumulativo, el del indicador programado."""
+        ProgramacionIndicadorRegalias.objects.filter(proyecto=self.proyecto, indicador=self.puente).update(acumula=False)
+        tipos = {(f["Código Indicador"], f["Vigencia Programada"]): f["Tipo de Acumulación"]
+                 for f in self.filas() if f["BPIN"] == self.proyecto.bpin}
+        self.assertEqual(tipos, {("2402041", 2026): "No acumulativo", ("2402114", 2025): "Acumulativo",
+                                 ("2402114", 2026): "Acumulativo"})
 
     def test_los_filtros(self):
         self.assertEqual({f["Vigencia Programada"] for f in self.filas(vigencia=2025)}, {2025})
@@ -108,5 +120,6 @@ class SoloLoQueElUsuarioVe(ConElRol):
         respuesta = self.client.get(URL, {"descargar": "xlsx"})
         filas = list(load_workbook(io.BytesIO(respuesta.content)).active.iter_rows(min_row=2, values_only=True))
         self.assertEqual({f[0] for f in filas}, {municipal.bpin})
-        self.assertEqual(filas[0][11], 5)
-        self.assertIsInstance(filas[0][11], (int, float, Decimal))
+        meta = ENCABEZADOS.index("Meta Vigencia")
+        self.assertEqual(filas[0][meta], 5)
+        self.assertIsInstance(filas[0][meta], (int, float, Decimal))

@@ -1,14 +1,16 @@
 """Reporte de seguimiento fisico de regalias (pedido del usuario, 2/12/2026), en la pagina Reportes.
 
 Una fila por indicador programado del proyecto en cada vigencia (programacion fisica) y por cada avance
-que se reporto sobre esa programacion: vigencia y mes del reporte y el valor reportado. Un indicador
+que se reporto sobre esa programacion: vigencia y mes del reporte y el valor reportado. Desde el 5/12/2026
+(pedido del usuario) trae el tipo de acumulacion del indicador programado: Acumulativo o No acumulativo. Un indicador
 programado sin reportes sale una vez, con el reporte vacio. Un avance cuyo indicador ya no esta programado
 en su vigencia programada tambien sale, con la meta vacia, para que no se pierda.
 
 Sale como los otros reportes: Tabla de Excel sin formato propio (siifweb.reportes.a_excel).
 """
 from .models import (AvanceIndicadorRegalias, ClasificacionRegalias, Mes, ProgramacionFisicaRegalias,
-                     ProyectoDepartamento, ProyectoDescentralizada, ProyectoMunicipio)
+                     ProgramacionIndicadorRegalias, ProyectoDepartamento, ProyectoDescentralizada,
+                     ProyectoMunicipio)
 
 G = "Seguimiento físico"
 COLUMNAS = [
@@ -22,6 +24,7 @@ COLUMNAS = [
     ("indicador",           "Indicador",             "texto",  G),
     ("umi",                 "UMI",                   "texto",  G),
     ("tipo_indicador",      "Tipo de Indicador",     "texto",  G),
+    ("tipo_acumulacion",    "Tipo de Acumulación",   "texto",  G),
     ("vigencia_programada", "Vigencia Programada",   "entero", G),
     ("meta_vigencia",       "Meta Vigencia",         "numero", G),
     ("vigencia_reportada",  "Vigencia Reportada",    "entero", G),
@@ -31,6 +34,7 @@ COLUMNAS = [
     ("avance_ejecutado",    "Avance Ejecutado",      "numero", G),
 ]
 ANCHOS = {"nombre_proyecto": 60, "producto": 50, "indicador": 50}
+ACUMULACION = {True: "Acumulativo", False: "No acumulativo"}
 
 # Cada hoja de la matriz es un permiso aparte: el reporte trae solo las que el usuario ve
 HOJAS = (ProyectoDepartamento, ProyectoDescentralizada, ProyectoMunicipio)
@@ -115,15 +119,21 @@ def construir(clasificaciones, vigencias=None, bpines=None, nombre=None, entidad
     filas = []
     for p in programadas:
         base = {**_datos_del_proyecto(p.proyecto), **_datos_del_indicador(p.indicador),
+                "tipo_acumulacion": ACUMULACION[p.indicador_programado.acumula],
                 "vigencia_programada": p.vigencia, "meta_vigencia": p.valor}
         llave = (p.indicador_programado.proyecto_id, p.vigencia, p.indicador_programado.indicador_id)
         for avance in por_programacion.pop(llave, [None]):
             filas.append({**base, **_datos_del_avance(avance)})
-    # Lo que queda: avances sobre una programacion que ya no existe
+    # Lo que queda: avances sobre una programacion que ya no existe. El tipo de acumulacion, si el indicador
+    # sigue programado en el proyecto en otra vigencia
+    acumula = {(proyecto, indicador): valor for proyecto, indicador, valor in ProgramacionIndicadorRegalias.objects
+               .filter(proyecto_id__in={proyecto for proyecto, _, _ in por_programacion})
+               .values_list("proyecto_id", "indicador_id", "acumula")}
     for lista in por_programacion.values():
         for a in lista:
             s = a.seguimiento
             filas.append({**_datos_del_proyecto(s.proyecto), **_datos_del_indicador(a.indicador),
+                          "tipo_acumulacion": ACUMULACION.get(acumula.get((s.proyecto_id, a.indicador_id))),
                           "vigencia_programada": s.vigencia_programada, "meta_vigencia": None,
                           **_datos_del_avance(a)})
 

@@ -1116,7 +1116,7 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
 
     def _reportes(self, request):
         """Los cuatro reportes, con lo que necesita su pagina. Solo los que el usuario abre."""
-        from regalias import reporte_seguimiento
+        from regalias import reporte_indicadores, reporte_seguimiento
 
         from . import reportes
 
@@ -1227,6 +1227,29 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
                 "excel": {"hoja": "Seguimiento físico", "como_tabla": False,
                           "anchos_col": reporte_seguimiento.ANCHOS},
             },
+            {
+                # Pedido del usuario (5/12/2026): cada indicador programado del proyecto, con su tipo de
+                # acumulacion y su meta total. Como el de seguimiento fisico, en rango de Excel
+                "clave": "regalias_indicadores", "titulo": "Indicadores proyectos regalías",
+                "url": "admin:siifweb_proyecto_reporte_regalias_indicadores",
+                "archivo": "indicadores_proyectos_regalias",
+                "permiso": bool(hojas_de_regalias)
+                and request.user.has_perm("regalias.view_programacionindicadorregalias"),
+                "filtros": lambda: [
+                    opciones("clasificacion", "Clasificación",
+                             reporte_seguimiento.opciones_de_clasificacion(hojas_de_regalias)),
+                    opciones("entidad", "Responsable",
+                             DependenciaResponsable.objects.filter(proyectos_regalias__isnull=False)
+                             .distinct().order_by("nombre")),
+                    texto("bpin", "BPIN", "Uno o varios, separados por coma o espacio"),
+                    texto("nombre", "Nombre del proyecto", "Parte del nombre..."),
+                ],
+                "columnas": lambda: reporte_indicadores.COLUMNAS,
+                "construir": lambda: reporte_indicadores.construir(
+                    hojas_de_regalias, bpines=lista("bpin"), nombre=request.GET.get("nombre", "").strip(),
+                    entidad=entero("entidad"), clasificacion=entero("clasificacion")),
+                "excel": {"hoja": "Indicadores", "como_tabla": False, "anchos_col": reporte_indicadores.ANCHOS},
+            },
         ]
         return [r for r in todos if r["permiso"]]
 
@@ -1292,6 +1315,9 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
 
     def reporte_regalias_fisico(self, request):
         return self._pagina_reporte(request, "regalias_fisico")
+
+    def reporte_regalias_indicadores(self, request):
+        return self._pagina_reporte(request, "regalias_indicadores")
 
     def tablero(self, request):
         """Tablero de gestion por dependencia responsable (POAI).
@@ -1383,6 +1409,9 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
                  name="siifweb_proyecto_reporte_proyectos"),
             path("reporte-seguimiento-fisico-regalias/", self.admin_site.admin_view(self.reporte_regalias_fisico),
                  name="siifweb_proyecto_reporte_regalias_fisico"),
+            path("reporte-indicadores-proyectos-regalias/",
+                 self.admin_site.admin_view(self.reporte_regalias_indicadores),
+                 name="siifweb_proyecto_reporte_regalias_indicadores"),
             path("tablero/", self.admin_site.admin_view(self.tablero),
                  name="siifweb_proyecto_tablero"),
             path("<path:object_id>/ficha-ejecucion/",

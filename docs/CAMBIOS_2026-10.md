@@ -1738,3 +1738,17 @@ indicadores no acumulativos con varias vigencias).
   (`sql/vista_regalias_*.sql`).
 - Despliegue: la 0028 borra columnas que leen las vistas de regalias en Supabase. Antes de subir, respaldo de
   Supabase y borrar las tres vistas; despues, volver a crearlas.
+
+## 63. Regalias: tipo de acumulacion en el seguimiento fisico y reporte de indicadores (5 de diciembre)
+
+Pedidos del usuario, despues de desplegar el indicador programado (§62):
+
+- Reporte "Seguimiento físico de regalías": columna "Tipo de Acumulación" despues de "Tipo de Indicador", con
+  Acumulativo o No acumulativo, el del indicador programado. En un avance sobre una vigencia que ya no esta
+  programada sale el del indicador en el proyecto, si sigue programado en otra vigencia.
+- Reporte nuevo "Indicadores proyectos regalías" en la pagina Reportes (`regalias/reporte_indicadores.py`): una
+  fila por indicador programado con BPIN, nombre del proyecto, responsable, codigo y nombre del producto, codigo
+  y nombre del indicador, tipo de acumulacion y meta total. Responsable: la entidad o secretaria (en municipios,
+  la entidad ejecutora), como "Entidad o Secretaría" del seguimiento fisico. Filtros: clasificacion,
+  responsable, BPIN y nombre. Como el de seguimiento fisico: solo las hojas de la matriz que el usuario ve, y el
+  Excel como rango sin formato de tabla. Pide ver los indicadores programados (el rol Regalías lo tiene).

@@ -1,0 +1,98 @@
+"""El reporte Indicadores proyectos regalias de la pagina Reportes (pedido del usuario, 5/12/2026): cada
+indicador programado del proyecto con su tipo de acumulacion y su meta total; en Excel como rango."""
+import io
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
+from django.urls import reverse
+from openpyxl import load_workbook
+
+from regalias.models import EntidadEjecutora, ProgramacionIndicadorRegalias
+from regalias.reporte_indicadores import COLUMNAS
+from siifweb.models import DependenciaResponsable
+
+from .fabricas import MUNICIPIO, proyecto
+from .test_seguimiento_fisico import ConElRol, programar
+
+URL = reverse("admin:siifweb_proyecto_reporte_regalias_indicadores")
+ENCABEZADOS = ["BPIN", "Nombre del Proyecto", "Responsable", "Código Producto", "Producto", "Código Indicador",
+               "Indicador", "Tipo de Acumulación", "Meta Total del Indicador"]
+
+
+class ElReporte(ConElRol):
+    def setUp(self):
+        super().setUp()
+        self.secretaria = DependenciaResponsable.objects.get_or_create(nombre="Secretaría de Infraestructura")[0]
+        self.proyecto.dependencia = self.secretaria
+        self.proyecto.save()
+        ProgramacionIndicadorRegalias.objects.filter(proyecto=self.proyecto, indicador=self.puente).update(acumula=False)
+
+    def filas(self, **parametros):
+        respuesta = self.client.get(URL, {"descargar": "xlsx", **parametros})
+        self.assertEqual(respuesta.status_code, 200)
+        hoja = load_workbook(io.BytesIO(respuesta.content)).active
+        self.assertEqual(len(hoja.tables), 0)            # rango, sin formato de tabla
+        self.assertEqual(hoja.title, "Indicadores")
+        filas = list(hoja.iter_rows(values_only=True))
+        self.assertEqual(list(filas[0]), ENCABEZADOS)
+        return [dict(zip(ENCABEZADOS, f)) for f in filas[1:] if any(v is not None for v in f)]
+
+    def test_las_columnas_en_el_orden_pedido(self):
+        self.assertEqual([c[1] for c in COLUMNAS], ENCABEZADOS)
+
+    def test_una_fila_por_indicador_programado(self):
+        """La meta total es la del indicador, no la de cada vigencia: la via del proyecto suma 8 + 20."""
+        resumen = [(f["BPIN"], f["Código Producto"], f["Código Indicador"], f["Tipo de Acumulación"],
+                    f["Meta Total del Indicador"]) for f in self.filas()]
+        self.assertEqual(resumen, [
+            ("2025000050001", "2402041", "2402041", "No acumulativo", 2),
+            ("2025000050001", "2402114", "2402114", "Acumulativo", 28),
+            ("2025000050002", "2402114", "2402114", "Acumulativo", 10),
+        ])
+
+    def test_los_datos_del_proyecto_y_del_indicador(self):
+        fila = next(f for f in self.filas() if f["Código Indicador"] == "2402114" and f["BPIN"] == self.proyecto.bpin)
+        self.assertEqual(fila["Nombre del Proyecto"], self.proyecto.nombre)
+        self.assertEqual(fila["Responsable"], "Secretaría de Infraestructura")
+        self.assertEqual(fila["Producto"], self.via.producto.nombre)
+        self.assertEqual(fila["Indicador"], "Vía urbana mejorada")
+        self.assertIsNone(next(f for f in self.filas() if f["BPIN"] == self.otro.bpin)["Responsable"])
+
+    def test_en_municipios_el_responsable_es_la_entidad_ejecutora(self):
+        municipal = proyecto("2025000050009", MUNICIPIO,
+                             entidad_ejecutora=EntidadEjecutora.objects.create(nombre="Municipio de Corozal"))
+        programar(municipal, 2026, self.via, "5")
+        fila = next(f for f in self.filas() if f["BPIN"] == municipal.bpin)
+        self.assertEqual(fila["Responsable"], "Municipio de Corozal")
+
+    def test_los_filtros(self):
+        self.assertEqual({f["BPIN"] for f in self.filas(bpin=self.otro.bpin)}, {self.otro.bpin})
+        self.assertEqual({f["BPIN"] for f in self.filas(entidad=self.secretaria.pk)}, {self.proyecto.bpin})
+        self.assertEqual({f["BPIN"] for f in self.filas(nombre="50002")}, {self.otro.bpin})
+
+    def test_sale_en_el_indice_y_su_pagina_abre(self):
+        self.assertContains(self.client.get(reverse("admin:siifweb_proyecto_reportes")), URL)
+        respuesta = self.client.get(URL)
+        self.assertContains(respuesta, "Indicadores proyectos regalías")
+        self.assertEqual([f["etiqueta"] for f in respuesta.context["filtros"]],
+                         ["Clasificación", "Responsable", "BPIN", "Nombre del proyecto"])
+
+
+class SoloLoQueElUsuarioVe(ConElRol):
+    def entrar_con(self, *codenames):
+        u = get_user_model().objects.create_user("solo", "solo@sucre.gov.co", "clave", is_staff=True)
+        u.user_permissions.add(*Permission.objects.filter(content_type__app_label="regalias", codename__in=codenames))
+        self.client.force_login(u)
+
+    def test_sin_el_permiso_de_los_indicadores_programados_no_hay_reporte(self):
+        self.entrar_con("view_proyectodepartamento", "view_seguimientofisicoregalias")
+        self.assertEqual(self.client.get(URL).status_code, 403)
+
+    def test_quien_ve_solo_municipios_no_recibe_los_del_departamento(self):
+        municipal = proyecto("2025000050009", MUNICIPIO)
+        programar(municipal, 2026, self.via, "5")
+        self.entrar_con("view_proyectomunicipio", "view_programacionindicadorregalias")
+        respuesta = self.client.get(URL, {"descargar": "xlsx"})
+        filas = list(load_workbook(io.BytesIO(respuesta.content)).active.iter_rows(min_row=2, values_only=True))
+        self.assertEqual({f[0] for f in filas}, {municipal.bpin})
+        self.assertEqual(filas[0][ENCABEZADOS.index("Meta Total del Indicador")], 5)
