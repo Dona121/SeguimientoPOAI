@@ -342,8 +342,12 @@ Los avances se guardan en porcentaje (0–100).
   suma de otras. Un indicador sin vigencias queda por programar.
 
 **`ProgramacionFisicaRegalias`:**
-- Campos: `indicador_programado` (FK al anterior), `vigencia` y `valor` (Decimal(20,5), mayor que
-  cero). El proyecto y el indicador salen del indicador programado; hasta el 4/12/2026 estaban aquí.
+- Campos: `indicador_programado` (FK al anterior), `vigencia` y `valor` (Decimal(20,5), cero o más).
+  El proyecto y el indicador salen del indicador programado; hasta el 4/12/2026 estaban aquí.
+- El cero se guarda desde el 5/12/2026 (pedido del usuario, migración 0029): marca una vigencia que no
+  se programó. No cuenta en el cuadre (ni en la suma ni en el promedio) y fuera de la pantalla de
+  programación (seguimiento físico, lista de proyectos, reportes y vistas de Excel) la vigencia cuenta
+  como no programada. Una casilla vacía no deja fila.
 - No se repite la combinación indicador programado + vigencia.
 - Migraciones 0026-0028: lo que había quedó como que acumula, con la meta total igual a la suma de sus
   vigencias (decisión del usuario).

@@ -75,6 +75,15 @@ class ElReporte(ConElRol):
         # El tipo de acumulacion sale del indicador programado en el proyecto (en 2026)
         self.assertEqual(fila["Tipo de Acumulación"], "Acumulativo")
 
+    def test_una_vigencia_en_cero_no_esta_programada(self):
+        """El cero marca una vigencia que no se programo (5/12/2026): no sale en el reporte ni se le reporta avance."""
+        from regalias.seguimiento import metas_del_proyecto
+        ProgramacionIndicadorRegalias.objects.get(proyecto=self.proyecto, indicador=self.puente).vigencias.create(
+            vigencia=2027, valor=0)
+        self.assertNotIn(2027, {f["Vigencia Programada"] for f in self.filas() if f["BPIN"] == self.proyecto.bpin})
+        self.assertNotIn(2027, metas_del_proyecto(self.proyecto))
+        self.assertIn(2026, metas_del_proyecto(self.proyecto))
+
     def test_el_tipo_de_acumulacion_del_indicador(self):
         """Pedido del usuario (5/12/2026): Acumulativo o No acumulativo, el del indicador programado."""
         ProgramacionIndicadorRegalias.objects.filter(proyecto=self.proyecto, indicador=self.puente).update(acumula=False)

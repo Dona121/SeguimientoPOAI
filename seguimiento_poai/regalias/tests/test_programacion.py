@@ -244,14 +244,38 @@ class MetaTotalYAcumulacion(Base):
 
     def test_primero_el_indicador_y_su_meta_y_despues_las_vigencias(self):
         """Como en las plataformas del gobierno (4/12/2026): el indicador con su meta se guarda sin vigencias
-        (queda por programar); cuando tiene valores, tienen que cuadrar. El usuario deja las vigencias en cero
-        mientras tanto: cuenta como vacio."""
-        respuesta = self.guardar_varias(self.km, {2025: "0", 2026: "0"}, "1", "10")
+        (queda por programar); cuando tiene valores, tienen que cuadrar."""
+        respuesta = self.guardar_varias(self.km, {}, "1", "10")
         self.assertContains(respuesta, "Guardado: 1 nuevos.")
         p = self.programado(self.km)
         self.assertEqual((p.acumula, p.meta_total, p.vigencias.count()), (True, Decimal(10), 0))
         self.assertContains(self.guardar_varias(self.km, {2025: "4"}, "1", "10"), "la suma de las vigencias (4)")
         self.assertContains(self.guardar_varias(self.km, {2025: "4", 2026: "6"}, "1", "10"), "Guardado: 2 nuevos.")
+
+    def test_el_cero_se_guarda_y_marca_una_vigencia_no_programada(self):
+        """Pedido del usuario (5/12/2026): el cero escrito se guarda (la vigencia no se programo); la casilla
+        vacia no deja fila. Con solo ceros no hay nada que cuadrar."""
+        self.assertContains(self.guardar_varias(self.km, {2025: "0", 2026: "0", 2027: ""}, "1", "10"),
+                            "Guardado: 2 nuevos.")
+        p = self.programado(self.km)
+        self.assertEqual(sorted(p.vigencias.values_list("vigencia", "valor")), [(2025, 0), (2026, 0)])
+        # Al abrir siguen las dos vigencias, con el 0 en la casilla y sin cambios pendientes
+        respuesta = self.client.get(self.url("programacion"), {"panel": "fisica"})
+        m = respuesta.context["m"]
+        self.assertEqual([b["vigencia"] for b in m["bloques"]], [2025, 2026])
+        self.assertEqual([f["texto"] for b in m["bloques"] for f in b["filas"]], ["0", "0"])
+        self.assertFalse(m["pendiente"])
+        # Con valores, el cero no cuenta en el cuadre y sigue guardado
+        self.assertContains(self.guardar_varias(self.km, {2025: "0", 2026: "10"}, "1", "10"), "Guardado: 1 cambiados.")
+        self.assertEqual(sorted(p.vigencias.values_list("vigencia", "valor")), [(2025, 0), (2026, 10)])
+        # Vaciar la casilla borra la fila del cero
+        self.assertContains(self.guardar_varias(self.km, {2025: "", 2026: "10"}, "1", "10"), "Guardado: 1 borrados.")
+        self.assertEqual(list(p.vigencias.values_list("vigencia", flat=True)), [2026])
+
+    def test_si_no_acumula_el_cero_no_entra_en_el_promedio(self):
+        respuesta = self.guardar_varias(self.km, {2024: "0", 2025: "4", 2026: "2"}, "0", "2")
+        self.assertContains(respuesta, "su promedio (3)")
+        self.assertContains(self.guardar_varias(self.km, {2024: "0", 2025: "4", 2026: "2"}, "0", "3"), "Guardado: 3 nuevos.")
 
     def test_quitar_el_indicador_de_todas_las_vigencias_borra_su_meta(self):
         self.guardar_varias(self.km, {2025: "4", 2026: "6"}, "1", "10")
@@ -304,13 +328,15 @@ class EnLaBaseDeDatos(TestCase):
         cls.proy = proyecto("2025000020009", DEPARTAMENTO)
         cls.km = indicador_piip("999010100", producto_piip("9990101"))
 
-    def test_meta_y_valor_mayores_que_cero(self):
+    def test_meta_mayor_que_cero_y_valor_no_negativo(self):
+        """El valor de una vigencia puede ser cero desde el 5/12/2026 (0029): marca que no se programo."""
         from django.db import IntegrityError, transaction
         with transaction.atomic(), self.assertRaises(IntegrityError):
             self.proy.indicadores_programados.create(indicador=self.km, acumula=True, meta_total=0)
         p = self.proy.indicadores_programados.create(indicador=self.km, acumula=True, meta_total=5)
         with transaction.atomic(), self.assertRaises(IntegrityError):
-            p.vigencias.create(vigencia=2026, valor=0)
+            p.vigencias.create(vigencia=2026, valor=-1)
+        p.vigencias.create(vigencia=2026, valor=0)
 
     def test_sin_repetir_indicador_ni_vigencia(self):
         from django.db import IntegrityError, transaction

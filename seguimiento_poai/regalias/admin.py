@@ -284,11 +284,12 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
             for s in SeguimientoFisicoRegalias.objects.filter(proyecto_id__in=ids).order_by("vigencia", "mes"):
                 ultimos[s.proyecto_id] = s
             reportado = ultimo_avance_por_vigencia(ids)
-        # Los indicadores con lo programado en cada vigencia, a quien puede ver la programacion fisica
+        # Los indicadores con lo programado en cada vigencia, a quien puede ver la programacion fisica. Sin las
+        # vigencias en cero: no se programaron (5/12/2026)
         ver_indicadores = request.user.has_perm("regalias.view_programacionfisicaregalias")
         programado = {}
         if ver_indicadores:
-            for f in (ProgramacionFisicaRegalias.objects.filter(indicador_programado__proyecto_id__in=ids)
+            for f in (ProgramacionFisicaRegalias.objects.filter(indicador_programado__proyecto_id__in=ids, valor__gt=0)
                       .select_related("indicador_programado__indicador__unidad_medida")
                       .order_by("indicador_programado__indicador__codigo", "vigencia")):
                 programado.setdefault(f.indicador_programado.proyecto_id, {}).setdefault(f.indicador, []).append(

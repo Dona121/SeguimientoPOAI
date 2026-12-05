@@ -1752,3 +1752,18 @@ Pedidos del usuario, despues de desplegar el indicador programado (§62):
   la entidad ejecutora), como "Entidad o Secretaría" del seguimiento fisico. Filtros: clasificacion,
   responsable, BPIN y nombre. Como el de seguimiento fisico: solo las hojas de la matriz que el usuario ve, y el
   Excel como rango sin formato de tabla. Pide ver los indicadores programados (el rol Regalías lo tiene).
+
+## 64. Regalias: el cero se guarda en la programacion fisica (5 de diciembre)
+
+Pedido del usuario: "el cero tambien es indicacion que una vigencia no se programo". Hasta ahora el cero se
+leia como casilla vacia y no se guardaba, y una vigencia con solo ceros desaparecia al guardar.
+
+- Migracion 0029: la restriccion de `ProgramacionFisicaRegalias.valor` pasa de mayor que cero a cero o mas
+  (`programacion_fisica_regalias_no_negativa`). No toca columnas: las vistas de Excel no se borran.
+- Pantalla (`regalias/programacion.py`): un 0 escrito deja fila; una casilla vacia no. El 0 guardado se ve
+  como 0 y la vigencia sigue al abrir. En el cuadre el cero no cuenta (ni en la suma ni en el promedio, como ya
+  hacia `ProgramacionIndicadorRegalias.cuadres`); un indicador con solo ceros no tiene que cuadrar. La
+  sincronizacion es propia (`_sincronizar_vigencias`): la de SIIFWEB borra el cero.
+- Fuera de la pantalla de programacion la vigencia en cero cuenta como no programada: el seguimiento fisico
+  (no se le reporta avance), la lista de proyectos, el reporte de seguimiento fisico y META PROGRAMADA de las
+  tres vistas de Excel (`where rpf.valor > 0`; al desplegar se actualizan con `create or replace view`).

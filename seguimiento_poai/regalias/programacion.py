@@ -14,6 +14,8 @@ Lo propio de regalias:
   indicador necesita Acumula y meta total; si tiene valores en alguna vigencia, tienen que cuadrar con
   la meta: la suma si acumula; si no, el maximo o el promedio (cualquiera de los dos). Sin valores en
   ninguna vigencia se guarda igual: queda por programar.
+- El cero se guarda (pedido del usuario, 5/12/2026): marca una vigencia que no se programo. Una casilla vacia
+  no deja fila; un 0 escrito si. En el cuadre el cero no cuenta (ni en la suma ni en el promedio).
 
 En el estado de la pestana fisica, la clave INDICADORES (0, que no es una vigencia) es el bloque de
 indicadores del proyecto; las demas claves son las vigencias. La ventana de agregar un indicador va con
@@ -28,7 +30,7 @@ from siifweb.programacion_financiera import (CERO, PLURAL, POR_PAGINA, SIN_ENTID
                                              con_producto, descuadres, en_casilla, guardar, leer_valor, marcadas,
                                              matriz, mensaje_descuadre, productos_financieros,
                                              versiones_del_catalogo, vigencias_validas)
-from siifweb.programacion_financiera import _ids, _leer_o_none, _mensaje, _sincronizar
+from siifweb.programacion_financiera import _ids, _leer_o_none, _mensaje
 from siifweb.programacion_financiera import digitados_de as _digitados_de
 from siifweb.programacion_financiera import estado_de as _estado_de
 from siifweb.programacion_financiera import estado_guardado as _estado_guardado
@@ -124,6 +126,11 @@ def explicar(cuadres, meta):
             f"({_numero(cuadres['maximo'])}) o su promedio ({_numero(cuadres['promedio'])}).")
 
 
+def _casilla(valor):
+    """Lo guardado en una casilla de la fisica: el cero se ve como 0 (en_casilla lo deja vacio)."""
+    return "" if valor is None else (en_casilla(valor) or "0")
+
+
 def _texto_acumula(programado):
     return "" if programado is None else ("1" if programado.acumula else "0")
 
@@ -152,11 +159,14 @@ def matriz_fisica(proyecto, estado=None, digitados=None, errores=None):
             clave = (v, i.pk)
             visibles.add(clave)
             guardado = guardados.get(clave)
-            texto = digitados[clave] if clave in digitados else en_casilla(guardado)
+            texto = digitados[clave] if clave in digitados else _casilla(guardado)
             leido = _leer_o_none(texto)
+            vacia = not (texto or "").strip()
             por_indicador[i.pk].append(leido or CERO)
-            filas.append({"indicador": i, "texto": texto, "nombre": f"v-{v}-{i.pk}", "con": bool(leido),
-                          "cambio": leido is None or leido != (guardado or CERO), "error": errores.get(clave, "")})
+            # Vacia y cero no son lo mismo: el cero escrito se guarda
+            cambio = (not vacia and leido is None) or (None if vacia else leido) != guardado
+            filas.append({"indicador": i, "texto": texto, "nombre": f"v-{v}-{i.pk}", "con": not vacia,
+                          "cambio": cambio, "error": errores.get(clave, "")})
         bloques.append({"vigencia": v, "filas": filas})
 
     metas = []
@@ -201,12 +211,13 @@ def guardar_fisica(proyecto, estado, digitados):
     for i in indicadores:
         valores = {}
         for v in vigencias_de(estado):
+            texto = digitados.get((v, i), "")
             try:
-                valor = leer_valor(digitados.get((v, i), ""))
+                valor = leer_valor(texto)
             except ValueError as e:
                 errores[(v, i)] = str(e)
                 continue
-            if valor:
+            if (texto or "").strip():                       # el cero escrito tambien se guarda
                 valores[v] = valor
         acumula = ACUMULA.get(digitados.get(("acumula", i), ""))
         if acumula is None:
@@ -218,7 +229,7 @@ def guardar_fisica(proyecto, estado, digitados):
             continue
         if not meta:
             errores[("meta", i)] = "Escriba la meta total del indicador."
-        elif acumula is not None and valores:
+        elif acumula is not None and any(valores.values()):
             cuadres = ProgramacionIndicadorRegalias.cuadres(acumula, valores.values())
             if meta not in cuadres.values():
                 errores[("meta", i)] = explicar(cuadres, meta)
@@ -237,13 +248,31 @@ def guardar_fisica(proyecto, estado, digitados):
             programado = existentes.get(i)
             if programado is None:
                 programado = proyecto.indicadores_programados.create(indicador_id=i, acumula=acumula, meta_total=meta)
-                creados += 0 if valores else 1
+                creados += 0 if valores else 1     # sin vigencias, cuenta el indicador
             elif (programado.acumula, programado.meta_total) != (acumula, meta):
                 programado.acumula, programado.meta_total = acumula, meta
                 programado.save(update_fields=["acumula", "meta_total", "fecha_actualizacion"])
                 cambiados += 1
-            c, m, b = _sincronizar(list(programado.vigencias.all()), {(v,): x for v, x in valores.items()},
-                                   lambda r: (r.vigencia,),
-                                   lambda clave, valor, p=programado: p.vigencias.create(vigencia=clave[0], valor=valor))
+            c, m, b = _sincronizar_vigencias(programado, valores)
             creados, cambiados, borrados = creados + c, cambiados + m, borrados + b
     return {}, _mensaje(creados, cambiados, borrados)
+
+
+def _sincronizar_vigencias(programado, valores):
+    """Deja las vigencias del indicador programado como dicen los valores {vigencia: valor}, con el cero
+    incluido (el _sincronizar de SIIFWEB borra el cero). Devuelve (creados, cambiados, borrados)."""
+    valores, creados, cambiados, borrados = dict(valores), 0, 0, 0
+    for r in programado.vigencias.all():
+        if r.vigencia not in valores:
+            r.delete()
+            borrados += 1
+        else:
+            nuevo = valores.pop(r.vigencia)
+            if nuevo != r.valor:
+                r.valor = nuevo
+                r.save(update_fields=["valor", "fecha_actualizacion"])
+                cambiados += 1
+    for vigencia, valor in valores.items():
+        programado.vigencias.create(vigencia=vigencia, valor=valor)
+        creados += 1
+    return creados, cambiados, borrados

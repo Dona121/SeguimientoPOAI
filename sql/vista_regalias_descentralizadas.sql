@@ -34,6 +34,7 @@ meta_programada as (                         -- vigencia programada - indicador 
   from regalias_programacionfisicaregalias rpf
   join regalias_programacionindicadorregalias rpi on rpi.id = rpf.indicador_programado_id
   join siifweb_indicadorcatalogo sic on sic.id = rpi.indicador_id
+  where rpf.valor > 0                         -- el cero marca una vigencia que no se programo (5/12/2026)
   group by rpi.proyecto_id
 ),
 avance_meta as (                             -- vigencia del reporte - mes - programada - indicador - avance
