@@ -1,0 +1,25 @@
+{# La ventana del detalle de un registro de la ficha; static/js/ficha_proyecto.js la llena con los data-* de la fila. Parte de ficha_proyecto.html desde el 5/12/2026 #}
+{% load humanize %}
+  <div id="modal-detalle" class="fixed inset-0 z-50 hidden items-center justify-center p-4"
+       role="dialog" aria-modal="true" aria-labelledby="modal-detalle-titulo">
+    <div class="absolute inset-0" style="background:rgba(0,0,0,.5)" data-cerrar-detalle></div>
+    <div id="modal-detalle-panel" class="relative w-full bg-white border rounded-default shadow-lg overflow-y-auto
+                dark:bg-base-900 dark:border-base-800" style="max-width:52rem;max-height:85vh">
+      <div class="flex items-start justify-between gap-4 border-b px-6 py-5 dark:border-base-800">
+        <div style="min-width:0">
+          <div id="modal-detalle-fuente" class="text-xs text-base-500 uppercase tracking-wider"></div>
+          <h2 id="modal-detalle-titulo"
+              class="font-semibold text-lg mt-1 text-base-900 dark:text-base-100 break-words"></h2>
+          <div id="modal-detalle-subtitulo" class="text-sm text-base-500 mt-1"></div>
+        </div>
+        <div class="flex items-center gap-3" style="flex-shrink:0">
+          <span id="modal-detalle-estado"></span>
+          <button type="button" data-cerrar-detalle aria-label="Cerrar"
+                  class="text-base-500 hover:text-base-700 dark:hover:text-base-300">
+            <i class="material-symbols-outlined">close</i></button>
+        </div>
+      </div>
+      <div id="modal-detalle-cuerpo" class="p-6 flex flex-col gap-6"></div>
+      <div id="modal-detalle-acciones" class="border-t px-6 py-4 flex flex-wrap gap-3 dark:border-base-800"></div>
+    </div>
+  </div>

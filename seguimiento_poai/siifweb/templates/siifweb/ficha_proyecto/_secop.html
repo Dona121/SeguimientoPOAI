@@ -1,0 +1,143 @@
+{# Ficha del proyecto, pestana SECOP II: procesos y contratos. Parte de ficha_proyecto.html desde el 5/12/2026 #}
+{% load humanize %}
+  <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    {% for etiqueta, valor, es_dinero in secop_tarjetas %}
+    <div class="bg-white border rounded-default shadow-xs p-3 dark:bg-base-900 dark:border-base-800">
+      <div class="text-xs text-base-500 uppercase tracking-wider">{{ etiqueta }}</div>
+      <div class="font-semibold text-lg mt-1 text-base-900 dark:text-base-100">
+        {% if es_dinero %}${{ valor|floatformat:0|intcomma }}{% else %}{{ valor|intcomma }}{% endif %}</div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="bg-white border rounded-default shadow-xs dark:bg-base-900 dark:border-base-800">
+    <div class="border-b px-4 py-3 dark:border-base-800">
+      <h2 class="font-semibold text-base text-base-900 dark:text-base-100">
+        Procesos en tramite ({{ secop_en_tramite|length }})
+        {% include "siifweb/_ayuda.html" with etiqueta="Que es un proceso" texto="El proceso es la convocatoria con la que se busca al contratista: se publica la necesidad, se reciben las ofertas y se adjudica. Aquí están los que todavía no tienen contrato: unos siguen en evaluación y otros se cancelaron." %}</h2>
+      <p class="text-sm text-base-500 mt-1">Publicados con cargo a este BPIN y todavia sin contrato
+        adjudicado. Es lo que viene: SIIFWEB todavia no los ve como compromiso; el CDP puede existir
+        desde antes, el RP solo aparece al firmar.</p>
+    </div>
+    <div class="overflow-auto" style="max-height:26rem">
+      <table class="w-full text-sm">
+        <thead class="border-b text-xs uppercase tracking-wider text-base-500 bg-white dark:bg-base-900 dark:border-base-800" style="position:sticky;top:0;z-index:1">
+          <tr>
+            <th class="px-4 py-2 text-left">Proceso</th>
+            <th class="px-4 py-2 text-left">Estado</th>
+            <th class="px-4 py-2 text-left">Publicacion</th>
+            <th class="px-4 py-2 text-left">Ultima publicacion</th>
+            <th class="px-4 py-2 text-left">Apertura efectiva</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in secop_en_tramite %}
+          <tr class="border-b dark:border-base-800">
+            <td class="px-4 py-2">
+              <button type="button" class="text-primary-600 font-mono text-left"
+                      data-detalle
+                      data-titulo="{{ p.id_proceso }}"
+                      data-proceso-id="{{ p.id_proceso }}"
+                      data-proceso-portafolio="{{ p.id_portafolio|default:'—' }}"
+                      data-proceso-estado="{{ p.estado_procedimiento|default:'—' }}"
+                      data-proceso-publicacion="{{ p.fecha_publicacion|date:'Y-m-d'|default:'—' }}"
+                      data-proceso-ultima="{{ p.fecha_ultima_publicacion|date:'Y-m-d'|default:'—' }}"
+                      data-proceso-recepcion="{{ p.fecha_recepcion_respuestas|date:'Y-m-d'|default:'—' }}"
+                      data-proceso-apertura="{{ p.fecha_apertura_respuestas|date:'Y-m-d'|default:'—' }}"
+                      data-proceso-efectiva="{{ p.fecha_apertura_efectiva|date:'Y-m-d'|default:'—' }}"
+                      data-url-proceso-admin="{% url 'admin:siifweb_procesosecop_change' p.pk %}">
+                {{ p.id_proceso }}</button>
+            </td>
+            <td class="px-4 py-2">{{ p.estado_procedimiento|default:"—" }}</td>
+            <td class="px-4 py-2 whitespace-nowrap">{{ p.fecha_publicacion|date:"Y-m-d"|default:"—" }}</td>
+            <td class="px-4 py-2 whitespace-nowrap">{{ p.fecha_ultima_publicacion|date:"Y-m-d"|default:"—" }}</td>
+            <td class="px-4 py-2 whitespace-nowrap">{{ p.fecha_apertura_efectiva|date:"Y-m-d"|default:"—" }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="5" class="px-4 py-5 text-center text-base-500">
+            No hay procesos pendientes de adjudicar.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="bg-white border rounded-default shadow-xs dark:bg-base-900 dark:border-base-800">
+    <div class="border-b px-4 py-3 dark:border-base-800">
+      <h2 class="font-semibold text-base text-base-900 dark:text-base-100">
+        Contratos en SECOP II ({{ secop_contratos|length }})
+        {% include "siifweb/_ayuda.html" with etiqueta="Que es un contrato de SECOP" texto="El contrato es lo que se firma con quien ganó el proceso. Un proceso puede terminar en varios contratos, y un contrato puede financiarse con varios BPIN. Al firmarse, en SIIFWEB nace el RP." %}</h2>
+      <p class="text-sm text-base-500 mt-1">Contratos electronicos cuyo proceso declara este BPIN.
+        SECOP no cuenta con una columna que especifique el número de contrato de SIIFWEB,
+        por eso solo se hace el cruce a nivel de BPIN.</p>
+    </div>
+    <div class="overflow-auto" style="max-height:26rem">
+      <table class="w-full text-sm">
+        <thead class="border-b text-xs uppercase tracking-wider text-base-500 bg-white dark:bg-base-900 dark:border-base-800" style="position:sticky;top:0;z-index:1">
+          <tr>
+            <th class="px-4 py-2 text-left">Referencia</th>
+            <th class="px-4 py-2 text-left">Proveedor</th>
+            <th class="px-4 py-2 text-left">Estado</th>
+            <th class="px-4 py-2 text-left">Firma</th>
+            <th class="px-4 py-2 text-left">Vigencia del contrato</th>
+            <th class="px-4 py-2 text-right">Valor</th>
+            <th class="px-4 py-2"></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in secop_contratos %}
+          <tr class="border-b dark:border-base-800">
+            <td class="px-4 py-2 align-top">
+              <button type="button" class="text-primary-600 font-medium text-left"
+                      data-detalle
+                      data-titulo="{{ c.referencia|default:c.id_contrato }}"
+                      data-contrato-referencia="{{ c.referencia|default:'—' }}"
+                      data-contrato-id="{{ c.id_contrato }}"
+                      data-contrato-estado="{{ c.estado|default:'—' }}"
+                      data-contrato-proveedor="{% if c.proveedor %}{{ c.proveedor.nombre|default:c.proveedor.codigo }} ({{ c.proveedor.codigo }}){% else %}—{% endif %}"
+                      data-contrato-valor="${{ c.valor|default:0|floatformat:0|intcomma }}"
+                      data-contrato-firma="{{ c.fecha_firma|date:'Y-m-d'|default:'—' }}"
+                      data-contrato-inicio="{{ c.fecha_inicio|date:'Y-m-d'|default:'—' }}"
+                      data-contrato-fin="{{ c.fecha_fin|date:'Y-m-d'|default:'—' }}"
+                      data-contrato-objeto="{{ c.objeto|default:'—' }}"
+                      data-contrato-descripcion="{{ c.descripcion_proceso|default:'—' }}"
+                      data-proceso-id="{{ c.proceso.id_proceso }}"
+                      data-proceso-portafolio="{{ c.proceso.id_portafolio|default:'—' }}"
+                      data-proceso-estado="{{ c.proceso.estado_procedimiento|default:'—' }}"
+                      data-proceso-publicacion="{{ c.proceso.fecha_publicacion|date:'Y-m-d'|default:'—' }}"
+                      data-proceso-ultima="{{ c.proceso.fecha_ultima_publicacion|date:'Y-m-d'|default:'—' }}"
+                      data-proceso-recepcion="{{ c.proceso.fecha_recepcion_respuestas|date:'Y-m-d'|default:'—' }}"
+                      data-proceso-apertura="{{ c.proceso.fecha_apertura_respuestas|date:'Y-m-d'|default:'—' }}"
+                      data-proceso-efectiva="{{ c.proceso.fecha_apertura_efectiva|date:'Y-m-d'|default:'—' }}"
+                      data-url-secop="{{ c.url_proceso }}"
+                      data-url-admin="{% url 'admin:siifweb_contratosecop_change' c.pk %}"
+                      data-url-proceso-admin="{% url 'admin:siifweb_procesosecop_change' c.proceso.pk %}">
+                {{ c.referencia|default:c.id_contrato }}</button>
+              <div class="text-xs text-base-500 mt-1">{{ c.objeto|truncatechars:80 }}</div>
+            </td>
+            <td class="px-4 py-2 align-top">
+              {% if c.proveedor %}{{ c.proveedor.nombre|default:c.proveedor.codigo|truncatechars:34 }}
+              {% else %}&mdash;{% endif %}
+            </td>
+            <td class="px-4 py-2 align-top">{{ c.estado|default:"—" }}</td>
+            <td class="px-4 py-2 whitespace-nowrap align-top">{{ c.fecha_firma|date:"Y-m-d"|default:"—" }}</td>
+            <td class="px-4 py-2 whitespace-nowrap align-top text-base-500">
+              {{ c.fecha_inicio|date:"Y-m-d"|default:"—" }} &rarr; {{ c.fecha_fin|date:"Y-m-d"|default:"—" }}
+            </td>
+            <td class="px-4 py-2 text-right font-mono align-top">{{ c.valor|default:0|floatformat:0|intcomma }}</td>
+            <td class="px-4 py-2 align-top">
+              {% if c.url_proceso %}
+              <a href="{{ c.url_proceso }}" target="_blank" rel="noopener" class="text-primary-600"
+                 title="Ver el proceso en SECOP II"><i class="material-symbols-outlined">open_in_new</i></a>
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="7" class="px-4 py-5 text-center text-base-500">
+            Este proyecto no tiene contratos en SECOP II. Puede ser nomina, transferencias o
+            convenios que no pasan por la plataforma.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>

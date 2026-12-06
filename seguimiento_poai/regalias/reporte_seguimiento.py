@@ -8,6 +8,11 @@ en su vigencia programada tambien sale, con la meta vacia, para que no se pierda
 
 Sale como los otros reportes: Tabla de Excel sin formato propio (siifweb.reportes.a_excel).
 """
+from django.utils.functional import cached_property
+
+from siifweb import registro_reportes
+from siifweb.models import DependenciaResponsable, listado_vigencias
+
 from .models import (AvanceIndicadorRegalias, ClasificacionRegalias, Mes, ProgramacionFisicaRegalias,
                      ProgramacionIndicadorRegalias, ProyectoDepartamento, ProyectoDescentralizada,
                      ProyectoMunicipio)
@@ -145,3 +150,44 @@ def construir(clasificaciones, vigencias=None, bpines=None, nombre=None, entidad
 
 def opciones_de_clasificacion(clasificaciones):
     return ClasificacionRegalias.objects.filter(codigo__in=clasificaciones).order_by("nombre")
+
+
+def responsables():
+    """Las entidades o secretarias con proyectos de regalias, para el filtro de los dos reportes."""
+    return DependenciaResponsable.objects.filter(proyectos_regalias__isnull=False).distinct().order_by("nombre")
+
+
+def vigencias_del_sistema():
+    return [v for v, _ in listado_vigencias()]
+
+
+class Reporte(registro_reportes.Reporte):
+    """En la pagina Reportes (siifweb/registro_reportes.py). Solo las hojas de la matriz (departamento,
+    descentralizadas, municipios) que el usuario ve. Rango de Excel, sin formato de tabla (pedido del usuario,
+    2/12/2026)."""
+    clave, ruta, titulo, archivo = ("regalias_fisico", "seguimiento-fisico-regalias", "Seguimiento físico de regalías",
+                                    "seguimiento_fisico_regalias")
+    excel = {"hoja": "Seguimiento físico", "como_tabla": False, "anchos_col": ANCHOS}
+
+    @cached_property
+    def hojas(self):
+        return clasificaciones_visibles(self.usuario)
+
+    def permiso(self):
+        return bool(self.hojas) and self.usuario.has_perm("regalias.view_seguimientofisicoregalias")
+
+    def filtros(self):
+        return [
+            # Todas las vigencias del sistema, no solo las ya programadas (pedido del usuario)
+            self.selector_de_vigencias(vigencias_del_sistema(), "Vigencia programada"),
+            self.opciones("clasificacion", "Clasificación", opciones_de_clasificacion(self.hojas)),
+            self.opciones("entidad", "Entidad o secretaría", responsables()),
+            *self.bpin_y_nombre(),
+        ]
+
+    def columnas(self):
+        return COLUMNAS
+
+    def construir(self):
+        return construir(self.hojas, vigencias=self.vigencias(vigencias_del_sistema()), bpines=self.lista("bpin"),
+                         nombre=self.nombre(), entidad=self.entero("entidad"), clasificacion=self.entero("clasificacion"))

@@ -1,0 +1,435 @@
+{# Ficha del proyecto, pestana Ejecucion: totales, ejecucion por vigencia, CDP, RP, obligaciones, fuentes, contratos y reservas. Parte de ficha_proyecto.html desde el 5/12/2026 #}
+{% load humanize %}
+  <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    {% for etiqueta, valor in totales_tarjetas %}
+    <div class="bg-white border rounded-default shadow-xs p-3 dark:bg-base-900 dark:border-base-800">
+      <div class="text-xs text-base-500 uppercase tracking-wider">{{ etiqueta }}</div>
+      <div class="font-semibold text-lg mt-1 text-base-900 dark:text-base-100">${{ valor|floatformat:0|intcomma }}</div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="bg-white border rounded-default shadow-xs dark:bg-base-900 dark:border-base-800">
+    <div class="border-b px-4 py-3 dark:border-base-800">
+      <h2 class="font-semibold text-base text-base-900 dark:text-base-100">Ejecución por vigencia</h2>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="border-b text-xs uppercase tracking-wider text-base-500 dark:border-base-800">
+          <tr>
+            <th class="px-4 py-2 text-left">Vigencia</th>
+            <th class="px-4 py-2 text-right">Disponibilidad definitiva</th>
+            <th class="px-4 py-2 text-right">Comprometido</th>
+            <th class="px-4 py-2 text-right">Obligado</th>
+            <th class="px-4 py-2 text-right">Pagado</th>
+            <th class="px-4 py-2 text-right">Sin comprometer</th>
+            <th class="px-4 py-2 text-right">Sin obligar</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for f in filas %}
+          <tr class="border-b dark:border-base-800">
+            <td class="px-4 py-2 font-medium">{{ f.vigencia }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ f.disponibilidad_definitiva|default:0|floatformat:0|intcomma }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ f.comprometido|default:0|floatformat:0|intcomma }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ f.obligado|default:0|floatformat:0|intcomma }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ f.pagado|default:0|floatformat:0|intcomma }}</td>
+            <td class="px-4 py-2 text-right font-mono text-base-400">{{ f.sin_comprometer|default:0|floatformat:0|intcomma }}</td>
+            <td class="px-4 py-2 text-right font-mono {% if f.sin_obligar %}text-yellow-600{% else %}text-base-400{% endif %}">
+              {{ f.sin_obligar|default:0|floatformat:0|intcomma }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="8" class="px-4 py-5 text-center text-base-500">Sin ejecucion registrada</td></tr>
+          {% endfor %}
+        </tbody>
+        <tfoot class="font-medium">
+          <tr>
+            <td class="px-4 py-2">Total</td>
+            <td class="px-4 py-2 text-right font-mono">{{ totales.disponibilidad_definitiva|floatformat:0|intcomma }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ totales.comprometido|floatformat:0|intcomma }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ totales.obligado|floatformat:0|intcomma }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ totales.pagado|floatformat:0|intcomma }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ totales.sin_comprometer|floatformat:0|intcomma }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ totales.sin_obligar|floatformat:0|intcomma }}</td>
+            <td></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+    </div>
+
+    {# Recorta solo las tres tablas de abajo, cada una por su propia fecha y por el centro de costo del documento #}
+    <form method="get" id="filtro-fechas"
+          class="bg-white border rounded-default shadow-xs px-4 py-3 flex items-end gap-3 flex-wrap
+                 dark:bg-base-900 dark:border-base-800">
+      <input type="hidden" name="panel" value="siifweb">
+      <div>
+        <label class="lbl" for="ficha-desde">Desde</label>
+        <input type="date" name="desde" id="ficha-desde" class="in" value="{{ desde }}">
+      </div>
+      <div>
+        <label class="lbl" for="ficha-hasta">Hasta</label>
+        <input type="date" name="hasta" id="ficha-hasta" class="in" value="{{ hasta }}">
+      </div>
+      <div>
+        <label class="lbl" for="ficha-centro">Centro de costo</label>
+        <select name="centro" id="ficha-centro" class="in">
+          <option value="">Todos</option>
+          {% for c in centros %}<option value="{{ c.pk }}"{% if c == centro %} selected{% endif %}>{{ c.nombre }}</option>{% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="btn-verde">
+        <span class="material-symbols-outlined">filter_alt</span> Filtrar
+      </button>
+      {% if desde or hasta or centro %}
+      <a href="?panel=siifweb" class="nota font-medium text-base-500">Limpiar</a>
+      {% endif %}
+    </form>
+
+    <div class="bg-white border rounded-default shadow-xs dark:bg-base-900 dark:border-base-800">
+    <div class="titulo-tabla border-b px-4 py-3 dark:border-base-800">
+      <h2 class="font-semibold text-base text-base-900 dark:text-base-100">CDPs ({{ cdps_proyecto|length }})
+        {% include "siifweb/_ayuda.html" with etiqueta="Que es un CDP" texto="El certificado de disponibilidad presupuestal aparta el cupo antes de contratar: certifica que hay plata para ese gasto. Todavía no hay contratista ni compromiso, y lo que no se use se libera al cierre." %}</h2>
+      <div class="descargas">
+        <a href="{{ enlaces_excel.cdps }}" class="btn-pdf">
+          <span class="material-symbols-outlined">table_view</span> Descargar Excel</a>
+        <a href="{{ enlaces_pdf.cdps }}" class="btn-pdf">
+          <span class="material-symbols-outlined">picture_as_pdf</span> Descargar PDF</a>
+      </div>
+    </div>
+    <div class="overflow-auto" style="max-height:30rem">
+      <table class="w-full text-sm">
+        <thead class="border-b text-xs uppercase tracking-wider text-base-500 bg-white dark:bg-base-900 dark:border-base-800" style="position:sticky;top:0;z-index:1">
+          <tr>
+            <th class="px-4 py-2 text-left">Vigencia</th>
+            <th class="px-4 py-2 text-right">Número CDP</th>
+            <th class="px-4 py-2 text-right">Fecha disponibilidad</th>
+            <th class="px-4 py-2 text-left">Centro de costo</th>
+            <th class="px-4 py-2 text-right">Objeto</th>
+            <th class="px-4 py-2 text-right">Valor disponibilidad definitiva</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for f in cdps_proyecto %}
+          <tr class="border-b dark:border-base-800">
+            <td class="px-4 py-2 font-medium">{{ f.vigencia }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ f.nro_cdp }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ f.fecha_disp }}</td>
+            <td class="px-4 py-2">{{ f.centro_costo.nombre }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ f.objeto_cert }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ f.valor_cdp|default:0|floatformat:0|intcomma }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="8" class="px-4 py-5 text-center text-base-500">Sin CDPs registrados</td></tr>
+          {% endfor %}
+        </tbody>
+        <tfoot class="font-medium">
+          <tr>
+            <td class="px-4 py-2">Total</td>
+            <td class="px-4 py-2 text-right font-mono"></td>
+            <td class="px-4 py-2 text-right font-mono"></td>
+            <td class="px-4 py-2 text-right font-mono"></td>
+            <td class="px-4 py-2"></td>
+            <td class="px-4 py-2 text-right font-mono">{{ cdps_proyecto_total|floatformat:0|intcomma }}</td>
+            <td></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+    </div>
+
+    <div class="bg-white border rounded-default shadow-xs dark:bg-base-900 dark:border-base-800">
+    <div class="titulo-tabla border-b px-4 py-3 dark:border-base-800">
+      <h2 class="font-semibold text-base text-base-900 dark:text-base-100">RPs ({{ rps_por_proyecto|length }})
+        {% include "siifweb/_ayuda.html" with etiqueta="Que es un RP" texto="El registro presupuestal compromete el cupo del CDP con un contratista concreto, al momento de firmar. De ahí en adelante esa plata ya tiene dueño y solo se puede usar para ese contrato." %}</h2>
+      <div class="descargas">
+        <a href="{{ enlaces_excel.rps }}" class="btn-pdf">
+          <span class="material-symbols-outlined">table_view</span> Descargar Excel</a>
+        <a href="{{ enlaces_pdf.rps }}" class="btn-pdf">
+          <span class="material-symbols-outlined">picture_as_pdf</span> Descargar PDF</a>
+      </div>
+    </div>
+    <div class="overflow-auto" style="max-height:30rem">
+      <table class="w-full text-sm">
+        <thead class="border-b text-xs uppercase tracking-wider text-base-500 bg-white dark:bg-base-900 dark:border-base-800" style="position:sticky;top:0;z-index:1">
+          <tr>
+            <th class="px-4 py-2 text-left">Vigencia</th>
+            <th class="px-4 py-2 text-right">Número RP</th>
+            <th class="px-4 py-2 text-right">Fecha registro</th>
+            <th class="px-4 py-2 text-left">Centro de costo</th>
+            <th class="px-4 py-2 text-right">Acto administrativo</th>
+            <th class="px-4 py-2 text-right">Objeto registro</th>
+            <th class="px-4 py-2 text-right">Valor comprometido definitivo</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for f in rps_por_proyecto %}
+          <tr class="border-b dark:border-base-800">
+            <td class="px-4 py-2 font-medium">{{ f.vigencia }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ f.nro_rp }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ f.fecha_reg }}</td>
+            <td class="px-4 py-2">{{ f.centro_costo.nombre }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ f.acto_admon }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ f.objeto_reg }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ f.valor_rp|default:0|floatformat:0|intcomma }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="8" class="px-4 py-5 text-center text-base-500">Sin RPs registrados</td></tr>
+          {% endfor %}
+        </tbody>
+        <tfoot class="font-medium">
+          <tr>
+            <td class="px-4 py-2">Total</td>
+            <td class="px-4 py-2 text-right font-mono"></td>
+            <td class="px-4 py-2 text-right font-mono"></td>
+            <td class="px-4 py-2 text-right font-mono"></td>
+            <td class="px-4 py-2 text-right font-mono"></td>
+            <td class="px-4 py-2"></td>
+            <td class="px-4 py-2 text-right font-mono">{{ rps_por_proyecto_total|floatformat:0|intcomma }}</td>
+            <td></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+    </div>
+
+    <div class="bg-white border rounded-default shadow-xs dark:bg-base-900 dark:border-base-800">
+    <div class="titulo-tabla border-b px-4 py-3 dark:border-base-800">
+      <h2 class="font-semibold text-base text-base-900 dark:text-base-100">Obligaciones ({{ obligaciones_por_proyecto|length }})
+        {% include "siifweb/_ayuda.html" with etiqueta="Que es una obligacion" texto="La obligación reconoce que lo contratado ya se recibió a satisfacción: es la cuenta por pagar del contratista, el paso previo al giro. Se registra contra un RP, y el valor definitivo es el que quedó tras las modificaciones." %}</h2>
+      <div class="descargas">
+        <a href="{{ enlaces_excel.obligaciones }}" class="btn-pdf">
+          <span class="material-symbols-outlined">table_view</span> Descargar Excel</a>
+        <a href="{{ enlaces_pdf.obligaciones }}" class="btn-pdf">
+          <span class="material-symbols-outlined">picture_as_pdf</span> Descargar PDF</a>
+      </div>
+    </div>
+    <div class="overflow-auto" style="max-height:30rem">
+      <table class="w-full text-sm">
+        <thead class="border-b text-xs uppercase tracking-wider text-base-500 bg-white dark:bg-base-900 dark:border-base-800" style="position:sticky;top:0;z-index:1">
+          <tr>
+            <th class="px-4 py-2 text-left">Vigencia</th>
+            <th class="px-4 py-2 text-right">Número obligación</th>
+            <th class="px-4 py-2 text-right">Fecha obligación</th>
+            <th class="px-4 py-2 text-left">Centro de costo</th>
+            <th class="px-4 py-2 text-left">Beneficiario</th>
+            <th class="px-4 py-2 text-right">NIT</th>
+            <th class="px-4 py-2 text-left">Objeto</th>
+            <th class="px-4 py-2 text-left">Tipo de orden de gasto</th>
+            <th class="px-4 py-2 text-right">Valor obligación definitiva</th>
+            <th class="px-4 py-2 text-right">Saldo</th>
+            <th class="px-4 py-2 text-right">Pagado</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for o in obligaciones_por_proyecto %}
+          <tr class="border-b dark:border-base-800">
+            <td class="px-4 py-2 font-medium">{{ o.vigencia }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ o.nro_obligacion }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ o.fecha_obli }}</td>
+            <td class="px-4 py-2">{{ o.centro_costo.nombre }}</td>
+            <td class="px-4 py-2">{{ o.beneficiario.nombre|default:"—"|truncatechars:38 }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ o.beneficiario.codigo|default:"—" }}</td>
+            {# El objeto propio manda; el del RP es el respaldo de las cargas viejas #}
+            <td class="px-4 py-2">{{ o.objeto_oblig|default:o.objeto_rp|default:"—"|truncatechars:90 }}</td>
+            <td class="px-4 py-2">{{ o.tipo_orden_gasto.nombre|default:"—" }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ o.valor_obli|default:0|floatformat:0|intcomma }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ o.saldo_oblig|default:0|floatformat:0|intcomma }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ o.pagado_obli|default:0|floatformat:0|intcomma }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="11" class="px-4 py-5 text-center text-base-500">
+            Sin obligaciones registradas</td></tr>
+          {% endfor %}
+        </tbody>
+        <tfoot class="font-medium">
+          <tr>
+            <td class="px-4 py-2">Total</td>
+            <td class="px-4 py-2"></td>
+            <td class="px-4 py-2"></td>
+            <td class="px-4 py-2"></td>
+            <td class="px-4 py-2"></td>
+            <td class="px-4 py-2"></td>
+            <td class="px-4 py-2"></td>
+            <td class="px-4 py-2"></td>
+            <td class="px-4 py-2 text-right font-mono">{{ obligaciones_por_proyecto_total|floatformat:0|intcomma }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ obligaciones_por_proyecto_saldo|floatformat:0|intcomma }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ obligaciones_por_proyecto_pagado|floatformat:0|intcomma }}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+    </div>
+
+    <div class="bg-white border rounded-default shadow-xs dark:bg-base-900 dark:border-base-800">
+    <div class="border-b px-4 py-3 dark:border-base-800">
+      <h2 class="font-semibold text-base text-base-900 dark:text-base-100">Fuentes de financiación ({{ fuentes_por_proyecto|length }})
+        {% include "siifweb/_ayuda.html" with etiqueta="Que son las fuentes de financiacion" texto="De dónde sale la plata comprometida: recursos propios, del balance, SGP, crédito, regalías. Un mismo proyecto puede ejecutarse con varias fuentes. Para cada fuente se muestra lo comprometido en RPs, lo obligado y lo pagado." %}</h2>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead class="border-b text-xs uppercase tracking-wider text-base-500 dark:border-base-800">
+          <tr>
+            <th class="px-4 py-2 text-left">Código</th>
+            <th class="px-4 py-2 text-right">Fuente</th>
+            <th class="px-4 py-2 text-right">Valor comprometido</th>
+            <th class="px-4 py-2 text-right">Valor obligado</th>
+            <th class="px-4 py-2 text-right">Valor pagado</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for f in fuentes_por_proyecto %}
+          <tr class="border-b dark:border-base-800">
+            <td class="px-4 py-2 font-medium">{{ f.codigo }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ f.nombre }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ f.valor_comprometido|default:0|floatformat:0|intcomma }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ f.valor_obligado|default:0|floatformat:0|intcomma }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ f.valor_pagado|default:0|floatformat:0|intcomma }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="5" class="px-4 py-5 text-center text-base-500">Sin fuentes de financiación registradas</td></tr>
+          {% endfor %}
+        </tbody>
+        <tfoot class="font-medium">
+          <tr>
+            <td class="px-4 py-2">Total</td>
+            <td class="px-4 py-2 text-right font-mono"></td>
+            <td class="px-4 py-2 text-right font-mono">{{ fuentes_por_proyecto_total.comprometido|floatformat:0|intcomma }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ fuentes_por_proyecto_total.obligado|floatformat:0|intcomma }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ fuentes_por_proyecto_total.pagado|floatformat:0|intcomma }}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+    </div>
+
+  <div class="bg-white border rounded-default shadow-xs dark:bg-base-900 dark:border-base-800">
+    <div class="border-b px-4 py-3 dark:border-base-800">
+      <h2 class="font-semibold text-base text-base-900 dark:text-base-100">
+        Contratos ({{ contratos|length }})
+        {% include "siifweb/_ayuda.html" with etiqueta="Que contratos son estos" texto="Los contratos del proyecto según SIIFWEB, con su contratista, sus actas y lo que se ha pagado. Aquí se ve lo que el contrato movió en el presupuesto; el proceso que lo originó está en la pestaña SECOP II." %}</h2>
+    </div>
+    <div class="overflow-auto" style="max-height:26rem">
+      <table class="w-full text-sm">
+        <thead class="border-b text-xs uppercase tracking-wider text-base-500 bg-white dark:bg-base-900 dark:border-base-800" style="position:sticky;top:0;z-index:1">
+          <tr>
+            <th class="px-4 py-2 text-left">Contrato</th>
+            <th class="px-4 py-2 text-left">Contratista</th>
+            <th class="px-4 py-2 text-left">Firma</th>
+            <th class="px-4 py-2 text-right">Valor</th>
+            <th class="px-4 py-2 text-right">Actas</th>
+            <th class="px-4 py-2 text-right">Pagado</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in contratos %}
+          <tr class="border-b dark:border-base-800">
+            <td class="px-4 py-2">
+              <button type="button" class="text-primary-600 font-medium text-left"
+                      data-detalle
+                      data-tipo="siifweb"
+                      data-titulo="{{ c.tipo_contrato }} {{ c.nro_contrato }}"
+                      data-siifweb-tipo="{{ c.tipo_contrato }}"
+                      data-siifweb-numero="{{ c.nro_contrato }}"
+                      data-siifweb-contratista="{% if c.tercero %}{{ c.tercero.nombre|default:c.tercero.codigo }} ({{ c.tercero.codigo }}){% endif %}"
+                      data-siifweb-valor="${{ c.valor_contrato|default:0|floatformat:0|intcomma }}"
+                      data-siifweb-pagado="${{ c.pagado|default:0|floatformat:0|intcomma }}"
+                      data-siifweb-actas="{{ c.n_actas }}"
+                      data-siifweb-firma="{{ c.fecha_firma|date:'DATE_FORMAT'|default:'—' }}"
+                      data-siifweb-inicio="{{ c.fecha_inicio|date:'DATE_FORMAT'|default:'—' }}"
+                      data-siifweb-fin="{{ c.fecha_final|date:'DATE_FORMAT'|default:'—' }}"
+                      data-siifweb-interventor="{{ c.interventor|default:'—' }}"
+                      data-siifweb-dependencia="{{ c.dependencia.nombre|default:'—' }}"
+                      data-siifweb-descripcion="{{ c.descripcion|default:'—' }}"
+                      data-siifweb-actas-detalle="{{ c.actas_json }}"
+                      data-url-admin="{% url 'admin:siifweb_contrato_change' c.pk %}">
+                {{ c.tipo_contrato }} {{ c.nro_contrato }}</button>
+            </td>
+            <td class="px-4 py-2">{{ c.tercero.nombre|truncatechars:42 }}</td>
+            <td class="px-4 py-2">{{ c.fecha_firma|date:"DATE_FORMAT"|default:"—" }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ c.valor_contrato|default:0|floatformat:0|intcomma }}</td>
+            <td class="px-4 py-2 text-right">{{ c.n_actas }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ c.pagado|default:0|floatformat:0|intcomma }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6" class="px-4 py-5 text-center text-base-500">
+            Sin contratos: puede ser nomina, transferencias o resoluciones.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="bg-white border rounded-default shadow-xs dark:bg-base-900 dark:border-base-800">
+    <div class="border-b px-4 py-3 dark:border-base-800">
+      <h2 class="font-semibold text-base text-base-900 dark:text-base-100">Reservas ({{ reservas|length }})
+        {% include "siifweb/_ayuda.html" with etiqueta="Que es una reserva" texto="Lo que quedó comprometido con un RP pero sin obligar al cerrar la vigencia pasa como reserva a la vigencia siguiente, con cargo al CDP del año anterior. Lo que no se reserva ni se anula queda en riesgo de pasivo exigible." %}</h2>
+    </div>
+    <div class="overflow-auto" style="max-height:34rem">
+      <table class="w-full text-sm">
+        <thead class="border-b text-xs uppercase tracking-wider text-base-500 bg-white dark:bg-base-900 dark:border-base-800" style="position:sticky;top:0;z-index:1">
+          <tr>
+            <th class="px-4 py-2 text-left">Vigencia</th>
+            <th class="px-4 py-2 text-right">Número reserva</th>
+            <th class="px-4 py-2 text-right">Fecha reserva</th>
+            <th class="px-4 py-2 text-left">Beneficiario</th>
+            <th class="px-4 py-2 text-left">Objeto</th>
+            <th class="px-4 py-2 text-left">Acto administrativo</th>
+            <th class="px-4 py-2 text-right">Valor reserva definitivo</th>
+            <th class="px-4 py-2 text-right">Obligaciones</th>
+            <th class="px-4 py-2 text-right">Pagos</th>
+            <th class="px-4 py-2 text-right">Saldo reserva</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in reservas %}
+          <tr class="border-b dark:border-base-800">
+            <td class="px-4 py-2 font-medium">{{ r.vigencia }}</td>
+            <td class="px-4 py-2 text-right font-mono">
+              <button type="button" class="ver-detalle text-primary-600 font-medium"
+                      title="Ver CDP de origen, rubro y fuente"
+                      data-detalle
+                      data-tipo="reserva"
+                      data-titulo="Reserva {{ r.nro_reserva }}/{{ r.vigencia }}"
+                      data-reserva-beneficiario="{% if r.beneficiario %}{{ r.beneficiario.nombre|default:r.beneficiario.codigo }} ({{ r.beneficiario.codigo }}){% endif %}"
+                      data-reserva-fecha="{{ r.fecha_reserva|date:'DATE_FORMAT'|default:'—' }}"
+                      data-reserva-objeto="{{ r.objeto_reserva|default:'—' }}"
+                      data-reserva-acto="{{ r.acto_admon|default:'—' }}"
+                      data-reserva-definitivo="${{ r.definitivo|default:0|floatformat:0|intcomma }}"
+                      data-reserva-obligado="${{ r.obligado|default:0|floatformat:0|intcomma }}"
+                      data-reserva-pagado="${{ r.pagado|default:0|floatformat:0|intcomma }}"
+                      data-reserva-saldo="${{ r.saldo|default:0|floatformat:0|intcomma }}"
+                      data-reserva-lineas="{{ r.lineas_json }}"
+                      data-url-admin="{% url 'admin:siifweb_reserva_change' r.pk %}">
+                <span class="material-symbols-outlined" aria-hidden="true">visibility</span>{{ r.nro_reserva }}</button>
+            </td>
+            <td class="px-4 py-2 text-right font-mono">{{ r.fecha_reserva }}</td>
+            <td class="px-4 py-2">{{ r.beneficiario.nombre|default:"—"|truncatechars:38 }}</td>
+            <td class="px-4 py-2">{{ r.objeto_reserva|default:"—"|truncatechars:90 }}</td>
+            <td class="px-4 py-2">{{ r.acto_admon|default:"—" }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ r.definitivo|default:0|floatformat:0|intcomma }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ r.obligado|default:0|floatformat:0|intcomma }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ r.pagado|default:0|floatformat:0|intcomma }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ r.saldo|default:0|floatformat:0|intcomma }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="10" class="px-4 py-5 text-center text-base-500">Este proyecto no dejo reservas.</td></tr>
+          {% endfor %}
+        </tbody>
+        <tfoot class="font-medium">
+          <tr>
+            <td class="px-4 py-2">Total</td>
+            <td class="px-4 py-2"></td>
+            <td class="px-4 py-2"></td>
+            <td class="px-4 py-2"></td>
+            <td class="px-4 py-2"></td>
+            <td class="px-4 py-2"></td>
+            <td class="px-4 py-2 text-right font-mono">{{ reservas_total.definitivo|default:0|floatformat:0|intcomma }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ reservas_total.obligado|default:0|floatformat:0|intcomma }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ reservas_total.pagado|default:0|floatformat:0|intcomma }}</td>
+            <td class="px-4 py-2 text-right font-mono">{{ reservas_total.saldo|default:0|floatformat:0|intcomma }}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>

@@ -10,11 +10,11 @@ from io import BytesIO
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from django.urls import reverse
 from openpyxl import load_workbook
 
-from siifweb import reportes
+from siifweb import registro_reportes, reportes
 from siifweb.models import LineaEstrategica, MetaIndicador, ProgramacionMeta
 
 
@@ -68,6 +68,32 @@ class VigenciasQueNoSeOfrecen(Base):
         pagina = self.client.get(reverse("admin:siifweb_proyecto_reporte_proyectos"), {"vigencia": 1999})
         selector = next(f for f in pagina.context["filtros"] if f["tipo"] == "vigencias")
         self.assertEqual(selector["valor"], [])
+
+
+class ElRegistro(Base):
+    """Desde el 5/12/2026 cada reporte es una clase en el modulo de su app (siifweb/registro_reportes.py)."""
+
+    def test_las_direcciones_de_siempre(self):
+        esperadas = {
+            "financiero": "/admin/siifweb/proyecto/reporte-financiero/",
+            "plan": "/admin/siifweb/proyecto/reporte-plan-indicativo/",
+            "proyectos": "/admin/siifweb/proyecto/reporte-proyectos-programados/",
+            "regalias_fisico": "/admin/siifweb/proyecto/reporte-seguimiento-fisico-regalias/",
+            "regalias_indicadores": "/admin/siifweb/proyecto/reporte-indicadores-proyectos-regalias/",
+        }
+        self.assertEqual([c.clave for c in registro_reportes.clases()], list(esperadas))
+        for clave, url in esperadas.items():
+            with self.subTest(clave):
+                self.assertEqual(reverse(f"admin:siifweb_proyecto_reporte_{clave}"), url)
+
+    def test_un_reporte_se_prueba_sin_el_admin(self):
+        solicitud = RequestFactory().get("/", {"vigencia": ["1999", "x"], "bpin": "123, 456 789"})
+        solicitud.user = self.usuario
+        reporte = registro_reportes.ReporteFinanciero(solicitud)
+        self.assertTrue(reporte.permiso())
+        self.assertEqual(reporte.lista("bpin"), ["123", "456", "789"])
+        self.assertEqual(reporte.vigencias([2025, 2026]), [])
+        self.assertEqual(reporte.vigencias([1999]), [1999])
 
 
 class ElIndice(Base):

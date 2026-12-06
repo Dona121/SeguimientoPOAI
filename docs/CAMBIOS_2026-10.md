@@ -1873,3 +1873,31 @@ Pruebas: `test_entorno_y_urls.py` y `test_limite_de_ingreso.py` nuevas, y casos 
 seguimiento fisico de regalias y en los reportes.
 
 **La migracion 0040 crea una tabla: respaldo de Supabase antes de llevarla a `main`.**
+
+## 71. Revision de codigo: confirmaciones, plantillas, reportes, HSTS y CSP (5 y 6 de diciembre)
+
+Pedido del usuario: los puntos 24, 27 y 29 de la revision de codigo, y por ultimo el 10.
+
+- **Confirmacion antes de borrar con la ventana del sistema (24).** Borrar una evidencia o un seguimiento
+  fisico, un comentario o una observacion preguntaba con el `confirm()` del navegador (distinto en cada
+  navegador, con el nombre del sitio y "Aceptar"). Ahora es una ventana como las demas, con "Cancelar" y
+  "Borrar": un formulario con `data-confirmar="¿Borrar ...?"` pregunta antes de enviarse
+  (`static/js/confirmar.js`, cargado en todas las paginas con `UNFOLD["SCRIPTS"]`; estilos en
+  `admin_styles.css`).
+- **Las fichas en partes (29).** `ficha_proyecto.html` (1.268 lineas) y `ficha_meta.html` (859) llevaban dentro
+  sus estilos y su JavaScript, que el navegador volvia a bajar con cada ficha. Pasan a `static/css/` y
+  `static/js/`, y cada pestana o ventana a su plantilla (`ficha_proyecto/`, `ficha_meta/`). La ficha del
+  proyecto queda en 80 lineas y la de la meta en 189; la mas larga, la pestana de ejecucion, en 435. El
+  JavaScript de la meta recibe la meta, `?abrir=` y `?ver=` en los `data-*` de `#ficha-meta`. Sin cambios en
+  pantalla.
+- **Los reportes en clases (27).** Los cinco reportes eran diccionarios con funciones anonimas dentro de
+  `ProyectoAdmin`, incluidos los de regalias. Ahora cada uno es una clase en el modulo de su app
+  (`siifweb/registro_reportes.py`, `regalias/reporte_seguimiento.py` y `regalias/reporte_indicadores.py`), y el
+  admin arma con la lista `REPORTES` las URL, el indice y la pagina. Las direcciones no cambian.
+- **HSTS de un dia por defecto (10).** Antes apagado. El navegador recuerda que el sitio va solo por HTTPS.
+  Para subirlo a un año: `SECURE_HSTS_SECONDS=31536000` en Railway. Sin subdominios ni preload.
+- **CSP en modo solo reporte (10).** El navegador no bloquea nada: lo que iria contra la politica llega a
+  `/csp-reporte/` y queda una linea en el registro del servidor (`config/reporte_csp.py`). Se permiten las
+  fuentes de Google de `admin_styles.css`. En local, los avisos iniciales fueron los esperados: los scripts
+  dentro de las plantillas, los manejadores `onclick`/`onchange` y el `eval` de Alpine (unfold). Con esos
+  avisos se decide la politica obligatoria (`SECURE_CSP`).

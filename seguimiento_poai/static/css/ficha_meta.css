@@ -1,0 +1,66 @@
+/* Los estilos de la ficha de la meta (siifweb/ficha_meta.html). Hasta el 5/12/2026 iban dentro de la
+   plantilla y el navegador los volvia a bajar con cada ficha (revision de codigo). */
+
+.jerarquia { display: grid; grid-template-columns: 10.5rem minmax(0, 1fr); gap: .3rem 1rem; font-size: .875rem; }
+.jerarquia dt, .etiqueta-ficha { font-size: .6875rem; text-transform: uppercase; letter-spacing: .05em;
+                                 color: var(--color-base-500); }
+.jerarquia dt { padding-top: .15rem; }
+.jerarquia dd { margin: 0; color: var(--color-base-800); }
+.dark .jerarquia dd { color: var(--color-base-200); }
+@media (max-width: 640px) { .jerarquia { grid-template-columns: minmax(0, 1fr); gap: 0; }
+                            .jerarquia dd { margin-bottom: .4rem; } }
+.desplegar .material-symbols-outlined { font-size: 1.25rem; line-height: 1; transition: transform .15s ease; }
+.desplegar[aria-expanded="true"] .material-symbols-outlined { transform: rotate(90deg); }
+.subtabla { border: 1px solid rgba(0, 0, 0, .1); border-radius: .5rem; }
+.dark .subtabla { border-color: rgba(255, 255, 255, .12); }
+.subtabla tbody tr + tr td { border-top: 1px solid rgba(0, 0, 0, .06); }
+.dark .subtabla tbody tr + tr td { border-top-color: rgba(255, 255, 255, .08); }
+.metas-del-proyecto td { border-top: 1px solid rgba(0, 0, 0, .06); }
+.dark .metas-del-proyecto td { border-top-color: rgba(255, 255, 255, .08); }
+.metas-del-proyecto tr.actual td { font-weight: 600; color: var(--color-primary-700); }
+.ayuda { position: relative; display: inline-flex; vertical-align: middle; cursor: help; }
+.ayuda .globo { position: absolute; left: 0; top: 1.75rem; z-index: 40; width: 24rem; max-width: 78vw;
+                padding: .75rem 1rem; font-size: .8125rem; font-weight: 400; line-height: 1.5;
+                text-transform: none; visibility: hidden; opacity: 0; transition: opacity .12s ease; }
+.ayuda:hover .globo, .ayuda:focus-within .globo { visibility: visible; opacity: 1; }
+#nueva-observacion textarea { width: 100%; min-height: 4.5rem; border: 1px solid var(--color-divisor);
+                              border-radius: 6px; padding: .5rem .7rem; font-size: .875rem;
+                              background: #fff; color: var(--color-base-800); }
+#nueva-observacion textarea:focus { outline: 2px solid var(--color-primary-600); outline-offset: -1px;
+                                    border-color: transparent; }
+#nueva-observacion button { display: inline-flex; align-items: center; height: 2.25rem; padding: 0 .9rem;
+                            border-radius: 6px; font-size: .8125rem; font-weight: 600;
+                            background: var(--color-primary-600); color: #fff; }
+#nueva-observacion button:disabled { opacity: .6; }
+.form-modal .in { width: 100%; border: 1px solid var(--color-divisor); border-radius: 6px;
+                       padding: .5rem .7rem; font-size: .875rem; background: #fff; color: var(--color-base-800); }
+.form-modal .in:focus { outline: 2px solid var(--color-primary-600); outline-offset: -1px; border-color: transparent; }
+.form-modal .lbl { font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--color-base-500);
+                        font-weight: 600; margin-bottom: .35rem; display: block; }
+.form-modal .campos-programar { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.form-modal .campos-programar.hidden { display: none; }
+.form-modal .btn-programar { display: inline-flex; align-items: center; height: 2.25rem; padding: 0 1rem;
+                                  border-radius: 6px; font-size: .8125rem; font-weight: 600;
+                                  background: var(--color-primary-600); color: #fff; }
+.form-modal .btn-programar:disabled { opacity: .6; }
+#programar-aviso.error, #editar-aviso.error, #seguimiento-aviso.error { color: #b91c1c; }
+.form-modal fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.form-modal .municipios { display: grid; gap: .25rem .75rem; font-size: .8125rem;
+                               grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); }
+.form-modal .municipios input { accent-color: var(--color-primary-600); margin-right: .3rem; }
+.form-modal .filas-programar { display: flex; flex-direction: column; gap: .5rem; }
+.form-modal .fila-programar { display: grid; gap: .5rem; align-items: center;
+                                   grid-template-columns: minmax(0, 1fr) 6.5rem 8.5rem 2rem; }
+.form-modal .fila-programar.encabezado { font-size: .7rem; text-transform: uppercase;
+                                              letter-spacing: .06em; color: var(--color-base-500); }
+.form-modal .quitar { color: var(--color-base-500); }
+.form-modal .quitar:disabled { visibility: hidden; }
+.form-modal .agregar { display: inline-flex; align-items: center; gap: .3rem; margin-top: .5rem;
+                            font-size: .8125rem; font-weight: 600; color: var(--color-primary-700); }
+.form-modal .material-symbols-outlined { font-size: 1.1rem; line-height: 1; }
+/* sm:grid-cols-3 no viene en el CSS de unfold */
+#modal-detalle .datos { display: grid; gap: .5rem; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
+#modal-detalle .celda { border: 1px solid rgba(0, 0, 0, .16); border-radius: .5rem; padding: .75rem 1rem; }
+.dark #modal-detalle .celda { border-color: rgba(255, 255, 255, .14); }
+#modal-detalle .celda .etiqueta { font-size: .6875rem; text-transform: uppercase; letter-spacing: .05em; opacity: .75; }
+#modal-detalle .celda .dato { margin-top: .25rem; }

@@ -17,6 +17,7 @@ import tempfile
 from dotenv import dotenv_values
 from django.urls import reverse_lazy
 from django.templatetags.static import static
+from django.utils.csp import CSP
 from django.utils.translation import gettext_lazy as _
 import dj_database_url
 
@@ -67,9 +68,12 @@ if not DEBUG:
     # En produccion todo por HTTPS (Railway ya sirve TLS; con el proxy header
     # de arriba, Django reconoce la conexion segura y redirige el resto).
     SECURE_SSL_REDIRECT = True
-    # HSTS: opcional. Actívalo (p. ej. 31536000) cuando tengas un dominio estable;
-    # es dificil de revertir, por eso arranca apagado.
-    SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "0"))
+    # HSTS: el navegador recuerda que el sitio solo se abre por HTTPS y no intenta la primera conexion sin
+    # cifrar. Hasta el 5/12/2026 arrancaba apagado; desde entonces un dia por defecto (revision de codigo).
+    # Si el sitio alguna vez perdiera HTTPS, quien ya entro no lo abre hasta que venza: por eso se empieza
+    # con un dia y se sube (31536000, un año) con la variable SECURE_HSTS_SECONDS en Railway. Sin
+    # subdominios ni preload: el dominio de Railway no es nuestro.
+    SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "86400"))
 
 
 # Application definition
@@ -104,7 +108,27 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'django.middleware.csp.ContentSecurityPolicyMiddleware',
 ]
+
+# CSP (revision de codigo, 5/12/2026): de donde puede la pagina ejecutar scripts y cargar recursos. Por ahora
+# solo en modo reporte: el navegador no bloquea nada y avisa a /csp-reporte/ lo que iria contra la politica
+# (config/reporte_csp.py). Los scripts dentro de las plantillas, los onclick y el eval de Alpine (unfold) la
+# incumplen hoy; cuando los avisos esten resueltos o aceptados, la politica pasa a SECURE_CSP (obligatoria).
+SECURE_CSP_REPORT_ONLY = {
+    "default-src": [CSP.SELF],
+    "script-src": [CSP.SELF],
+    # Las fuentes de Google que carga admin_styles.css (Open Sans, Roboto, Montserrat)
+    "style-src": [CSP.SELF, CSP.UNSAFE_INLINE, "https://fonts.googleapis.com"],
+    "img-src": [CSP.SELF, "data:"],
+    "font-src": [CSP.SELF, "data:", "https://fonts.gstatic.com"],
+    "connect-src": [CSP.SELF],
+    "object-src": [CSP.NONE],
+    "base-uri": [CSP.SELF],
+    "form-action": [CSP.SELF],
+    "frame-ancestors": [CSP.NONE],
+    "report-uri": "/csp-reporte/",
+}
 
 ROOT_URLCONF = 'config.urls'
 
@@ -307,6 +331,10 @@ UNFOLD = {
     "SHOW_BACK_BUTTON": False,
     "STYLES": [
         _static("css/admin_styles.css"),
+    ],
+    # La confirmacion antes de borrar, en todas las paginas (revision de codigo, 5/12/2026)
+    "SCRIPTS": [
+        _static("js/confirmar.js"),
     ],
     # Con el limite de intentos de ingreso (siifweb/ingreso.py, revision de codigo 5/12/2026)
     "LOGIN": {"form": "siifweb.ingreso.FormularioDeIngreso"},

@@ -1,0 +1,40 @@
+{# La plantilla del formulario de seguimiento del proyecto en esta meta. Parte de ficha_meta.html desde el 5/12/2026 #}
+{% load humanize %}
+  {% if seguimiento %}
+  {# El seguimiento de esta meta para el proyecto del modal; solo las vigencias con el reporte abierto #}
+  <template id="seguimiento-plantilla">
+    <form class="form-modal flex flex-col" style="gap:1rem" data-url="{{ seguimiento.url }}">
+      {% csrf_token %}
+      <input type="hidden" name="proyecto" value="">
+      <div class="text-sm text-base-500">Meta {{ meta.codigo }}</div>
+      <div class="campos-programar">
+        <div>
+          <label class="lbl" for="seguimiento-vigencia">Vigencia</label>
+          <select name="vigencia" id="seguimiento-vigencia" class="in">
+            {% for v in seguimiento.vigencias %}<option value="{{ v }}">{{ v }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="lbl" for="seguimiento-mes">Mes</label>
+          <select name="mes" id="seguimiento-mes" class="in">
+            {% for n, nombre in seguimiento.meses %}<option value="{{ n }}"{% if n == seguimiento.mes_actual %} selected{% endif %}>{{ nombre }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="lbl" for="seguimiento-valor">Valor del mes (no el acumulado)</label>
+          <input type="text" name="valor" id="seguimiento-valor" class="in" inputmode="decimal" required
+                 placeholder="Ej. 1,5">
+        </div>
+        <div style="grid-column:1/-1">
+          <label class="lbl" for="seguimiento-observacion">Observación (opcional)</label>
+          <textarea name="observacion" id="seguimiento-observacion" class="in" rows="2"></textarea>
+        </div>
+      </div>
+      <div id="seguimiento-aviso" class="text-sm" role="alert"></div>
+      <div class="flex flex-wrap items-center" style="gap:.75rem">
+        <button type="submit" class="btn-programar">Guardar seguimiento</button>
+        <button type="button" class="text-sm font-medium text-base-500" data-cancelar-edicion>Cancelar</button>
+      </div>
+    </form>
+  </template>
+  {% endif %}

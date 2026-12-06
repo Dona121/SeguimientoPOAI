@@ -1,0 +1,54 @@
+{# La plantilla del formulario para editar el proyecto sin salir de la ficha. Parte de ficha_meta.html desde el 5/12/2026 #}
+{% load humanize %}
+  {% if editar %}
+  {# Editar el proyecto sin salir de la ficha; el modal lo llena con los datos del enlace #}
+  <template id="editar-plantilla">
+    <form id="form-editar" class="form-modal flex flex-col" style="gap:1rem">
+      {% csrf_token %}
+      <div class="campos-programar">
+        <div>
+          <label class="lbl" for="editar-bpin">BPIN</label>
+          <input type="text" name="bpin" id="editar-bpin" class="in" inputmode="numeric" maxlength="20"
+                 placeholder="Vacío si no tiene">
+        </div>
+        <div>
+          <label class="lbl" for="editar-banco">Tipo de banco</label>
+          <select name="tipo_banco" id="editar-banco" class="in">
+            <option value="">Sin tipo</option>
+            {% for t in catalogos.tipos_banco %}<option value="{{ t.pk }}">{{ t }}</option>{% endfor %}
+          </select>
+        </div>
+        <div style="grid-column:1/-1">
+          <label class="lbl" for="editar-nombre">Nombre del proyecto</label>
+          <textarea name="nombre" id="editar-nombre" class="in" rows="3" required></textarea>
+        </div>
+        <fieldset style="grid-column:1/-1">
+          <legend class="lbl">Municipios</legend>
+          <div class="municipios">
+            {% for m in catalogos.municipios %}
+            <label><input type="checkbox" name="municipios" value="{{ m.pk }}"> {{ m }}</label>
+            {% endfor %}
+          </div>
+        </fieldset>
+      </div>
+      {% if editar.programaciones %}
+      <input type="hidden" name="programaciones" value="1">
+      <fieldset>
+        <legend class="lbl">Programación</legend>
+        <div class="filas-programar" data-filas>
+          <div class="fila-programar encabezado">
+            <span>Meta</span><span>Vigencia</span><span>Meta de la vigencia</span><span></span>
+          </div>
+        </div>
+        <button type="button" class="agregar" data-agregar-fila>
+          <i class="material-symbols-outlined">add</i> Agregar otra meta</button>
+      </fieldset>
+      {% endif %}
+      <div id="editar-aviso" class="text-sm" role="alert"></div>
+      <div class="flex flex-wrap items-center" style="gap:.75rem">
+        <button type="submit" class="btn-programar">Guardar cambios</button>
+        <button type="button" class="text-sm font-medium text-base-500" data-cancelar-edicion>Cancelar</button>
+      </div>
+    </form>
+  </template>
+  {% endif %}

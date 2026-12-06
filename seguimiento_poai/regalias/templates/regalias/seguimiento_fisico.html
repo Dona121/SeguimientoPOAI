@@ -235,7 +235,7 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
                 <div class="quien">{{ e.usuario|default:"Sin usuario" }} - {{ e.fecha_creacion|date:"d/m/Y" }}</div>
               </div>
               {% if puede.borrar_evidencia and s.modificable %}
-              <form method="post" onsubmit="return confirm('¿Borrar la evidencia {{ e.nombre_archivo|escapejs }}?');">{% csrf_token %}
+              <form method="post" data-confirmar="¿Borrar la evidencia {{ e.nombre_archivo }}?">{% csrf_token %}
                 <input type="hidden" name="accion" value="borrar_evidencia"><input type="hidden" name="id" value="{{ e.pk }}">
                 <button type="submit" class="quitar" title="Borrar la evidencia" aria-label="Borrar la evidencia">
                   <span class="material-symbols-outlined">delete</span></button>
@@ -277,7 +277,7 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
             {% if s.lista_evidencias %}
             <p class="nota">Para borrar el seguimiento, borre antes sus evidencias.</p>
             {% else %}
-            <form method="post" onsubmit="return confirm('¿Borrar el seguimiento de {{ s.nombre }}?');">{% csrf_token %}
+            <form method="post" data-confirmar="¿Borrar el seguimiento de {{ s.nombre }}?">{% csrf_token %}
               <input type="hidden" name="accion" value="borrar"><input type="hidden" name="id" value="{{ s.pk }}">
               <button type="submit" class="boton gris">Borrar el seguimiento</button>
             </form>

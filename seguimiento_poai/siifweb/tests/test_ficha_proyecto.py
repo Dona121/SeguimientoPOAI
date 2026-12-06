@@ -3,12 +3,20 @@
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.contrib.staticfiles import finders
 from django.test import TestCase
 from django.urls import reverse
 
 from siifweb.models import BpinProceso, ContratoSecop, ProcesoSecop
 
 from .fabricas import cadena, carga_secop, contrato_siifweb, fila, proyecto, sin_contrato
+
+
+
+def estilos_de_la_ficha():
+    """Desde el 5/12/2026 los estilos de la ficha estan en un archivo aparte (revision de codigo)."""
+    with open(finders.find("css/ficha_proyecto.css"), encoding="utf-8") as archivo:
+        return archivo.read()
 
 
 class FichaBase(TestCase):
@@ -219,10 +227,11 @@ class PanelSiifweb(FichaBase):
         html = self.html(self.client.get(self.url(self.proy, "siifweb")))
         self.assertNotIn("por fecha de disponibilidad", html)
         self.assertIn("Descargar Excel", html)
-        estilo = html.split(".btn-pdf {", 1)[1].split("}", 1)[0]
+        css = estilos_de_la_ficha()
+        estilo = css.split(".btn-pdf {", 1)[1].split("}", 1)[0]
         self.assertIn("color: var(--color-base-500)", estilo)
         self.assertNotIn("primary", estilo)
-        self.assertIn(".btn-pdf:hover { color: var(--color-base-500); background: none; }", html)
+        self.assertIn(".btn-pdf:hover { color: var(--color-base-500); background: none; }", css)
 
     def test_el_objeto_del_registro_del_rp_se_muestra(self):
         html = self.html(self.client.get(self.url(self.proy, "siifweb")))
@@ -445,7 +454,8 @@ class Plantilla(FichaBase):
                 html = self.html(self.client.get(self.url(self.proy, panel)))
                 self.assertEqual(html.count('id="modal-detalle"'), 1)
                 self.assertEqual(html.count('id="modal-detalle-cuerpo"'), 1)
-                self.assertIn("#modal-detalle .celda", html)      # los estilos de las celdas
+                self.assertIn("css/ficha_proyecto.css", html)   # los estilos de las celdas, desde el 5/12/2026 aparte
+                self.assertIn("#modal-detalle .celda", estilos_de_la_ficha())
 
     def test_cada_panel_alimenta_el_modal_con_sus_datos(self):
         secop = self.html(self.client.get(self.url(self.proy, "secop")))

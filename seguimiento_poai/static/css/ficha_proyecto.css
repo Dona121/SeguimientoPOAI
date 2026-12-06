@@ -1,0 +1,143 @@
+/* Los estilos de la ficha del proyecto (siifweb/ficha_proyecto.html). Hasta el 5/12/2026 iban dentro de la
+   plantilla y el navegador los volvia a bajar con cada ficha (revision de codigo). */
+
+/* Pestana Formulacion PIIP */
+/* Datos generales: el campo a la izquierda, sombreado, y su valor */
+.datos-piip th { width: 14rem; text-align: left; vertical-align: top; font-weight: 500;
+                 padding: .5rem 1rem; background: rgba(0, 0, 0, .03); white-space: nowrap; }
+.datos-piip td { padding: .5rem 1rem; }
+.datos-piip tr + tr th, .datos-piip tr + tr td { border-top: 1px solid rgba(0, 0, 0, .08); }
+.dark .datos-piip th { background: rgba(255, 255, 255, .04); }
+.dark .datos-piip tr + tr th, .dark .datos-piip tr + tr td { border-top-color: rgba(255, 255, 255, .08); }
+.indicadores-piip th, .indicadores-piip td { padding: .5rem .75rem; text-align: left; }
+.indicadores-piip th { white-space: nowrap; }
+.indicadores-piip .num { text-align: right; white-space: nowrap; }
+.indicadores-piip .largo { min-width: 14rem; }
+/* Los grupos del encabezado y la parte del plan, sombreada para distinguirla del PIIP */
+.indicadores-piip .grupos th { text-align: center; border-bottom: 1px solid rgba(0, 0, 0, .08); }
+/* El nombre del producto abre una ventana con sus descripciones por version (29/11/2026). La
+   ventana es un <dialog>: margin:auto la centra (los estilos de unfold le quitan el margen) */
+.indicadores-piip .con-descripcion { text-align: left; cursor: pointer; text-decoration: underline dotted;
+                                     text-underline-offset: 3px; }
+.desc-modal { margin: auto; overflow: hidden; width: calc(100% - 2rem); max-width: 44rem; max-height: 85vh; padding: 0;
+              border: 1px solid var(--color-divisor); border-radius: 8px; background: #fff;
+              color: var(--color-base-900); box-shadow: 0 10px 30px rgba(0, 0, 0, .2); text-align: left; }
+.dark .desc-modal { background: var(--color-base-900); border-color: var(--color-base-800); color: var(--color-base-100); }
+.desc-modal::backdrop { background: rgba(0, 0, 0, .5); }
+.desc-modal .marco { max-height: 85vh; overflow-y: auto; }
+.desc-modal .cabeza { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem;
+                      padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--color-divisor); }
+.dark .desc-modal .cabeza { border-color: var(--color-base-800); }
+.desc-modal .fuente, .desc-modal .etiqueta { font-size: .6875rem; color: var(--color-base-500); text-transform: uppercase;
+                                             letter-spacing: .05em; }
+.desc-modal h2 { font-size: 1.125rem; font-weight: 600 !important; margin-top: .25rem; }
+.desc-modal .sub { font-size: .875rem; color: var(--color-base-500); margin-top: .25rem; }
+.desc-modal .cerrar { color: var(--color-base-500); flex: none; }
+.desc-modal .cuerpo { display: flex; flex-direction: column; gap: .75rem; padding: 1.5rem; }
+.desc-modal .celda { border: 1px solid rgba(0, 0, 0, .16); border-radius: .5rem; padding: .75rem 1rem; }
+.dark .desc-modal .celda { border-color: rgba(255, 255, 255, .14); }
+.desc-modal .dato { font-size: .875rem; margin-top: .25rem; line-height: 1.5; white-space: pre-line; }
+/* El codigo del plan, en negrilla y sin fondo. Con !important: static/css/admin_styles.css
+   fuerza peso 400 en td y th */
+.indicadores-piip .plan { font-weight: 600 !important; }
+.indicadores-piip tbody tr:nth-child(even) td { background: rgba(0, 0, 0, .02); }
+.dark .indicadores-piip tbody tr:nth-child(even) td { background: rgba(255, 255, 255, .03); }
+
+/* Pestana Ejecucion y la ventana del detalle */
+/* Cada dato en su celda: borde negro ligero, esquinas curvadas y aire adentro.
+   El color del borde va en rgba y no en una clase de Tailwind para que funcione
+   igual en claro y en oscuro sin depender de la hoja compilada de unfold. */
+#modal-detalle .celda {
+  border: 1px solid rgba(0, 0, 0, .16);
+  border-radius: .5rem;
+  padding: .75rem 1rem;
+}
+.dark #modal-detalle .celda { border-color: rgba(255, 255, 255, .14); }
+#modal-detalle .celda.destacada { background: rgba(0, 0, 0, .03); }
+.dark #modal-detalle .celda.destacada { background: rgba(255, 255, 255, .04); }
+#modal-detalle .celda .etiqueta {
+  font-size: .6875rem;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  opacity: .75;
+}
+#modal-detalle .celda .dato { margin-top: .25rem; }
+/* El boton de la reserva lleva un ojo: que se note que abre el detalle */
+.ver-detalle { display: inline-flex; align-items: center; gap: .25rem; }
+.ver-detalle .material-symbols-outlined { font-size: 1rem; line-height: 1; }
+/* Las lineas de la reserva: encabezado sombreado, filas alternas y total al pie */
+#modal-detalle .lineas { border: 1px solid rgba(0, 0, 0, .16); border-radius: .5rem; overflow-x: auto; }
+.dark #modal-detalle .lineas { border-color: rgba(255, 255, 255, .14); }
+#modal-detalle .lineas table { width: 100%; border-collapse: collapse; font-size: .8125rem; }
+#modal-detalle .lineas th { background: rgba(0, 0, 0, .04); font-size: .6875rem; font-weight: 600;
+                            text-transform: uppercase; letter-spacing: .05em; white-space: nowrap;
+                            padding: .5rem .75rem; text-align: left; }
+#modal-detalle .lineas td { padding: .5rem .75rem; vertical-align: top;
+                            border-top: 1px solid rgba(0, 0, 0, .08); }
+#modal-detalle .lineas tbody tr:nth-child(even) td { background: rgba(0, 0, 0, .02); }
+#modal-detalle .lineas .num { text-align: right; white-space: nowrap;
+                              font-variant-numeric: tabular-nums; font-family: ui-monospace, monospace; }
+#modal-detalle .lineas .codigo { font-family: ui-monospace, monospace; white-space: nowrap; }
+#modal-detalle .lineas .nombre { font-size: .75rem; opacity: .7; margin-top: .125rem; }
+#modal-detalle .lineas tfoot td { font-weight: 600; border-top: 2px solid rgba(0, 0, 0, .16); }
+#modal-detalle .lineas .fecha { white-space: nowrap; }
+#modal-detalle .lineas .concepto { font-size: .75rem; min-width: 14rem; }
+.dark #modal-detalle .lineas th, .dark #modal-detalle .lineas tbody tr:nth-child(even) td {
+  background: rgba(255, 255, 255, .04); }
+.dark #modal-detalle .lineas td { border-top-color: rgba(255, 255, 255, .08); }
+
+/* Ayuda al lado del titulo: se abre al pasar el mouse o al llegar con el tabulador.
+   Solo lleva posicion y tamano; el fondo y el borde son las clases de la tarjeta,
+   para que siga el tema claro/oscuro sin repetir colores. */
+.ayuda { position: relative; display: inline-flex; vertical-align: middle; cursor: help; }
+.ayuda .globo {
+  position: absolute;
+  left: 0;
+  top: 1.75rem;
+  z-index: 40;
+  width: 24rem;
+  max-width: 78vw;
+  padding: .75rem 1rem;
+  font-size: .8125rem;
+  font-weight: 400;
+  line-height: 1.5;
+  text-transform: none;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity .12s ease;
+}
+.ayuda:hover .globo, .ayuda:focus-within .globo { visibility: visible; opacity: 1; }
+
+/* Filtro de fechas. Campos, boton y textos comparten una altura fija para que
+   queden en la misma linea. El tamano del icono va aqui: en unfold "text-base" es
+   un color, no un tamano, y el icono quedaba en los 24px de Material Symbols. */
+/* La alineacion tambien va aqui: "items-end" no viene en el CSS compilado de unfold */
+#filtro-fechas { --alto: 2.25rem; display: flex; flex-wrap: wrap; align-items: flex-end;
+                 gap: .75rem; }
+#filtro-fechas .in { height: var(--alto); border: 1px solid var(--color-divisor);
+                     border-radius: 6px; padding: 0 .7rem; font-size: .875rem;
+                     background: #fff; color: var(--color-base-800); }
+#filtro-fechas .in:focus { outline: 2px solid var(--color-primary-600); outline-offset: -1px;
+                           border-color: transparent; }
+#filtro-fechas .lbl { font-size: .7rem; text-transform: uppercase; letter-spacing: .06em;
+                      color: var(--color-base-500); font-weight: 600; margin-bottom: .35rem;
+                      display: block; }
+#filtro-fechas .btn-verde { height: var(--alto); display: inline-flex; align-items: center;
+                            gap: .35rem; padding: 0 .9rem; border-radius: 6px;
+                            font-size: .8125rem; font-weight: 600; line-height: 1;
+                            background: var(--color-primary-600); color: #fff; }
+#filtro-fechas .btn-verde:hover { background: var(--color-primary-700); }
+#filtro-fechas .material-symbols-outlined { font-size: 1.05rem; line-height: 1; }
+/* Descarga en Excel y PDF de cada tabla, a la derecha de su titulo; lleva el filtro aplicado */
+.titulo-tabla { display: flex; align-items: center; justify-content: space-between;
+                gap: .75rem; flex-wrap: wrap; }
+/* En gris y sin cambio al pasar el mouse (pedido del usuario, 2/12/2026) */
+.btn-pdf { display: inline-flex; align-items: center; gap: .3rem; height: 2rem;
+           padding: 0 .75rem; border-radius: 6px; font-size: .8125rem; font-weight: 600;
+           line-height: 1; border: 1px solid var(--color-base-300);
+           color: var(--color-base-500); white-space: nowrap; }
+.btn-pdf:hover { color: var(--color-base-500); background: none; }
+.btn-pdf .material-symbols-outlined { font-size: 1.05rem; line-height: 1; }
+.descargas { display: inline-flex; gap: .5rem; flex-wrap: wrap; }
+#filtro-fechas .nota { height: var(--alto); display: inline-flex; align-items: center;
+                       font-size: .8125rem; }

@@ -8,8 +8,12 @@ si el indicador es el principal del producto (Si) o uno secundario (No).
 Como el de seguimiento fisico (reporte_seguimiento): solo las hojas de la matriz que el usuario ve, y en
 Excel como rango, sin formato de tabla.
 """
+from django.utils.functional import cached_property
+
+from siifweb import registro_reportes
+
 from .models import ProgramacionIndicadorRegalias
-from .reporte_seguimiento import ACUMULACION
+from .reporte_seguimiento import ACUMULACION, clasificaciones_visibles, opciones_de_clasificacion, responsables
 
 G = "Indicadores"
 COLUMNAS = [
@@ -55,3 +59,33 @@ def construir(clasificaciones, bpines=None, nombre=None, entidad=None, clasifica
             "tipo_acumulacion": ACUMULACION[p.acumula], "meta_total": p.meta_total,
         })
     return filas
+
+
+class Reporte(registro_reportes.Reporte):
+    """En la pagina Reportes (siifweb/registro_reportes.py). Como el de seguimiento fisico: solo las hojas que el
+    usuario ve y en rango de Excel. El archivo lleva la hora de la descarga (pedido del usuario, 5/12/2026)."""
+    clave, ruta, titulo, archivo = ("regalias_indicadores", "indicadores-proyectos-regalias",
+                                    "Indicadores proyectos regalías", "indicadores_proyectos_regalias")
+    archivo_con_hora = True
+    excel = {"hoja": "Indicadores", "como_tabla": False, "anchos_col": ANCHOS}
+
+    @cached_property
+    def hojas(self):
+        return clasificaciones_visibles(self.usuario)
+
+    def permiso(self):
+        return bool(self.hojas) and self.usuario.has_perm("regalias.view_programacionindicadorregalias")
+
+    def filtros(self):
+        return [
+            self.opciones("clasificacion", "Clasificación", opciones_de_clasificacion(self.hojas)),
+            self.opciones("entidad", "Responsable", responsables()),
+            *self.bpin_y_nombre(),
+        ]
+
+    def columnas(self):
+        return COLUMNAS
+
+    def construir(self):
+        return construir(self.hojas, bpines=self.lista("bpin"), nombre=self.nombre(), entidad=self.entero("entidad"),
+                         clasificacion=self.entero("clasificacion"))

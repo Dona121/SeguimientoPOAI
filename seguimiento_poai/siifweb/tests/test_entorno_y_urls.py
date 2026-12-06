@@ -48,3 +48,59 @@ class LaHojaDeEstilos(SimpleTestCase):
         url = settings.UNFOLD["STYLES"][0](RequestFactory().get("/"))
         self.assertTrue(url.endswith("css/admin_styles.css"))
         self.assertNotIn("?v=", url)
+
+
+class LaConfirmacionAntesDeBorrar(TestCase):
+    """La ventana del sistema y no el confirm() del navegador (static/js/confirmar.js, revision de codigo
+    5/12/2026)."""
+
+    def test_ninguna_plantilla_usa_el_confirm_del_navegador(self):
+        from pathlib import Path
+        plantillas = list(Path(settings.BASE_DIR).glob("*/templates/**/*.html"))
+        self.assertTrue(plantillas)
+        for ruta in plantillas:
+            with self.subTest(ruta.name):
+                self.assertNotIn("confirm(", ruta.read_text(encoding="utf-8"))
+
+    def test_el_script_esta_en_las_paginas_del_admin(self):
+        from django.contrib.auth import get_user_model
+        from django.contrib.staticfiles import finders
+        self.assertIsNotNone(finders.find("js/confirmar.js"))
+        self.client.force_login(get_user_model().objects.create_superuser("admin", "a@b.co", "clave"))
+        self.assertContains(self.client.get(reverse("admin:index"), secure=True), "js/confirmar.js")
+
+
+class HstsYCsp(TestCase):
+    """Revision de codigo (5/12/2026): HSTS de un dia por defecto y la CSP en modo solo reporte."""
+
+    def test_hsts_de_un_dia_sin_subdominios(self):
+        """Solo sin DEBUG (produccion); las pruebas corren con DEBUG, asi que se lee de settings.py."""
+        import inspect
+
+        import config.settings as modulo
+        fuente = inspect.getsource(modulo)
+        self.assertIn('SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "86400"))', fuente)
+        self.assertNotIn("SECURE_HSTS_INCLUDE_SUBDOMAINS", fuente)
+        self.assertNotIn("SECURE_HSTS_PRELOAD", fuente)
+
+    def test_la_csp_solo_reporta(self):
+        respuesta = self.client.get(reverse("admin:login"), secure=True)
+        self.assertNotIn("Content-Security-Policy", respuesta)
+        politica = respuesta["Content-Security-Policy-Report-Only"]
+        self.assertIn("script-src 'self'", politica)
+        self.assertIn("report-uri /csp-reporte/", politica)
+
+    def test_el_aviso_queda_en_el_registro(self):
+        import json
+        aviso = {"csp-report": {"document-uri": "https://sitio/admin/", "effective-directive": "script-src-elem",
+                                "blocked-uri": "inline", "source-file": "https://sitio/admin/", "line-number": 12}}
+        with self.assertLogs("siifweb.csp", "WARNING") as registro:
+            respuesta = self.client.post("/csp-reporte/", json.dumps(aviso), content_type="application/csp-report",
+                                         secure=True)
+        self.assertEqual(respuesta.status_code, 204)
+        self.assertIn("script-src-elem bloquearia inline en https://sitio/admin/", registro.output[0])
+
+    def test_un_aviso_que_no_es_json_no_rompe(self):
+        respuesta = self.client.post("/csp-reporte/", "no es json", content_type="text/plain", secure=True)
+        self.assertEqual(respuesta.status_code, 204)
+        self.assertEqual(self.client.get("/csp-reporte/", secure=True).status_code, 405)

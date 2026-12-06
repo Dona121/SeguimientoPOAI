@@ -717,8 +717,10 @@ no se trajeron de SUTEC (meta agrupada, serie, linea base, unidades de medida, a
 fuente, meta del indicador de resultado, tipo de acumulacion, observaciones) y la
 Ejecucion por ano, que `tblProyectos` ya no tenia.
 
-Cada reporte se define en `ProyectoAdmin._reportes` (filtros, columnas, constructor y
-permiso) y comparte la plantilla `reporte.html`; los constructores estan en
+Cada reporte es una clase en el modulo de su app (filtros, columnas, constructor y permiso;
+desde el 5/12/2026, `siifweb/registro_reportes.py` con la lista `REPORTES`, y en regalias
+`reporte_seguimiento.Reporte` y `reporte_indicadores.Reporte`). El admin arma con esa lista las
+URL, el indice y la pagina, y todos comparten la plantilla `reporte.html`; los constructores estan en
 `siifweb/reportes.py` (`construir`, `construir_plan`, `construir_proyectos`) y el Excel sale
 de `a_excel`, que sirve para cualquier juego de columnas. Desde el 28/11 sale sin formato
 (`con_formato=False`): una Tabla de Excel con su estilo, encabezados en la fila 1 y sin
@@ -1067,10 +1069,19 @@ Se prueba en `convocatorias/tests/test_convocatorias.py`.
 - `siifweb/tablero.py` — el Avance financiero: agregacion por dependencia y por proyecto
 - `siifweb/pdf_ficha.py` — el PDF de cada tabla de la ficha (ReportLab)
 - `siifweb/fuentes/` — Carlito (regular y negrilla) con su licencia OFL, para el PDF
-- `siifweb/reportes.py` — los tres reportes y su Excel; `templates/siifweb/reportes.html` (el
-  indice) y `reporte.html` (la pagina de cada uno)
+- `siifweb/reportes.py` — los reportes de SIIFWEB y del plan y su Excel; `registro_reportes.py`
+  (la lista de reportes de la pagina Reportes); `templates/siifweb/reportes.html` (el indice) y
+  `reporte.html` (la pagina de cada uno)
 - `siifweb/templates/siifweb/ficha_meta.html` — la ficha de la meta, con
-  `_proyecto_programado.html` (el enlace que abre el modal del proyecto)
+  `_proyecto_programado.html` (el enlace que abre el modal del proyecto); desde el 5/12/2026 sus
+  ventanas estan en `ficha_meta/` y sus estilos y su JavaScript en `static/css/ficha_meta.css` y
+  `static/js/ficha_meta.js`
+- `siifweb/templates/siifweb/ficha_proyecto.html` — la ficha del proyecto; desde el 5/12/2026 cada
+  pestana y la ventana del detalle en `ficha_proyecto/`, y sus estilos y su JavaScript en
+  `static/css/ficha_proyecto.css` y `static/js/ficha_proyecto.js`
+- `static/js/confirmar.js` — la ventana de confirmacion antes de borrar (formularios con
+  `data-confirmar`), en todas las paginas
+- `config/reporte_csp.py` — los avisos de la CSP en modo solo reporte (`/csp-reporte/`)
 - `siifweb/migrations/0011` a `0017` — metas del plan (SUTEC), programacion de proyectos (Access),
   los ajustes posteriores del Access y los datos del catalogo de productos MGA
 - `../modelos-metas/` (fuera de git) — el plan de la integracion, los generadores de la

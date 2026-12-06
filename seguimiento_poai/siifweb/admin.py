@@ -1090,159 +1090,14 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
     # -----------------------------------------------------------------------
     # Reportes: un indice y los reportes, cada uno con su pagina y su Excel
     # -----------------------------------------------------------------------
-    # Cada reporte se define por sus filtros, sus columnas y su constructor (reportes.py),
-    # y comparte la pagina (_pagina_reporte). Como la ficha: admin_view() solo exige ser
-    # staff, asi que el permiso se revisa dentro.
+    # Cada reporte es una clase en el modulo de su app, con sus filtros, sus columnas y su constructor
+    # (siifweb/registro_reportes.py, desde el 5/12/2026), y comparte la pagina (_pagina_reporte). Como la
+    # ficha: admin_view() solo exige ser staff, asi que el permiso se revisa dentro.
 
     def _reportes(self, request):
-        """Los reportes, con lo que necesita su pagina. Solo los que el usuario abre."""
-        from regalias import reporte_indicadores, reporte_seguimiento
-
-        from . import reportes
-
-        def lista(nombre):
-            return [x.strip() for x in request.GET.get(nombre, "").replace(",", " ").split() if x.strip()]
-
-        def entero(nombre):
-            valor = request.GET.get(nombre, "")
-            return int(valor) if valor.isdecimal() else None
-
-        def vigencias(disponibles):
-            # Solo las que el selector ofrece: una que no esta (un enlace viejo, ?vigencia=2019 sin CDP de
-            # 2019) filtraba el reporte mientras el selector decia "Todas" (revision de codigo, 5/12/2026)
-            return [int(x) for x in request.GET.getlist("vigencia") if x.isdecimal() and int(x) in disponibles]
-
-        def de_los_cdp():
-            return sorted(Cdp.objects.values_list("vigencia", flat=True).distinct())
-
-        def de_la_programacion_de_metas():
-            # order_by() vacio: el orden por defecto incluye meta__codigo y con el el distinct repetiria
-            # cada ano una vez por meta
-            return sorted(v for v in ProgramacionMeta.objects.order_by().values_list("vigencia", flat=True)
-                          .distinct() if v)
-
-        def del_sistema():
-            return [v for v, _ in listado_vigencias()]
-
-        def texto(nombre, etiqueta, ayuda):
-            return {"tipo": "texto", "nombre": nombre, "etiqueta": etiqueta, "ayuda": ayuda,
-                    "valor": request.GET.get(nombre, "")}
-
-        def opciones(nombre, etiqueta, queryset):
-            return {"tipo": "lista", "nombre": nombre, "etiqueta": etiqueta,
-                    "valor": entero(nombre), "opciones": [(o.pk, str(o)) for o in queryset]}
-
-        def selector_de_vigencias(disponibles, etiqueta="Vigencia"):
-            # Desplegable con casillas, varias a la vez (pedido del usuario, 2/12/2026)
-            elegidas = set(vigencias(disponibles))
-            return {"tipo": "vigencias", "nombre": "vigencia", "etiqueta": etiqueta,
-                    "opciones": disponibles, "valor": [v for v in disponibles if v in elegidas]}
-
-        filtros_de_la_meta = lambda: [  # noqa: E731
-            texto("mt", "MT", "Una o varias, separadas por coma o espacio"),
-            opciones("linea", "Línea estratégica", LineaEstrategica.objects.order_by("descripcion")),
-            opciones("sector", "Sector PDD", SectorPDD.objects.order_by("descripcion")),
-            opciones("dependencia", "Dependencia responsable",
-                     DependenciaResponsable.objects.filter(metaindicador__isnull=False).distinct()),
-        ]
-        de_la_meta = lambda: {"mts": lista("mt"), "linea": entero("linea"),  # noqa: E731
-                              "sector": entero("sector"), "dependencia": entero("dependencia")}
-        # Seguimiento fisico de regalias: solo las hojas de la matriz (departamento, descentralizadas,
-        # municipios) que el usuario ve
-        hojas_de_regalias = reporte_seguimiento.clasificaciones_visibles(request.user)
-        todos = [
-            {
-                "clave": "financiero", "titulo": "Reporte Financiero del proyecto",
-                "url": "admin:siifweb_proyecto_reporte_financiero", "archivo": "reporte_financiero",
-                "permiso": self.has_view_permission(request),
-                "filtros": lambda: [
-                    selector_de_vigencias(de_los_cdp()),
-                    texto("bpin", "BPIN", "Uno o varios, separados por coma o espacio"),
-                    texto("nombre", "Nombre del proyecto", "Parte del nombre..."),
-                ],
-                "columnas": lambda: reportes.COLUMNAS,
-                "construir": lambda: reportes.construir(vigencias=vigencias(de_los_cdp()), bpines=lista("bpin"),
-                                                        nombre=request.GET.get("nombre", "").strip()),
-                "excel": {},
-            },
-            {
-                "clave": "plan", "titulo": "Plan indicativo",
-                "url": "admin:siifweb_proyecto_reporte_plan", "archivo": "plan_indicativo",
-                "permiso": request.user.has_perm("siifweb.view_metaindicador"),
-                "filtros": filtros_de_la_meta,
-                "columnas": reportes.columnas_plan,
-                "construir": lambda: reportes.construir_plan(**de_la_meta()),
-                "excel": {"hoja": "Plan indicativo", "tabla": "PlanIndicativo", "anchos_col": {}},
-            },
-            {
-                "clave": "proyectos", "titulo": "Proyectos programados",
-                "url": "admin:siifweb_proyecto_reporte_proyectos", "archivo": "proyectos_programados",
-                "permiso": request.user.has_perm("siifweb.view_programacionproyectos"),
-                "filtros": lambda: [
-                    selector_de_vigencias(de_la_programacion_de_metas()),
-                    *filtros_de_la_meta(),
-                    opciones("tipo_banco", "Tipo de banco", TipoBanco.objects.all()),
-                    texto("bpin", "BPIN", "Uno o varios, separados por coma o espacio"),
-                    texto("nombre", "Nombre del proyecto", "Parte del nombre..."),
-                ],
-                "columnas": reportes.columnas_proyectos,
-                "construir": lambda: reportes.construir_proyectos(
-                    **de_la_meta(), vigencias=vigencias(de_la_programacion_de_metas()), tipo_banco=entero("tipo_banco"),
-                    bpines=lista("bpin"), nombre=request.GET.get("nombre", "").strip()),
-                "excel": {"hoja": "Proyectos programados", "tabla": "ProyectosProgramados",
-                          "anchos_col": {"nombre_proyecto": 60}},
-            },
-            {
-                # Pedido del usuario (2/12/2026): lo programado por indicador y vigencia, y lo reportado
-                "clave": "regalias_fisico", "titulo": "Seguimiento físico de regalías",
-                "url": "admin:siifweb_proyecto_reporte_regalias_fisico", "archivo": "seguimiento_fisico_regalias",
-                "permiso": bool(hojas_de_regalias)
-                and request.user.has_perm("regalias.view_seguimientofisicoregalias"),
-                "filtros": lambda: [
-                    # Todas las vigencias del sistema, no solo las ya programadas (pedido del usuario)
-                    selector_de_vigencias(del_sistema(), "Vigencia programada"),
-                    opciones("clasificacion", "Clasificación",
-                             reporte_seguimiento.opciones_de_clasificacion(hojas_de_regalias)),
-                    opciones("entidad", "Entidad o secretaría",
-                             DependenciaResponsable.objects.filter(proyectos_regalias__isnull=False)
-                             .distinct().order_by("nombre")),
-                    texto("bpin", "BPIN", "Uno o varios, separados por coma o espacio"),
-                    texto("nombre", "Nombre del proyecto", "Parte del nombre..."),
-                ],
-                "columnas": lambda: reporte_seguimiento.COLUMNAS,
-                "construir": lambda: reporte_seguimiento.construir(
-                    hojas_de_regalias, vigencias=vigencias(del_sistema()), bpines=lista("bpin"),
-                    nombre=request.GET.get("nombre", "").strip(), entidad=entero("entidad"),
-                    clasificacion=entero("clasificacion")),
-                # Rango de Excel, sin formato de tabla (pedido del usuario, 2/12/2026)
-                "excel": {"hoja": "Seguimiento físico", "como_tabla": False,
-                          "anchos_col": reporte_seguimiento.ANCHOS},
-            },
-            {
-                # Pedido del usuario (5/12/2026): cada indicador programado del proyecto, con su tipo de
-                # acumulacion y su meta total. Como el de seguimiento fisico, en rango de Excel
-                "clave": "regalias_indicadores", "titulo": "Indicadores proyectos regalías",
-                "url": "admin:siifweb_proyecto_reporte_regalias_indicadores",
-                "archivo": "indicadores_proyectos_regalias", "archivo_con_hora": True,
-                "permiso": bool(hojas_de_regalias)
-                and request.user.has_perm("regalias.view_programacionindicadorregalias"),
-                "filtros": lambda: [
-                    opciones("clasificacion", "Clasificación",
-                             reporte_seguimiento.opciones_de_clasificacion(hojas_de_regalias)),
-                    opciones("entidad", "Responsable",
-                             DependenciaResponsable.objects.filter(proyectos_regalias__isnull=False)
-                             .distinct().order_by("nombre")),
-                    texto("bpin", "BPIN", "Uno o varios, separados por coma o espacio"),
-                    texto("nombre", "Nombre del proyecto", "Parte del nombre..."),
-                ],
-                "columnas": lambda: reporte_indicadores.COLUMNAS,
-                "construir": lambda: reporte_indicadores.construir(
-                    hojas_de_regalias, bpines=lista("bpin"), nombre=request.GET.get("nombre", "").strip(),
-                    entidad=entero("entidad"), clasificacion=entero("clasificacion")),
-                "excel": {"hoja": "Indicadores", "como_tabla": False, "anchos_col": reporte_indicadores.ANCHOS},
-            },
-        ]
-        return [r for r in todos if r["permiso"]]
+        """Los reportes que el usuario abre."""
+        from . import registro_reportes
+        return registro_reportes.disponibles(request)
 
     def reportes_indice(self, request):
         """La pagina de Reportes: los reportes que el usuario puede abrir y, a quien ve los proyectos
@@ -1254,8 +1109,7 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
         if not disponibles and matriz is None:
             raise PermissionDenied
         # Sin la linea de columnas y formato debajo del titulo (pedido del usuario, 2/12/2026)
-        tarjetas = [{"titulo": r["titulo"], "url": reverse(r["url"]), "icono": "table_view"}
-                    for r in disponibles]
+        tarjetas = [{"titulo": r.titulo, "url": reverse(r.url), "icono": "table_view"} for r in disponibles]
         contexto = {
             **self.admin_site.each_context(request),
             "title": "Reportes",
@@ -1268,48 +1122,33 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
         from . import reportes
         import io
 
-        reporte = next((r for r in self._reportes(request) if r["clave"] == clave), None)
+        reporte = next((r for r in self._reportes(request) if r.clave == clave), None)
         if reporte is None:
             raise PermissionDenied
-        columnas = reporte["columnas"]()
+        columnas = reporte.columnas()
 
         if request.GET.get("descargar"):
             # Sin formato: solo la Tabla de Excel (pedido del usuario, 28/11/2026)
-            wb = reportes.a_excel(reporte["construir"](), columnas=columnas, con_formato=False, **reporte["excel"])
+            wb = reportes.a_excel(reporte.construir(), columnas=columnas, con_formato=False, **reporte.excel)
             buffer = io.BytesIO()
             wb.save(buffer)
             resp = HttpResponse(
                 buffer.getvalue(),
                 content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
             # Con la hora de la descarga si el reporte la pide (Indicadores proyectos regalias, 5/12/2026)
-            fecha = timezone.localtime().strftime("%Y%m%d_%H%M%S" if reporte.get("archivo_con_hora") else "%Y%m%d")
-            resp["Content-Disposition"] = f'attachment; filename="{reporte["archivo"]}_{fecha}.xlsx"'
+            fecha = timezone.localtime().strftime("%Y%m%d_%H%M%S" if reporte.archivo_con_hora else "%Y%m%d")
+            resp["Content-Disposition"] = f'attachment; filename="{reporte.archivo}_{fecha}.xlsx"'
             return resp
 
         contexto = {
             **self.admin_site.each_context(request),
-            "title": reporte["titulo"],
+            "title": reporte.titulo,
             "reporte": reporte,
-            "filtros": reporte["filtros"](),
-            "limpiar": reverse(reporte["url"]),
+            "filtros": reporte.filtros(),
+            "limpiar": reverse(reporte.url),
             "volver": reverse("admin:siifweb_proyecto_reportes"),
         }
         return TemplateResponse(request, "siifweb/reporte.html", contexto)
-
-    def reporte_financiero(self, request):
-        return self._pagina_reporte(request, "financiero")
-
-    def reporte_plan(self, request):
-        return self._pagina_reporte(request, "plan")
-
-    def reporte_proyectos(self, request):
-        return self._pagina_reporte(request, "proyectos")
-
-    def reporte_regalias_fisico(self, request):
-        return self._pagina_reporte(request, "regalias_fisico")
-
-    def reporte_regalias_indicadores(self, request):
-        return self._pagina_reporte(request, "regalias_indicadores")
 
     def tablero(self, request):
         """Tablero de gestion por dependencia responsable (POAI).
@@ -1390,20 +1229,14 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
 
     def get_urls(self):
         # Las URLs propias van ANTES de las del admin: '<path:object_id>/' las capturaria
+        from . import registro_reportes
+
         propia = [
             path("reportes/", self.admin_site.admin_view(self.reportes_indice),
                  name="siifweb_proyecto_reportes"),
-            path("reporte-financiero/", self.admin_site.admin_view(self.reporte_financiero),
-                 name="siifweb_proyecto_reporte_financiero"),
-            path("reporte-plan-indicativo/", self.admin_site.admin_view(self.reporte_plan),
-                 name="siifweb_proyecto_reporte_plan"),
-            path("reporte-proyectos-programados/", self.admin_site.admin_view(self.reporte_proyectos),
-                 name="siifweb_proyecto_reporte_proyectos"),
-            path("reporte-seguimiento-fisico-regalias/", self.admin_site.admin_view(self.reporte_regalias_fisico),
-                 name="siifweb_proyecto_reporte_regalias_fisico"),
-            path("reporte-indicadores-proyectos-regalias/",
-                 self.admin_site.admin_view(self.reporte_regalias_indicadores),
-                 name="siifweb_proyecto_reporte_regalias_indicadores"),
+            # Una por reporte del registro, con la misma pagina (siifweb/registro_reportes.py)
+            *[path(f"reporte-{r.ruta}/", self.admin_site.admin_view(self._pagina_reporte), {"clave": r.clave},
+                   name=f"siifweb_proyecto_reporte_{r.clave}") for r in registro_reportes.clases()],
             path("tablero/", self.admin_site.admin_view(self.tablero),
                  name="siifweb_proyecto_tablero"),
             path("<path:object_id>/ficha-ejecucion/",

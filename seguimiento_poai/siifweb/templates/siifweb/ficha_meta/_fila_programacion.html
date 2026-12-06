@@ -1,0 +1,23 @@
+{# La plantilla de una fila de programacion, para los modales de programar y de editar. Parte de ficha_meta.html desde el 5/12/2026 #}
+{% load humanize %}
+  {% if catalogos %}
+  {% comment %}
+  Una fila de programacion, para el modal de programar y el de editar. "programacion" es el id de
+  una que ya existe; en las nuevas va vacio.
+  {% endcomment %}
+  <template id="programar-plantilla">
+    <div class="fila-programar">
+      <input type="hidden" name="programacion" value="">
+      <select name="meta" class="in" aria-label="Meta">
+        {% for pk, etiqueta in catalogos.metas %}<option value="{{ pk }}">{{ etiqueta }}</option>{% endfor %}
+      </select>
+      <select name="vigencia" class="in" aria-label="Vigencia">
+        {% for v in catalogos.vigencias %}<option value="{{ v }}">{{ v }}</option>{% endfor %}
+      </select>
+      <input type="text" name="meta_vigencia" class="in" inputmode="decimal" placeholder="Ej. 3,0976"
+             aria-label="Meta de la vigencia">
+      <button type="button" class="quitar" aria-label="Quitar esta meta" data-quitar-fila>
+        <i class="material-symbols-outlined">close</i></button>
+    </div>
+  </template>
+  {% endif %}

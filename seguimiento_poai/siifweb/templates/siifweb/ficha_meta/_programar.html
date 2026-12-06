@@ -1,0 +1,80 @@
+{# La ventana para programar un proyecto nuevo en esta meta. Parte de ficha_meta.html desde el 5/12/2026 #}
+{% load humanize %}
+  {% if programar %}
+  {# Programar un proyecto en esta meta: uno que ya existe o uno nuevo #}
+  <div id="modal-programar" class="fixed inset-0 z-50 hidden items-center justify-center p-4"
+       role="dialog" aria-modal="true" aria-labelledby="modal-programar-titulo">
+    <div class="absolute inset-0" style="background:rgba(0,0,0,.5)" data-cerrar-programar></div>
+    <form id="form-programar" class="form-modal relative w-full bg-white border rounded-default shadow-lg overflow-y-auto
+          dark:bg-base-900 dark:border-base-800" style="max-width:44rem;max-height:88vh"
+          data-url="{{ programar.url }}" data-buscar="{{ programar.buscar }}">
+      {% csrf_token %}
+      <div class="flex items-start justify-between gap-4 border-b px-6 py-5 dark:border-base-800">
+        <div>
+          <div class="text-xs text-base-500 uppercase tracking-wider">Meta {{ meta.codigo }}</div>
+          <h2 id="modal-programar-titulo" class="font-semibold text-lg mt-1 text-base-900 dark:text-base-100">Programar proyecto</h2>
+        </div>
+        <button type="button" data-cerrar-programar aria-label="Cerrar"
+                class="text-base-500 hover:text-base-700 dark:hover:text-base-300">
+          <i class="material-symbols-outlined">close</i></button>
+      </div>
+      <div class="p-6 flex flex-col" style="gap:1rem">
+        {% comment %}Solo un proyecto nuevo: la seccion "Proyecto existente" se quito el 28/11/2026 (pedido del
+           usuario). Un proyecto que ya existe se programa desde Programacion de proyectos{% endcomment %}
+        <input type="hidden" name="modo" value="nuevo">
+        <div class="campos-programar">
+          <div>
+            <label class="lbl" for="programar-bpin">BPIN</label>
+            <input type="text" name="bpin" id="programar-bpin" class="in" inputmode="numeric" maxlength="20"
+                   placeholder="Vacío si no tiene">
+          </div>
+          <div>
+            <label class="lbl" for="programar-banco">Tipo de banco</label>
+            <select name="tipo_banco" id="programar-banco" class="in">
+              <option value="">Sin tipo</option>
+              {% for t in programar.tipos_banco %}<option value="{{ t.pk }}">{{ t }}</option>{% endfor %}
+            </select>
+          </div>
+          <div style="grid-column:1/-1">
+            <label class="lbl" for="programar-nombre">Nombre del proyecto</label>
+            <textarea name="nombre" id="programar-nombre" class="in" rows="2"></textarea>
+          </div>
+          <fieldset style="grid-column:1/-1">
+            <legend class="lbl">Municipios</legend>
+            <div class="municipios">
+              {% for m in programar.municipios %}
+              <label><input type="checkbox" name="municipios" value="{{ m.pk }}"> {{ m }}</label>
+              {% endfor %}
+            </div>
+          </fieldset>
+        </div>
+
+        <fieldset>
+          <legend class="lbl">Programación</legend>
+          <div id="programar-filas" class="filas-programar">
+            <div class="fila-programar encabezado">
+              <span>Meta</span><span>Vigencia</span><span>Meta de la vigencia</span><span></span>
+            </div>
+          </div>
+          <button type="button" id="programar-agregar" class="agregar">
+            <i class="material-symbols-outlined">add</i> Agregar otra meta</button>
+        </fieldset>
+
+        {% if programar.puede_anotar %}
+        <div>
+          <label class="lbl" for="programar-observacion">Observación (opcional)</label>
+          <textarea name="observacion" id="programar-observacion" class="in" rows="2"
+                    placeholder="Se guarda con la fecha de hoy"></textarea>
+        </div>
+        {% endif %}
+        <div id="programar-aviso" class="text-sm" role="alert"></div>
+      </div>
+      <div class="border-t px-6 py-4 flex flex-wrap items-center dark:border-base-800" style="gap:.75rem">
+        <button type="submit" class="btn-programar">Programar</button>
+        {% if nuevo_proyecto %}
+        <a href="{{ nuevo_proyecto }}" class="text-sm font-medium text-base-500">Abrir el formulario completo</a>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+  {% endif %}
