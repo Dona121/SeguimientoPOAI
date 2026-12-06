@@ -1818,3 +1818,58 @@ Pedido del usuario, despues de la revision de codigo del 5/12/2026:
   La revision se repite al guardar, con el proyecto bloqueado (`select_for_update` en Postgres), y cubre
   tambien los avances que el seguimiento conserva de indicadores que ya no estan programados cuando cambia el
   mes o la vigencia del reporte.
+
+## 70. Revision de codigo: seguridad, pantallas y orden del codigo (5 de diciembre)
+
+Pedido del usuario: de la revision de codigo del 5/12/2026, los puntos 5, 6, 11, 12, 15, 18, 19, 20, 22, 23, 25,
+26, 28, 30, 31, 32 y 34. Los puntos 10, 24, 27 y 29 quedan explicados, sin cambios todavia.
+
+Seguridad:
+
+- **El .env ya no conecta por su cuenta a produccion (5).** Settings toma del `.env` todo menos `DATABASE_URL` y
+  las llaves del bucket, salvo con `USAR_PRODUCCION=si` en el entorno (`config/entorno.py`). Sin ellas, la base es
+  la sqlite local y los archivos van a `media/` (`ArchivosLocalesNombresSeguros`), servidos con DEBUG. Lo que ya
+  esta en el entorno manda, como antes: Railway y los scripts de respaldo no cambian. Los archivos de registros
+  viejos de la sqlite local estan en el bucket y en local ya no abren.
+- **Limite de intentos de ingreso (6).** Con cinco intentos fallidos del mismo usuario en quince minutos, el
+  ingreso de ese usuario queda bloqueado (aun con la clave correcta) hasta que pasa la ventana. Cuenta por
+  usuario y no por IP, porque detras del proxy de Railway la IP no es confiable; la guarda para consulta. Tabla
+  nueva `IntentoFallidoDeIngreso` (migracion 0040); se borra lo del usuario al ingresar bien y lo de mas de 30
+  dias. `siifweb/ingreso.py`, formulario en `UNFOLD["LOGIN"]["form"]`. Sin doble factor por ahora.
+- **Guardar la programacion fisica de regalias pide tambien los permisos del indicador programado (11).** Guardar
+  crea, cambia y borra filas de `ProgramacionIndicadorRegalias` (meta total, si acumula), y solo se revisaban los
+  permisos de la programacion por vigencia.
+- **Un id que no es numero responde 404 y no 500 (12).** `entero_o_none` en `siifweb/comun.py` para los id de los
+  POST (seguimiento fisico, comentarios, filas y productos del CUIPO, programacion). `isdigit()` pasa a
+  `isdecimal()`: `isdigit` acepta "²" y despues `int()` fallaba.
+- **Una sola entrada al admin (28).** Estaba montado en `/admin/` y en la raiz (aviso `urls.W005`). Queda en
+  `/admin/`; las direcciones de la raiz redirigen a la misma pagina dentro de `/admin/`, con su consulta.
+
+Pantallas:
+
+- **Pesos con punto de miles (18).** `pesos()` daba `$9,561,661` en las listas y los detalles que lo usan; ahora
+  `$9.561.661`, como las fichas.
+- **"Valor programado" del detalle del proyecto sin el detalle por vigencia (19).**
+- **Seguimiento fisico: en el año en curso, el mes del reporte va hasta el mes en curso (20).** Un mes futuro
+  quedaba como el ultimo avance y tapaba los reales.
+- **Reportes: una vigencia que el selector no ofrece no filtra (22).** Un enlace viejo con `?vigencia=1999`
+  dejaba el reporte vacio con el selector en "Todas".
+- **El icono de la ficha cerraba el enlace sin cerrar el `<i>` (23).**
+
+Orden del codigo:
+
+- **`siifweb/comun.py` (25, 26).** `pesos`, `hash_archivo`, `SoloLectura`, `VariosFilter` y `entero_o_none` salen
+  de `siifweb/admin.py`: las otras apps los importaban de un admin, que al importarse registra modelos y a su vez
+  importa regalias y el CUIPO. Las funciones de la programacion que usan regalias y convocatorias dejan el guion
+  bajo (`ids_de`, `leer_o_none`, `mensaje_de_guardado`).
+- **Dependencias (15, 31).** Las de la app pasan al `pyproject.toml` de `seguimiento_poai`; pandas, polars y
+  pyarrow quedan en el grupo `analisis` del de la raiz, que el despliegue no instala. Para los scripts del
+  analisis en local: `uv sync --group analisis`.
+- **Scripts a mano en `seguimiento_poai/herramientas/` (30),** con su LEEME.md.
+- **La hoja de estilos sin `?v=` (32):** WhiteNoise ya pone un hash del contenido en el nombre.
+- **Comentarios corregidos (34):** el de `listado_vigencias` y los "cuatro reportes".
+
+Pruebas: `test_entorno_y_urls.py` y `test_limite_de_ingreso.py` nuevas, y casos en la programacion y el
+seguimiento fisico de regalias y en los reportes.
+
+**La migracion 0040 crea una tabla: respaldo de Supabase antes de llevarla a `main`.**

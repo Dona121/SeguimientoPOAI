@@ -160,7 +160,7 @@ class Pantalla(ConPantalla):
         respuesta = self.client.get(reverse("admin:siifweb_proyecto_change", args=(self.proy.pk,)))
         self.assertContains(respuesta, self.url)
         self.assertContains(respuesta, "Valor programado")
-        self.assertContains(respuesta, "$1,500,000")             # como las demas columnas del proyecto
+        self.assertContains(respuesta, "$1.500.000")             # como las demas columnas del proyecto
 
     def test_al_abrir_sin_nada_guardado_no_trae_vigencias(self):
         respuesta = self.client.get(self.url)

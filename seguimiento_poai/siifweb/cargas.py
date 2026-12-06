@@ -11,7 +11,6 @@ Reglas de normalizacion (ver NOTAS_CRUCES.md del proyecto de analisis):
   - Las reservas apuntan a CDPs de la vigencia ANTERIOR
   - Obligacion cuyo RP no existe en su vigencia se busca en v-1 (ejecucion de reserva)
 """
-import re
 import unicodedata
 from collections import defaultdict
 from datetime import date, datetime
@@ -560,7 +559,7 @@ def cargar_historial(carga):
         contrato = mapa.get(llave(f))
         if contrato is None or not comprobante:
             continue
-        vigencia = int(texto(f.get("PREFIJO"))) if texto(f.get("PREFIJO")).isdigit() else None
+        vigencia = int(texto(f.get("PREFIJO"))) if texto(f.get("PREFIJO")).isdecimal() else None
         rp = rps.get((vigencia, texto(f.get("NRODOC"))))
         if rp is not None:
             con_rp += 1
@@ -707,7 +706,7 @@ def cargar_secop(carga):
             proyecto=proyecto,
             proceso=proceso,
             contrato_secop=contrato,
-            anio=int(anio) if anio.isdigit() else None,
+            anio=int(anio) if anio.isdecimal() else None,
             validacion_bpin=texto(f.get("Validacion BPIN"))[:20],
         ))
     BpinProceso.objects.bulk_create(lineas, batch_size=1000)
@@ -758,7 +757,7 @@ def sin_tildes(valor):
 def entero(valor):
     """Un numero entero del reporte, o None si no lo es (la poblacion, una vigencia)."""
     limpio = texto(valor).replace(".", "").replace(",", "")
-    return int(limpio) if limpio.isdigit() else None
+    return int(limpio) if limpio.isdecimal() else None
 
 
 def si_no(valor):

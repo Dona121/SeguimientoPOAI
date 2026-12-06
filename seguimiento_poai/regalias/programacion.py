@@ -30,7 +30,7 @@ from siifweb.programacion_financiera import (CERO, PLURAL, POR_PAGINA, SIN_ENTID
                                              con_producto, descuadres, en_casilla, guardar, leer_valor, marcadas,
                                              matriz, mensaje_descuadre, productos_financieros,
                                              versiones_del_catalogo, vigencias_validas)
-from siifweb.programacion_financiera import _ids, _leer_o_none, _mensaje
+from siifweb.programacion_financiera import ids_de, leer_o_none, mensaje_de_guardado
 from siifweb.programacion_financiera import digitados_de as _digitados_de
 from siifweb.programacion_financiera import estado_de as _estado_de
 from siifweb.programacion_financiera import estado_guardado as _estado_guardado
@@ -88,7 +88,7 @@ def estado_de(datos, fisica=False):
     """Lo que se ve, leido del formulario. La fisica: los indicadores del proyecto y las vigencias."""
     if not fisica:
         return _estado_de(datos)
-    return _con_indicadores(_ids(datos.getlist("indicadores")), _ids(datos.getlist("vigencias"),
+    return _con_indicadores(ids_de(datos.getlist("indicadores")), ids_de(datos.getlist("vigencias"),
                                                                      set(vigencias_validas())))
 
 
@@ -97,7 +97,7 @@ def digitados_de(datos):
     digitados = _digitados_de(datos)
     for clave in datos:
         partes = clave.split("-")
-        if len(partes) == 2 and partes[0] in ("meta", "acumula") and partes[1].isdigit():
+        if len(partes) == 2 and partes[0] in ("meta", "acumula") and partes[1].isdecimal():
             digitados[(partes[0], int(partes[1]))] = datos.get(clave, "")
     return digitados
 
@@ -160,7 +160,7 @@ def matriz_fisica(proyecto, estado=None, digitados=None, errores=None):
             visibles.add(clave)
             guardado = guardados.get(clave)
             texto = digitados[clave] if clave in digitados else _casilla(guardado)
-            leido = _leer_o_none(texto)
+            leido = leer_o_none(texto)
             vacia = not (texto or "").strip()
             por_indicador[i.pk].append(leido or CERO)
             # Vacia y cero no son lo mismo: el cero escrito se guarda
@@ -174,7 +174,7 @@ def matriz_fisica(proyecto, estado=None, digitados=None, errores=None):
         guardado = programados.get(i.pk)
         texto_meta = digitados.get(("meta", i.pk), en_casilla(guardado.meta_total) if guardado else "")
         texto_acumula = digitados.get(("acumula", i.pk), _texto_acumula(guardado))
-        acumula, meta = ACUMULA.get(texto_acumula), _leer_o_none(texto_meta)
+        acumula, meta = ACUMULA.get(texto_acumula), leer_o_none(texto_meta)
         con_valores = any(por_indicador[i.pk])
         cuadres = (ProgramacionIndicadorRegalias.cuadres(acumula, por_indicador[i.pk])
                    if acumula is not None and con_valores else None)
@@ -255,7 +255,7 @@ def guardar_fisica(proyecto, estado, digitados):
                 cambiados += 1
             c, m, b = _sincronizar_vigencias(programado, valores)
             creados, cambiados, borrados = creados + c, cambiados + m, borrados + b
-    return {}, _mensaje(creados, cambiados, borrados)
+    return {}, mensaje_de_guardado(creados, cambiados, borrados)
 
 
 def _sincronizar_vigencias(programado, valores):

@@ -31,7 +31,7 @@ class Command(BaseCommand):
             raise CommandError("Ese archivo ya fue cargado (mismo hash)")
 
         vigencia = opciones["vigencia"]
-        vigencia = int(vigencia) if str(vigencia).isdigit() else None
+        vigencia = int(vigencia) if str(vigencia).isdecimal() else None
         carga = CargaReporte(tipo_reporte=opciones["tipo"], vigencia=vigencia, hash=digest)
         with ruta.open("rb") as archivo:
             carga.archivo.save(ruta.name, File(archivo), save=True)

@@ -2,20 +2,18 @@
 name = "siifweb-app"
 version = "0.1.0"
 requires-python = ">=3.12"
-# Dependencias del analisis (parquet, conciliaciones). La app oficial es el
-# proyecto Django del workspace: seguimiento_poai.
-dependencies = [
-    "boto3>=1.43.54",
-    "dj-database-url>=3.1.2",
-    "django-storages>=1.14.6",
-    "gunicorn>=26.0.0",
+# La app es el proyecto Django del workspace, seguimiento_poai, con sus dependencias en su propio pyproject.
+# Aqui quedan solo las del analisis (parquet, conciliaciones, comparaciones), en el grupo "analisis": el
+# despliegue no lo instala, y la imagen de produccion ya no lleva pandas, polars ni pyarrow (revision de
+# codigo, 5/12/2026). En local, para los scripts del analisis: uv sync --group analisis
+dependencies = []
+
+[dependency-groups]
+analisis = [
     "openpyxl>=3.1.5",
     "pandas>=3.0.3",
     "polars>=1.42.1",
-    "psycopg2>=2.9.12",
     "pyarrow>=25.0.0",
-    "python-dotenv>=1.2.2",
-    "whitenoise>=6.12.0",
 ]
 
 [tool.uv.workspace]

@@ -17,7 +17,7 @@ def listado_vigencias():
     programa para el cuatrienio entero); el usuario la extendio porque hay proyectos con metas fisicas
     programadas en 2032 y puede haber posteriores.
 
-    Hasta el 2/12/2026 habia dos: esta, de 2017 al año en curso, y listado_vigencias, de 2017 a tres
+    Hasta el 2/12/2026 habia dos: esta, de 2017 al año en curso, y listado_vigencias_metas, de 2017 a tres
     años despues; el usuario pidio dejar una sola. Donde no tiene sentido un año futuro (la vigencia del
     reporte del seguimiento fisico de regalias) el formulario la corta en el año en curso."""
     year = timezone.localdate().year
@@ -1837,3 +1837,19 @@ class ObservacionProyectoSiifweb(Fechas):
         """La escribio ese usuario. Solo quien la escribio la modifica o la borra; las de antes
         del campo usuario no tienen autor y nadie las modifica ni las borra."""
         return self.usuario_id is not None and self.usuario_id == getattr(usuario, "pk", None)
+
+
+class IntentoFallidoDeIngreso(models.Model):
+    """Un ingreso al admin con usuario o clave equivocados (revision de codigo, 5/12/2026). Con cinco del
+    mismo usuario en quince minutos, el ingreso de ese usuario queda bloqueado (siifweb/ingreso.py). Al
+    ingresar bien se borran los suyos; los de mas de 30 dias se borran solos."""
+    usuario = models.CharField(max_length=150, db_index=True, verbose_name="Usuario")
+    ip = models.CharField(max_length=64, blank=True, verbose_name="IP")
+    fecha = models.DateTimeField(auto_now_add=True, db_index=True, verbose_name="Fecha")
+
+    class Meta:
+        verbose_name = "Intento fallido de ingreso"
+        verbose_name_plural = "Intentos fallidos de ingreso"
+
+    def __str__(self):
+        return f"{self.usuario} - {self.fecha:%Y-%m-%d %H:%M}"

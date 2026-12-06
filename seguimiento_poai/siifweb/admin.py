@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-import hashlib
 import json
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlencode
@@ -22,13 +21,13 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.safestring import mark_safe
 from unfold.admin import ModelAdmin, TabularInline
 from unfold.contrib.filters.admin import (ChoicesDropdownFilter, RangeDateFilter,
-                                          RelatedDropdownFilter,TextFilter,FieldTextFilter,AutocompleteSelectMultipleFilter,
-                                          MultipleRelatedDropdownFilter)
+                                          RelatedDropdownFilter,FieldTextFilter)
 from unfold.decorators import action, display
 from unfold.sections import TableSection
 from unfold.widgets import UnfoldAdminFileFieldWidget
 
 from . import cargas, tablero
+from .comun import SoloLectura, VariosFilter, entero_o_none, hash_archivo, pesos
 from .lista_propia import ListaDeMetas, ListaDeProgramacion, ListaDeProyectosSiifweb
 from .programacion_admin import ProgramacionDelProyectoMixin
 from .models import (BpinProceso, CargaReporte, Cdp, CdpImputacion, CentroCosto, Clasificacion,
@@ -62,10 +61,6 @@ class UserAdmin(BaseUserAdmin,ModelAdmin):
 @admin.register(Group)
 class GroupAdmin(BaseGroupAdmin,ModelAdmin):
     pass
-
-def pesos(valor):
-    return f"${valor:,.0f}" if valor is not None else "-"
-
 
 def suma_de(modelo, campo, relacion="proyecto"):
     """Suma por subconsulta, no por join.
@@ -107,18 +102,6 @@ def primera_fecha(modelo, campo_fecha, relacion="proyecto"):
 # ---------------------------------------------------------------------------
 # Bases
 # ---------------------------------------------------------------------------
-
-class SoloLectura(ModelAdmin):
-    """Los datos migrados se revisan, no se editan a mano."""
-    compressed_fields = True
-    list_fullwidth = True
-
-    def has_add_permission(self, request):
-        return False
-
-    def has_change_permission(self, request, obj=None):
-        return False
-
 
 class ImputacionInline(TabularInline):
     """Las lineas de un documento, en solo lectura."""
@@ -226,14 +209,6 @@ class ContratoImputacionInline(ImputacionInline):
 # ---------------------------------------------------------------------------
 # Cargas
 # ---------------------------------------------------------------------------
-
-def hash_archivo(archivo):
-    digest = hashlib.sha256()
-    for bloque in archivo.chunks():
-        digest.update(bloque)
-    archivo.seek(0)
-    return digest.hexdigest()
-
 
 class CargaReporteForm(forms.ModelForm):
     class Meta:
@@ -653,12 +628,11 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
 
     @display(description="Valor programado")
     def programado(self, obj):
-        """La suma de la programacion financiera (todas las vigencias) y lo de cada vigencia."""
+        """La suma de la programacion financiera (todas las vigencias). Sin lo de cada vigencia entre
+        parentesis desde el 5/12/2026, como el encabezado de la programacion (revision de codigo)."""
         if obj is None or not obj.pk:
             return "-"
-        partes = (obj.programacion_financiera.values("vigencia").annotate(t=Sum("valor")).order_by("vigencia"))
-        detalle = " - ".join(f"{p['vigencia']}: {pesos(p['t'])}" for p in partes)
-        return pesos(obj.valor_programado) + (f"  ({detalle})" if detalle else "")
+        return pesos(obj.valor_programado)
 
     AYUDA_BPIN = ("Si registras aqui un proyecto nuevo, la proxima carga buscara su BPIN y le "
                   "enganchara la ejecucion. Lo que escribas en nombre y responsable no se sobreescribe.")
@@ -735,7 +709,7 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
     @display(description="")
     def ficha_link(self, obj):
         url = reverse("admin:siifweb_proyecto_ficha_ejecucion", args=(obj.pk,))
-        return format_html('<a href="{}" class="text-primary-600" title="Expediente"><i class="material-symbols-outlined">folder_open</a>', url)
+        return format_html('<a href="{}" class="text-primary-600" title="Expediente"><i class="material-symbols-outlined">folder_open</i></a>', url)
 
     def _ficha_piip(self, proyecto):
         """El panel de la formulacion: lo que el proyecto registro en PIIP.
@@ -867,7 +841,7 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
             | Q(pk__in=Obligacion.objects.filter(obligaciones_imputadas__proyecto=proyecto)
                 .values("centro_costo"))).order_by("nombre")
         valor = request.GET.get("centro", "")
-        centro = centros.filter(pk=valor).first() if valor.isdigit() else None
+        centro = centros.filter(pk=valor).first() if valor.isdecimal() else None
         documentos = self._documentos_filtrados(proyecto, desde, hasta, centro)
         formatos = {
             "pdf": (pdf_ficha.generar, "application/pdf"),
@@ -1114,14 +1088,14 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
         }
 
     # -----------------------------------------------------------------------
-    # Reportes: un indice y cuatro reportes, cada uno con su pagina y su Excel
+    # Reportes: un indice y los reportes, cada uno con su pagina y su Excel
     # -----------------------------------------------------------------------
     # Cada reporte se define por sus filtros, sus columnas y su constructor (reportes.py),
     # y comparte la pagina (_pagina_reporte). Como la ficha: admin_view() solo exige ser
     # staff, asi que el permiso se revisa dentro.
 
     def _reportes(self, request):
-        """Los cuatro reportes, con lo que necesita su pagina. Solo los que el usuario abre."""
+        """Los reportes, con lo que necesita su pagina. Solo los que el usuario abre."""
         from regalias import reporte_indicadores, reporte_seguimiento
 
         from . import reportes
@@ -1131,10 +1105,24 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
 
         def entero(nombre):
             valor = request.GET.get(nombre, "")
-            return int(valor) if valor.isdigit() else None
+            return int(valor) if valor.isdecimal() else None
 
-        def vigencias():
-            return [int(x) for x in request.GET.getlist("vigencia") if x.isdigit()]
+        def vigencias(disponibles):
+            # Solo las que el selector ofrece: una que no esta (un enlace viejo, ?vigencia=2019 sin CDP de
+            # 2019) filtraba el reporte mientras el selector decia "Todas" (revision de codigo, 5/12/2026)
+            return [int(x) for x in request.GET.getlist("vigencia") if x.isdecimal() and int(x) in disponibles]
+
+        def de_los_cdp():
+            return sorted(Cdp.objects.values_list("vigencia", flat=True).distinct())
+
+        def de_la_programacion_de_metas():
+            # order_by() vacio: el orden por defecto incluye meta__codigo y con el el distinct repetiria
+            # cada ano una vez por meta
+            return sorted(v for v in ProgramacionMeta.objects.order_by().values_list("vigencia", flat=True)
+                          .distinct() if v)
+
+        def del_sistema():
+            return [v for v, _ in listado_vigencias()]
 
         def texto(nombre, etiqueta, ayuda):
             return {"tipo": "texto", "nombre": nombre, "etiqueta": etiqueta, "ayuda": ayuda,
@@ -1146,7 +1134,7 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
 
         def selector_de_vigencias(disponibles, etiqueta="Vigencia"):
             # Desplegable con casillas, varias a la vez (pedido del usuario, 2/12/2026)
-            elegidas = set(vigencias())
+            elegidas = set(vigencias(disponibles))
             return {"tipo": "vigencias", "nombre": "vigencia", "etiqueta": etiqueta,
                     "opciones": disponibles, "valor": [v for v in disponibles if v in elegidas]}
 
@@ -1168,12 +1156,12 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
                 "url": "admin:siifweb_proyecto_reporte_financiero", "archivo": "reporte_financiero",
                 "permiso": self.has_view_permission(request),
                 "filtros": lambda: [
-                    selector_de_vigencias(sorted(Cdp.objects.values_list("vigencia", flat=True).distinct())),
+                    selector_de_vigencias(de_los_cdp()),
                     texto("bpin", "BPIN", "Uno o varios, separados por coma o espacio"),
                     texto("nombre", "Nombre del proyecto", "Parte del nombre..."),
                 ],
                 "columnas": lambda: reportes.COLUMNAS,
-                "construir": lambda: reportes.construir(vigencias=vigencias(), bpines=lista("bpin"),
+                "construir": lambda: reportes.construir(vigencias=vigencias(de_los_cdp()), bpines=lista("bpin"),
                                                         nombre=request.GET.get("nombre", "").strip()),
                 "excel": {},
             },
@@ -1191,10 +1179,7 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
                 "url": "admin:siifweb_proyecto_reporte_proyectos", "archivo": "proyectos_programados",
                 "permiso": request.user.has_perm("siifweb.view_programacionproyectos"),
                 "filtros": lambda: [
-                    # order_by() vacio: el orden por defecto incluye meta__codigo y con el
-                    # el distinct repetiria cada ano una vez por meta
-                    selector_de_vigencias(sorted(v for v in ProgramacionMeta.objects.order_by()
-                                                 .values_list("vigencia", flat=True).distinct() if v)),
+                    selector_de_vigencias(de_la_programacion_de_metas()),
                     *filtros_de_la_meta(),
                     opciones("tipo_banco", "Tipo de banco", TipoBanco.objects.all()),
                     texto("bpin", "BPIN", "Uno o varios, separados por coma o espacio"),
@@ -1202,7 +1187,7 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
                 ],
                 "columnas": reportes.columnas_proyectos,
                 "construir": lambda: reportes.construir_proyectos(
-                    **de_la_meta(), vigencias=vigencias(), tipo_banco=entero("tipo_banco"),
+                    **de_la_meta(), vigencias=vigencias(de_la_programacion_de_metas()), tipo_banco=entero("tipo_banco"),
                     bpines=lista("bpin"), nombre=request.GET.get("nombre", "").strip()),
                 "excel": {"hoja": "Proyectos programados", "tabla": "ProyectosProgramados",
                           "anchos_col": {"nombre_proyecto": 60}},
@@ -1215,7 +1200,7 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
                 and request.user.has_perm("regalias.view_seguimientofisicoregalias"),
                 "filtros": lambda: [
                     # Todas las vigencias del sistema, no solo las ya programadas (pedido del usuario)
-                    selector_de_vigencias([v for v, _ in listado_vigencias()], "Vigencia programada"),
+                    selector_de_vigencias(del_sistema(), "Vigencia programada"),
                     opciones("clasificacion", "Clasificación",
                              reporte_seguimiento.opciones_de_clasificacion(hojas_de_regalias)),
                     opciones("entidad", "Entidad o secretaría",
@@ -1226,7 +1211,7 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
                 ],
                 "columnas": lambda: reporte_seguimiento.COLUMNAS,
                 "construir": lambda: reporte_seguimiento.construir(
-                    hojas_de_regalias, vigencias=vigencias(), bpines=lista("bpin"),
+                    hojas_de_regalias, vigencias=vigencias(del_sistema()), bpines=lista("bpin"),
                     nombre=request.GET.get("nombre", "").strip(), entidad=entero("entidad"),
                     clasificacion=entero("clasificacion")),
                 # Rango de Excel, sin formato de tabla (pedido del usuario, 2/12/2026)
@@ -1340,7 +1325,7 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
 
         def entero(nombre):
             valor = request.GET.get(nombre, "")
-            return int(valor) if valor.isdigit() else None
+            return int(valor) if valor.isdecimal() else None
 
         preset = request.GET.get("preset", "")
         desde, hasta = tablero.rango_del_preset(preset)
@@ -1466,7 +1451,7 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Model
                 else:
                     self.message_user(request, "Escriba la observación antes de agregarla.", messages.ERROR)
             else:
-                observacion = proyecto.observaciones_siifweb.filter(pk=request.POST.get("id") or 0).first()
+                observacion = proyecto.observaciones_siifweb.filter(pk=entero_o_none(request.POST.get("id"))).first()
                 if observacion is None:
                     raise Http404("Esa observación ya no existe.")
                 if not observacion.editable:
@@ -1584,23 +1569,6 @@ class RubroAdmin(ModelAdmin):
         if obj.por_excepcion:
             return f"{obj.por_excepcion} (homologación)"
         return f"{obj.codigo} (mismo código)" if obj.por_mismo else "—"
-
-
-class VariosFilter(MultipleRelatedDropdownFilter):
-    """Una relacion con varias opciones a la vez (28/11/2026). La opcion "Todos" (valor vacio) no
-    filtra, aunque venga junto con otras. La usan los filtros de metas y los de regalias."""
-
-    def __init__(self, field, request, params, model, model_admin, field_path):
-        super().__init__(field, request, params, model, model_admin, field_path)
-        if isinstance(self.lookup_val, list):
-            self.lookup_val = [v for v in self.lookup_val if v] or None
-        for clave, valor in list(self.used_parameters.items()):
-            if isinstance(valor, list):
-                valor = [v for v in valor if v]
-                if valor:
-                    self.used_parameters[clave] = valor
-                else:
-                    del self.used_parameters[clave]
 
 
 @admin.register(Fuente)
@@ -1957,18 +1925,18 @@ def leer_programaciones(post, sin_vigencia=False):
     admite la vigencia vacia, que traen algunas programaciones del Access.
     """
     metas = post.getlist("meta")
-    metas_ok = {m.pk: m for m in MetaIndicador.objects.filter(pk__in=[x for x in metas if x.isdigit()])}
+    metas_ok = {m.pk: m for m in MetaIndicador.objects.filter(pk__in=[x for x in metas if x.isdecimal()])}
     vigencias_ok = {v for v, _ in listado_vigencias()}
     ids = post.getlist("programacion")
     filas, vistas = [], set()
     for i, (m, v, valor) in enumerate(zip(metas, post.getlist("vigencia"), post.getlist("meta_vigencia")),
                                       start=1):
-        meta = metas_ok.get(int(m)) if m.isdigit() else None
+        meta = metas_ok.get(int(m)) if m.isdecimal() else None
         if meta is None:
             return [], f"Fila {i}: elija la meta."
         if v == "" and sin_vigencia:
             vigencia = None
-        elif not v.isdigit() or int(v) not in vigencias_ok:
+        elif not v.isdecimal() or int(v) not in vigencias_ok:
             return [], f"Fila {i}: elija la vigencia."
         else:
             vigencia = int(v)
@@ -1987,7 +1955,7 @@ def leer_programaciones(post, sin_vigencia=False):
             return [], f"Fila {i}: {meta.codigo} en {vigencia or 'sin vigencia'} está repetida."
         vistas.add((meta.pk, vigencia))
         id_ = ids[i - 1] if i <= len(ids) else ""
-        filas.append((int(id_) if id_.isdigit() else None, meta, vigencia, valor))
+        filas.append((int(id_) if id_.isdecimal() else None, meta, vigencia, valor))
     return filas, None
 
 
@@ -1997,13 +1965,13 @@ def leer_proyecto(post):
     bpin = (post.get("bpin") or "").strip()
     if not nombre:
         return None, "Escriba el nombre del proyecto."
-    if bpin and (not bpin.isdigit() or len(bpin) > 20):
+    if bpin and (not bpin.isdecimal() or len(bpin) > 20):
         return None, "El BPIN lleva solo números, hasta 20."
     tipo = post.get("tipo_banco") or ""
     return {"bpin": bpin, "nombre": nombre,
-            "tipo_banco": TipoBanco.objects.filter(pk=tipo).first() if tipo.isdigit() else None,
+            "tipo_banco": TipoBanco.objects.filter(pk=tipo).first() if tipo.isdecimal() else None,
             "municipios": Municipio.objects.filter(
-                pk__in=[x for x in post.getlist("municipios") if x.isdigit()])}, None
+                pk__in=[x for x in post.getlist("municipios") if x.isdecimal()])}, None
 
 
 def proyecto_repetido(bpin, nombre, excluir=None):
@@ -2324,7 +2292,7 @@ class MetaIndicadorAdmin(ListaDeMetas, ModelAdmin):
             # La vigencia que se acaba de programar llega desplegada, y el proyecto que se
             # acaba de editar, abierto
             "abrir": request.GET.get("abrir", ""),
-            "ver": request.GET.get("ver", "") if request.GET.get("ver", "").isdigit() else "",
+            "ver": request.GET.get("ver", "") if request.GET.get("ver", "").isdecimal() else "",
         }
         return TemplateResponse(request, "siifweb/ficha_meta.html", contexto)
 
@@ -2417,7 +2385,7 @@ class MetaIndicadorAdmin(ListaDeMetas, ModelAdmin):
 
         with transaction.atomic():
             if request.POST.get("modo") == "existente":
-                proyecto = ProgramacionProyectos.objects.filter(pk=request.POST.get("proyecto") or 0).first()
+                proyecto = ProgramacionProyectos.objects.filter(pk=entero_o_none(request.POST.get("proyecto"))).first()
                 if proyecto is None:
                     return error("Busque y elija el proyecto.")
             else:
@@ -2464,7 +2432,7 @@ class MetaIndicadorAdmin(ListaDeMetas, ModelAdmin):
         if not request.user.has_perm("siifweb.add_seguimientometa"):
             raise PermissionDenied
         meta = MetaIndicador.objects.filter(pk=object_id).first()
-        proyecto = ProgramacionProyectos.objects.filter(pk=request.POST.get("proyecto") or 0).first()
+        proyecto = ProgramacionProyectos.objects.filter(pk=entero_o_none(request.POST.get("proyecto"))).first()
         if meta is None or proyecto is None:
             raise Http404("No hay meta o proyecto con ese id.")
 
@@ -2472,9 +2440,9 @@ class MetaIndicadorAdmin(ListaDeMetas, ModelAdmin):
             return JsonResponse({"error": mensaje}, status=400)
 
         vigencia, mes = request.POST.get("vigencia", ""), request.POST.get("mes", "")
-        if not vigencia.isdigit():
+        if not vigencia.isdecimal():
             return error("Elija la vigencia.")
-        if not mes.isdigit() or not 1 <= int(mes) <= 12:
+        if not mes.isdecimal() or not 1 <= int(mes) <= 12:
             return error("Elija el mes.")
         valor = (request.POST.get("valor") or "").strip().replace(",", ".")
         try:
@@ -2660,7 +2628,7 @@ class ProgramacionMetaInline(TabularInline):
 
     def get_extra(self, request, obj=None, **kwargs):
         # Desde "Nuevo proyecto" en la ficha de la meta: una fila, ya con la meta puesta
-        return 1 if obj is None and str(request.GET.get("meta", "")).isdigit() else 0
+        return 1 if obj is None and str(request.GET.get("meta", "")).isdecimal() else 0
     fields = ("meta", "vigencia", "meta_vigencia")
     autocomplete_fields = ("meta",)
     tab = True
@@ -2741,7 +2709,7 @@ class ProgramacionProyectosAdmin(ListaDeProgramacion, ModelAdmin):
         kwargs = super().get_formset_kwargs(request, obj, inline, prefix)
         meta = str(request.GET.get("meta", ""))
         if (obj is None or obj.pk is None) and isinstance(inline, ProgramacionMetaInline) \
-                and meta.isdigit() and MetaIndicador.objects.filter(pk=meta).exists():
+                and meta.isdecimal() and MetaIndicador.objects.filter(pk=meta).exists():
             kwargs["initial"] = [{"meta": int(meta)}]
         return kwargs
 

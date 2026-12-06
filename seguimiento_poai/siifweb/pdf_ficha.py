@@ -257,7 +257,7 @@ def generar_excel(proyecto, desde, hasta, documentos, tabla):
 
     def valor(v, tipo):
         # Los numeros de documento llegan como texto: en Excel, como numero si lo son
-        if tipo == "numero" and isinstance(v, str) and v.isdigit():
+        if tipo == "numero" and isinstance(v, str) and v.isdecimal():
             return int(v)
         return v
 

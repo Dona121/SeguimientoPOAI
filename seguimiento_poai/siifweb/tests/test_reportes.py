@@ -56,6 +56,20 @@ class SinFormato(Base):
                         self.assertEqual(celda.number_format, "General")
 
 
+class VigenciasQueNoSeOfrecen(Base):
+    """Una vigencia que el selector no ofrece (un enlace viejo) no filtra: antes el selector decia "Todas" y
+    el reporte salia filtrado y vacio (revision de codigo, 5/12/2026)."""
+
+    def test_no_filtran_el_reporte(self):
+        _, _, todas = self.excel("admin:siifweb_proyecto_reporte_proyectos")
+        _, _, con_1999 = self.excel("admin:siifweb_proyecto_reporte_proyectos", vigencia=1999)
+        self.assertTrue(todas)
+        self.assertEqual(len(con_1999), len(todas))
+        pagina = self.client.get(reverse("admin:siifweb_proyecto_reporte_proyectos"), {"vigencia": 1999})
+        selector = next(f for f in pagina.context["filtros"] if f["tipo"] == "vigencias")
+        self.assertEqual(selector["valor"], [])
+
+
 class ElIndice(Base):
     def test_trae_los_tres_reportes(self):
         respuesta = self.client.get(reverse("admin:siifweb_proyecto_reportes"))

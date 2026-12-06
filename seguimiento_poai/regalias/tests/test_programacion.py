@@ -329,6 +329,32 @@ class MetaTotalYAcumulacion(Base):
         self.assertTrue(respuesta.context["m"]["pendiente"])
 
 
+class PermisosDeLaFisica(Base):
+    """Guardar la fisica crea y borra indicadores programados: pide tambien sus permisos (revision de codigo,
+    5/12/2026), no solo los de la programacion por vigencia."""
+
+    def test_sin_los_permisos_del_indicador_programado_no_guarda(self):
+        from django.contrib.auth import get_user_model
+        from django.contrib.auth.models import Permission
+        sin = get_user_model().objects.create_user("sin_indicador", "s@sucre.gov.co", "clave", is_staff=True)
+        sin.user_permissions.add(*Permission.objects.filter(content_type__app_label="regalias", codename__in=[
+            "view_proyectodepartamento", "view_programacionfisicaregalias", "add_programacionfisicaregalias",
+            "change_programacionfisicaregalias", "delete_programacionfisicaregalias"]))
+        self.client.force_login(sin)
+        self.assertFalse(self.client.get(self.url("programacion"), {"panel": "fisica"}).context["editable"])
+        self.assertEqual(self.guardar_fisica({self.km: "5"}).status_code, 403)
+        self.assertFalse(ProgramacionIndicadorRegalias.objects.filter(proyecto=self.proy).exists())
+
+    def test_con_el_rol_regalias_si(self):
+        self.assertEqual(self.guardar_fisica({self.km: "5"}).status_code, 200)
+        self.assertTrue(ProgramacionIndicadorRegalias.objects.filter(proyecto=self.proy).exists())
+
+    def test_una_vigencia_que_no_es_numero_responde_400_y_no_500(self):
+        """isdigit() aceptaba "²" y despues int() fallaba (revision de codigo, 5/12/2026)."""
+        respuesta = self.client.get(self.url("pf_elegir"), {"panel": "fisica", "tipo": "indicador", "en": "²"})
+        self.assertEqual(respuesta.status_code, 400)
+
+
 class EnLaBaseDeDatos(TestCase):
     """Lo que la base asegura por su cuenta: meta y valores mayores que cero, un indicador una vez por
     proyecto y una vigencia por indicador programado."""

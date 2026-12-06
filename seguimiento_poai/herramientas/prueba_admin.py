@@ -1,13 +1,16 @@
 # -*- coding: utf-8 -*-
 """Ejerce el flujo real del admin: subir el xlsx en el formulario y procesarlo con la accion.
 
-    uv run python prueba_admin.py
+    uv run python herramientas/prueba_admin.py
 """
 import os
+import sys
 from pathlib import Path
 
 import django
 
+# La carpeta de la app, para importar config: desde el 5/12/2026 los scripts estan en herramientas/
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 # Guarda contra produccion, como en prueba_secop.py: este script escribe en la base y
 # sube xlsx, y con el .env presente iria a Supabase y al bucket S3. DATABASE_URL vacia

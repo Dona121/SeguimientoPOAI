@@ -17,7 +17,7 @@ from unfold.contrib.filters.admin import ChoicesDropdownFilter, MultipleDropdown
 from unfold.decorators import action, display
 
 from siifweb import cargas
-from siifweb.admin import SoloLectura, hash_archivo, pesos
+from siifweb.comun import SoloLectura, entero_o_none, hash_archivo, pesos
 from siifweb.models import vigencias_hasta_hoy
 
 from . import derivacion, distribucion, ejecucion, listas, plano, validacion
@@ -621,7 +621,7 @@ class ConteoFilter(MultipleDropdownFilter):
         return [(str(v), str(v)) for v in sorted(set(valores))]
 
     def queryset(self, request, queryset):
-        elegidos = [int(v) for v in (self.value() or []) if str(v).isdigit()]
+        elegidos = [int(v) for v in (self.value() or []) if str(v).isdecimal()]
         return queryset.filter(**{f"{self.campo}__in": elegidos}) if elegidos else queryset
 
 
@@ -796,7 +796,7 @@ class DistribucionBPINAdmin(ListaDeDistribuciones, ModelAdmin):
         try:
             resultado = accion(dist)
         except ValueError as error:
-            fila = dist.filas().filter(pk=request.POST.get("fila")).first() if fila_de_respuesta else None
+            fila = dist.filas().filter(pk=entero_o_none(request.POST.get("fila"))).first() if fila_de_respuesta else None
             if fila is None and request.POST.get("linea"):
                 linea = dist.lineas.filter(pk=request.POST["linea"]).select_related("fila").first()
                 fila = linea.fila if linea else None
@@ -844,8 +844,8 @@ class DistribucionBPINAdmin(ListaDeDistribuciones, ModelAdmin):
             fila, producto, actual, accion = linea.fila, linea.producto, getattr(linea, campo), "cambiar"
         elif campo == "vigencia_gasto":
             linea, actual, accion = None, None, "agregar"
-            fila = get_object_or_404(dist.filas(), pk=request.GET.get("fila"))
-            producto = get_object_or_404(dist.productos.all(), pk=request.GET.get("producto"))
+            fila = get_object_or_404(dist.filas(), pk=entero_o_none(request.GET.get("fila")))
+            producto = get_object_or_404(dist.productos.all(), pk=entero_o_none(request.GET.get("producto")))
             opciones = opciones.exclude(lineas__distribucion=dist, lineas__fila=fila, lineas__producto=producto)
         else:
             return HttpResponseBadRequest("Falta la línea")
@@ -854,7 +854,7 @@ class DistribucionBPINAdmin(ListaDeDistribuciones, ModelAdmin):
         total = opciones.count()
         paginas = max(1, -(-total // self.POR_PAGINA))
         pedida = request.GET.get("pagina", "")
-        pagina = min(max(int(pedida) if pedida.isdigit() else 1, 1), paginas)
+        pagina = min(max(int(pedida) if pedida.isdecimal() else 1, 1), paginas)
         desde = (pagina - 1) * self.POR_PAGINA
         lista = list(opciones.order_by("codigo")[desde:desde + self.POR_PAGINA])
         contexto = {"dist": dist, "linea": linea, "fila": fila, "producto": producto, "campo": campo,

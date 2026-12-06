@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Comprueba el tablero contra la base real, rango por rango.
 
-    uv run python prueba_tablero.py
+    uv run python herramientas/prueba_tablero.py
 
 Las pruebas de `siifweb/tests/test_tablero.py` corren sobre datos fabricados; esto
 ejerce el mismo calculo contra la sqlite cargada y contrasta cada metrica con una
@@ -9,9 +9,12 @@ consulta escrita aparte. Sirve tambien para ver de un vistazo hasta que fecha ll
 los reportes: un periodo posterior sale en cero porque el dato no existe todavia.
 """
 import os
+import sys
 
 import django  # noqa: E402
 
+# La carpeta de la app, para importar config: desde el 5/12/2026 los scripts estan en herramientas/
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 django.setup()
 

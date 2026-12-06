@@ -23,7 +23,7 @@ from unfold.admin import ModelAdmin
 from unfold.contrib.filters.admin import RelatedDropdownFilter
 from unfold.decorators import action, display
 
-from siifweb.admin import VariosFilter
+from siifweb.comun import VariosFilter
 from siifweb.comentarios_admin import ComentariosDelProyectoMixin
 
 from . import detalle
@@ -322,7 +322,7 @@ class ProyectoConvocatoriaAdmin(ListaDeProyectosConvocatoria, ComentariosDelProy
         tipo = datos.get("tipo") if datos.get("tipo") in validos else validos[0]
         estado = detalle.estado_de(datos, panel)
         en = datos.get("en", "")
-        en = int(en) if en.isdigit() and panel != "beneficiarios" and int(en) in estado else None
+        en = int(en) if en.isdecimal() and panel != "beneficiarios" and int(en) in estado else None
         if panel == "beneficiarios":
             presentes = estado
         elif tipo == "vigencia":

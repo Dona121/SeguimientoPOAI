@@ -5,15 +5,18 @@
 2. Alguien del equipo crea un proyecto a mano; al cargar el reporte, la ejecucion de
    ese BPIN se engancha a su registro y no crea un duplicado.
 
-    uv run python prueba_flujo_equipo.py
+    uv run python herramientas/prueba_flujo_equipo.py
 """
 import hashlib
 import os
+import sys
 import time
 from pathlib import Path
 
 import django
 
+# La carpeta de la app, para importar config: desde el 5/12/2026 los scripts estan en herramientas/
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 # Guarda contra produccion, como en prueba_secop.py: este script escribe en la base y
 # sube xlsx, y con el .env presente iria a Supabase y al bucket S3. DATABASE_URL vacia

@@ -250,6 +250,15 @@ class Agregar(ConElRol):
         self.assertEqual(Avance.objects.filter(seguimiento__proyecto=self.proyecto, indicador=self.via).count(), 1)
         self.assertEqual(Seguimiento.objects.filter(proyecto=self.proyecto).count(), 1)
 
+    def test_no_se_reporta_un_mes_que_no_ha_llegado(self):
+        """En el año en curso, hasta el mes en curso (revision de codigo, 5/12/2026)."""
+        from datetime import date
+        with mock.patch("django.utils.timezone.localdate", return_value=date(2026, 6, 15)):
+            respuesta = self.post(agregar(2026, 7, avances=self.avances_2026()))
+            self.assertContains(respuesta, "En 2026 el reporte va hasta Junio.")
+            self.assertFalse(Seguimiento.objects.exists())
+            self.assertEqual(self.post(agregar(2026, 6, avances=self.avances_2026())).status_code, 302)
+
     def test_lo_escrito_en_otra_vigencia_programada_no_impide_guardar(self):
         """Las casillas de las otras vigencias programadas van ocultas pero llegan con el formulario: ni su
         valor ni su error cuentan (revision de codigo, 5/12/2026)."""
@@ -410,6 +419,11 @@ class CambiarYBorrar(ConElRol):
                                        "programado en 2026.")
         self.octubre.refresh_from_db()
         self.assertEqual(self.octubre.mes, 10)
+
+    def test_un_id_que_no_es_numero_responde_404_y_no_500(self):
+        for accion in ("borrar", "cambiar", "evidencias", "borrar_evidencia"):
+            with self.subTest(accion):
+                self.assertEqual(self.post({"accion": accion, "id": "abc"}).status_code, 404)
 
     def test_borra_la_evidencia_y_su_archivo(self):
         e = evidencia(self.octubre, "foto.jpg", b"foto")

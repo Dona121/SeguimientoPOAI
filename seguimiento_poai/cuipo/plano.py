@@ -42,7 +42,7 @@ class PlanoInvalido(ValueError):
 
 
 def segmentos(codigo):
-    return tuple(int(s) if s.isdigit() else s for s in codigo.split("."))
+    return tuple(int(s) if s.isdecimal() else s for s in codigo.split("."))
 
 
 def numero(texto):

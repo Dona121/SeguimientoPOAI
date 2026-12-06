@@ -18,7 +18,7 @@ from unfold.admin import ModelAdmin
 from unfold.contrib.filters.admin import ChoicesDropdownFilter, MultipleDropdownFilter, RelatedDropdownFilter
 from unfold.decorators import action, display
 
-from siifweb.admin import SoloLectura, VariosFilter, hash_archivo, pesos
+from siifweb.comun import SoloLectura, VariosFilter, hash_archivo
 from siifweb.lista_propia import ListaPropiaMixin, cantidad, fechas_en_columnas, nombres_cortos
 from siifweb.comentarios_admin import ComentariosDelProyectoMixin
 from siifweb.programacion_admin import ProgramacionDelProyectoMixin
@@ -81,7 +81,7 @@ class EstadoFilter(MultipleDropdownFilter):
         valores = self.valores() or [self.POR_DEFECTO]
         if self.TODOS in valores or (self.POR_DEFECTO in valores and self.buscando):
             return queryset
-        condicion = Q(estado_id__in=[v for v in valores if v.isdigit()])
+        condicion = Q(estado_id__in=[v for v in valores if v.isdecimal()])
         if self.SIN_ESTADO in valores:
             condicion |= Q(estado__isnull=True)
         if self.POR_DEFECTO in valores:
@@ -454,6 +454,16 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
 
     def has_ver_comentarios_permission(self, request, object_id=None):
         return self._ve_la_hoja(request) and super().has_ver_comentarios_permission(request, object_id)
+
+    def _puede_programar(self, request, panel="financiera"):
+        """Guardar la fisica crea, cambia y borra tambien los indicadores programados (con su meta total y si
+        acumulan, 4/12/2026): pide ademas sus permisos, no solo los de cada vigencia (revision de codigo,
+        5/12/2026). El rol Regalias los tiene desde la 0027."""
+        puede = super()._puede_programar(request, panel)
+        if panel == "fisica":
+            puede = puede and all(request.user.has_perm(f"regalias.{p}_programacionindicadorregalias")
+                                  for p in ("add", "change", "delete"))
+        return puede
 
     # -- Seguimiento fisico (1/12/2026): cada mes, el avance de los indicadores frente a su meta y las
     # evidencias (regalias/seguimiento.py)

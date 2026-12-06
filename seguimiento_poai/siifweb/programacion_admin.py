@@ -145,7 +145,7 @@ class ProgramacionDelProyectoMixin:
         tipo = datos.get("tipo") if datos.get("tipo") in validos else ("indicador" if fisica else "fuente")
         estado = self.logica_pf.estado_de(datos, fisica)
         en = datos.get("en", "")
-        en = int(en) if en.isdigit() and int(en) in estado else None
+        en = int(en) if en.isdecimal() and int(en) in estado else None
         entidad, marcados = None, set()
         if tipo == "vigencia":
             presentes = list(estado)
@@ -154,7 +154,7 @@ class ProgramacionDelProyectoMixin:
                 return HttpResponseBadRequest("Falta la vigencia")
             if tipo == "fuente":
                 entidad = datos.get("entidad", "")
-                entidad = int(entidad) if entidad.isdigit() else None
+                entidad = int(entidad) if entidad.isdecimal() else None
                 if entidad is None or entidad == self.logica_pf.SIN_ENTIDAD or entidad not in estado[en]["entidades"]:
                     return HttpResponseBadRequest("Falta la entidad aportante")
                 presentes = estado[en]["fuentes"].get(entidad, [])

@@ -1,13 +1,16 @@
 # -*- coding: utf-8 -*-
 """Verifica que todas las paginas del admin cargan y que los inlines traen datos.
 
-    uv run python prueba_admin_unfold.py
+    uv run python herramientas/prueba_admin_unfold.py
 """
 import os
+import sys
 import re
 
 import django
 
+# La carpeta de la app, para importar config: desde el 5/12/2026 los scripts estan en herramientas/
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 django.setup()
 

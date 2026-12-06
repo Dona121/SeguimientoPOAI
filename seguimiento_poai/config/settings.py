@@ -14,15 +14,20 @@ from pathlib import Path
 import os
 import sys
 import tempfile
-from dotenv import load_dotenv
-load_dotenv()
+from dotenv import dotenv_values
 from django.urls import reverse_lazy
 from django.templatetags.static import static
 from django.utils.translation import gettext_lazy as _
 import dj_database_url
 
+from config.entorno import a_cargar
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Del .env local, todo menos las credenciales de produccion, salvo con USAR_PRODUCCION=si en el entorno
+# (config/entorno.py, revision de codigo 5/12/2026)
+os.environ.update(a_cargar(dotenv_values(BASE_DIR / ".env"), os.environ))
 
 
 # Quick-start development settings - unsuitable for production
@@ -149,6 +154,9 @@ STORAGES = {
             # se llama "media", asi que los archivos quedan en media/reportes/...
             "location": "",
         },
+    } if AWS_ACCESS_KEY_ID else {
+        # Sin las llaves del bucket (en local, sin USAR_PRODUCCION): los archivos van a media/
+        "BACKEND": "siifweb.almacenamiento.ArchivosLocalesNombresSeguros",
     },
     "staticfiles": {
         # WhiteNoise: comprime y versiona los estáticos (cache-busting).
@@ -255,16 +263,14 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 50 * 1024 * 1024
 # django-unfold: apariencia del admin
 # ---------------------------------------------------------------------------
 
-def _static_versionado(ruta):
-    """Cuelga ?v=<mtime> a un estatico para reventar la cache del navegador.
+def _static(ruta):
+    """La URL del estatico, calculada al pedirla (al leer settings el almacenamiento aun no esta listo).
 
-    Sin esto, cada cambio en el CSS obliga a un Ctrl+F5 en cada maquina del
-    equipo: el navegador reusa la version vieja. Al ligar la version a la fecha
-    de modificacion del archivo, cada edicion cambia la URL y se vuelve a bajar.
+    En produccion WhiteNoise (CompressedManifestStaticFilesStorage) ya pone en el nombre un hash del
+    contenido: cada cambio en el CSS cambia la URL y el navegador lo vuelve a bajar. Hasta el 5/12/2026
+    se le colgaba ademas ?v=<fecha del archivo>, que sobraba (revision de codigo).
     """
-    archivo = BASE_DIR / "static" / ruta
-    version = int(archivo.stat().st_mtime) if archivo.exists() else 0
-    return lambda request: f"{static(ruta)}?v={version}"
+    return lambda request: static(ruta)
 
 def _con_permiso(*permisos):
     """Oculta un enlace del menu lateral a quien no puede abrirlo.
@@ -300,8 +306,10 @@ UNFOLD = {
     "THEME": "light",
     "SHOW_BACK_BUTTON": False,
     "STYLES": [
-        _static_versionado("css/admin_styles.css"),
+        _static("css/admin_styles.css"),
     ],
+    # Con el limite de intentos de ingreso (siifweb/ingreso.py, revision de codigo 5/12/2026)
+    "LOGIN": {"form": "siifweb.ingreso.FormularioDeIngreso"},
     "BORDER_RADIUS": "6px",
     "COLORS": {
         "base": {

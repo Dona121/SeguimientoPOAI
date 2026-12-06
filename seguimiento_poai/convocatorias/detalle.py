@@ -25,14 +25,8 @@ PANELES = (("beneficiarios", "Beneficiarios", "beneficiarioproyecto"),
            ("metas", "Indicadores MGA", "metaproyectoconvocatoria"),
            ("fuentes", "Fuentes de financiación", "fuenteproyectoconvocatoria"))
 CERO = pf.CERO
-_ids = pf._ids
-
-
-def _leer_o_none(texto):
-    try:
-        return pf.leer_valor(texto)
-    except ValueError:
-        return None
+_ids = pf.ids_de
+_leer_o_none = pf.leer_o_none
 
 
 def leer_numero(texto):
@@ -40,7 +34,7 @@ def leer_numero(texto):
     limpio = (texto or "").strip()
     if not limpio:
         return 0
-    if not limpio.isdigit():
+    if not limpio.isdecimal():
         raise ValueError("Escriba un número entero, sin puntos ni comas.")
     return int(limpio)
 
@@ -65,7 +59,7 @@ def _sincronizar(registros, valores, clave_de, crear, cambiar):
 
 
 def _mensaje(creados, cambiados, borrados):
-    return pf._mensaje(creados, cambiados, borrados)
+    return pf.mensaje_de_guardado(creados, cambiados, borrados)
 
 
 # ---------------------------------------------------------------------------
@@ -166,7 +160,7 @@ def cambiar_estado(estado, datos, panel):
 def digitados_de(datos):
     """Las casillas del formulario (v-, c-, p- y m-), con su texto."""
     return {clave: datos.get(clave, "") for clave in datos
-            if clave[:2] in ("v-", "c-", "p-", "m-") and all(p.isdigit() for p in clave[2:].split("-"))}
+            if clave[:2] in ("v-", "c-", "p-", "m-") and all(p.isdecimal() for p in clave[2:].split("-"))}
 
 
 def _bloques(estado, objetos, orden):
@@ -321,7 +315,7 @@ def opciones(tipo, texto="", excluir=(), pagina=1):
         a_tupla = lambda m: (m.pk, m.codigo, m.descripcion, False, "")      # noqa: E731
     total = todas.count()
     paginas = max(1, -(-total // pf.POR_PAGINA))
-    pagina = min(max(int(pagina) if str(pagina).isdigit() else 1, 1), paginas)
+    pagina = min(max(int(pagina) if str(pagina).isdecimal() else 1, 1), paginas)
     lista = [a_tupla(x) for x in todas[(pagina - 1) * pf.POR_PAGINA:pagina * pf.POR_PAGINA]]
     return {"lista": lista, "pagina": pagina, "paginas": paginas, "total": total,
             "desde": (pagina - 1) * pf.POR_PAGINA + 1 if total else 0, "hasta": (pagina - 1) * pf.POR_PAGINA + len(lista)}

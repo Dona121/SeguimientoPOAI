@@ -14,6 +14,8 @@ from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponseRedirect
 from django.template.response import TemplateResponse
 
+from .comun import entero_o_none
+
 
 class ComentariosDelProyectoMixin:
     MODELO_COMENTARIOS = None
@@ -50,7 +52,7 @@ class ComentariosDelProyectoMixin:
                 else:
                     self.message_user(request, "Escriba el comentario antes de agregarlo.", messages.ERROR)
             else:
-                comentario = proyecto.comentarios.filter(pk=request.POST.get("id") or 0).first()
+                comentario = proyecto.comentarios.filter(pk=entero_o_none(request.POST.get("id"))).first()
                 if comentario is None:
                     raise Http404("Ese comentario ya no existe.")
                 if not comentario.editable:

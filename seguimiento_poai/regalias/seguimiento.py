@@ -37,7 +37,7 @@ from django.http import Http404, HttpResponseRedirect
 from django.template.response import TemplateResponse
 from django.utils import timezone
 
-from siifweb.admin import hash_archivo
+from siifweb.comun import entero_o_none, hash_archivo
 from siifweb.lista_propia import cantidad
 
 from .models import (AvanceIndicadorRegalias, EvidenciaSeguimientoRegalias, Mes, PlazoModificacion,
@@ -149,6 +149,11 @@ class SeguimientoForm(forms.ModelForm):
     def clean(self):
         datos = super().clean()
         programada = datos.get("vigencia_programada")
+        # No se reporta un mes que no ha llegado: en el año en curso, hasta el mes en curso. Un mes futuro
+        # quedaba como el ultimo avance reportado y tapaba los reales (revision de codigo, 5/12/2026)
+        hoy = timezone.localdate()
+        if datos.get("vigencia") == hoy.year and (datos.get("mes") or 0) > hoy.month:
+            self.add_error("mes", f"En {hoy.year} el reporte va hasta {Mes(hoy.month).label}.")
         # Las casillas de las otras vigencias programadas van ocultas pero llegan con el formulario: lo que
         # tengan no se guarda, y sus errores (un texto, un negativo) no deben impedir guardar sin que se vean
         for vigencia, filas in self.metas.items():
@@ -322,7 +327,7 @@ class SeguimientoFisicoMixin:
                         return HttpResponseRedirect(request.path)
             elif accion == "borrar_evidencia":
                 evidencia = (EvidenciaSeguimientoRegalias.objects.filter(seguimiento__proyecto=proyecto,
-                                                                         pk=request.POST.get("id") or 0)
+                                                                         pk=entero_o_none(request.POST.get("id")))
                              .select_related("seguimiento").first())
                 if evidencia is None:
                     raise Http404("Esa evidencia ya no existe.")
@@ -335,7 +340,7 @@ class SeguimientoFisicoMixin:
                                            f"{evidencia.seguimiento.nombre}.", messages.SUCCESS)
                 return HttpResponseRedirect(request.path)
             else:
-                seguimiento = proyecto.seguimientos_fisicos.filter(pk=request.POST.get("id") or 0).first()
+                seguimiento = proyecto.seguimientos_fisicos.filter(pk=entero_o_none(request.POST.get("id"))).first()
                 if seguimiento is None:
                     raise Http404("Ese seguimiento ya no existe.")
                 if not self._se_puede_modificar(request, seguimiento, dias, ahora):

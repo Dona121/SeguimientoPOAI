@@ -29,17 +29,18 @@ uv run --directory seguimiento_poai python manage.py runserver 8010
 Admin en http://localhost:8010/admin/, con un superusuario de la base local
 (`manage.py createsuperuser` si no hay uno).
 
-Ojo: si existe el `.env`, su `DATABASE_URL` apunta a produccion (Supabase). Para trabajar
-contra la sqlite local hay que pasarla explicita, y sin `.env` tambien hacen falta una
-`SECRET_KEY` cualquiera y `DEBUG=True` (sin DEBUG, Django redirige todo a HTTPS):
+El `.env` trae las credenciales de produccion (la base de Supabase y el bucket), pero desde el
+5/12/2026 settings no las toma por su cuenta: sin `USAR_PRODUCCION=si` en el entorno, la base es la
+sqlite local (`seguimiento_poai/db.sqlite3`) y los archivos subidos van a `media/`. Del `.env` si
+toma lo demas (`SECRET_KEY`, `DEBUG`). Sin `.env` hacen falta una `SECRET_KEY` cualquiera y
+`DEBUG=True` (sin DEBUG, Django redirige todo a HTTPS):
 
 ```bash
-SECRET_KEY=desarrollo-local DEBUG=True DATABASE_URL="sqlite:///$PWD/seguimiento_poai/db.sqlite3" \
-  uv run --directory seguimiento_poai python manage.py runserver 8010
+SECRET_KEY=desarrollo-local DEBUG=True uv run --directory seguimiento_poai python manage.py runserver 8010
 ```
 
-Con el `.env` presente, la subida de reportes desde el admin va al bucket S3 de
-produccion; sin el, falla por falta de llaves. Para revisar paginas no hace falta.
+Para trabajar a proposito contra produccion: `USAR_PRODUCCION=si` antes del comando. Una
+`DATABASE_URL` puesta en el entorno siempre manda (asi la usan los scripts de respaldo).
 
 El bucket de Supabase rechaza (400) los nombres de archivo con tildes o enes. El
 almacenamiento es `siifweb.almacenamiento.S3NombresSeguros`, que limpia el nombre antes de
@@ -479,7 +480,7 @@ El calculo vive en `siifweb/tablero.py`: una consulta agregada por etapa, cruzad
 Python por la llave. Nunca dos `Sum` sobre joins distintos.
 
 Para comprobarlo contra la base cargada, `uv run --directory seguimiento_poai python
-prueba_tablero.py` recalcula cada metrica con consultas escritas aparte, rango por rango,
+herramientas/prueba_tablero.py` recalcula cada metrica con consultas escritas aparte, rango por rango,
 y muestra hasta que fecha llegan los datos.
 
 ## Plan de desarrollo y metas (traidas de SUTEC)
@@ -666,8 +667,8 @@ se haya editado en la aplicacion no se toca y se avisa en la salida del `migrate
 migracion se puede deshacer.
 
 En Railway el `preDeployCommand` corre `migrate`, asi que **llevar a `main` una migracion
-es aplicarla en Supabase**. Con el `.env` presente, cualquier `migrate` local sin
-`DATABASE_URL` explicita tambien va contra Supabase.
+es aplicarla en Supabase**. En local, un `migrate` va contra la sqlite salvo con
+`USAR_PRODUCCION=si` o una `DATABASE_URL` de Supabase en el entorno.
 
 Los estaticos se recolectan en el `buildCommand`, no en el `preDeployCommand`: este
 corre en un contenedor aparte y lo que escribe en disco no llega al que atiende. Con
@@ -1086,10 +1087,13 @@ Se prueba en `convocatorias/tests/test_convocatorias.py`.
   - `servicios.py` (guardar con historial);
   - el comando `cargar_regalias`;
   - `tests/`.
-- `prueba_admin.py` — ejerce el flujo del admin (subir + procesar) sin navegador
-- `prueba_admin_unfold.py` — verifica que las 18 paginas cargan y que los inlines traen datos
-- `prueba_secop.py` — carga el consolidado de SECOP II real en la sqlite local
-- `prueba_tablero.py` — contrasta el Avance financiero contra la base real, rango por rango
+- `herramientas/` — scripts para correr a mano (ver su LEEME.md); hasta el 5/12/2026 estaban
+  junto a `manage.py`:
+  - `prueba_admin.py` — ejerce el flujo del admin (subir + procesar) sin navegador
+  - `prueba_admin_unfold.py` — verifica que las paginas cargan y que los inlines traen datos
+  - `prueba_secop.py` — carga el consolidado de SECOP II real en la sqlite local
+  - `prueba_tablero.py` — contrasta el Avance financiero contra la base real, rango por rango
+  - `cargar_todo.py` — carga las vigencias faltantes en el orden de las llaves
 
 ## Validaciones
 

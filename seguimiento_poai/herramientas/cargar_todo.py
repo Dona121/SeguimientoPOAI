@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Carga las vigencias faltantes en el orden que exigen los FK.
 
-    uv run python cargar_todo.py
+    uv run python herramientas/cargar_todo.py
 
 Orden: por vigencia ascendente (cdp -> compromisos -> obligaciones), luego las reservas
 (que apuntan a los CDP de v-1) y al final el historial, para que enganche con los RP de
@@ -9,10 +9,13 @@ todas las vigencias ya cargadas.
 """
 import hashlib
 import os
+import sys
 from pathlib import Path
 
 import django
 
+# La carpeta de la app, para importar config: desde el 5/12/2026 los scripts estan en herramientas/
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 # Guarda contra produccion, como en prueba_secop.py: este script escribe en la base y
 # sube xlsx, y con el .env presente iria a Supabase y al bucket S3. DATABASE_URL vacia

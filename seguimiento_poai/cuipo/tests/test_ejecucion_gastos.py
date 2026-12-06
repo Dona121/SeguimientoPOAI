@@ -145,7 +145,7 @@ class AdminDelCorte(TestCase):
         respuesta = self.client.get(reverse("admin:cuipo_filaejecuciongastos_changelist"),
                                     {"corte__id__exact": corte.pk})
         self.assertContains(respuesta, "202500000039332")
-        self.assertContains(self.client.get(reverse("admin:cuipo_corteejecuciongastos_changelist")), "$1,500")
+        self.assertContains(self.client.get(reverse("admin:cuipo_corteejecuciongastos_changelist")), "$1.500")
 
     def test_las_fechas_del_corte_van_dentro_de_la_vigencia(self):
         respuesta = self.client.post(self.url, {

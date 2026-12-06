@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Carga el consolidado de SECOP II y verifica las cifras medidas sobre el archivo.
 
-    uv run python prueba_secop.py
+    uv run python herramientas/prueba_secop.py
 
 Corre contra la sqlite local (db.sqlite3) y con almacenamiento local: no toca ni la
 base de produccion ni el bucket de medios. Para apuntar a otra base, exportar
@@ -9,11 +9,14 @@ DATABASE_URL antes de ejecutarlo.
 """
 import hashlib
 import os
+import sys
 from pathlib import Path
 
 import django
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parent.parent
+# La carpeta de la app, para importar config: desde el 5/12/2026 los scripts estan en herramientas/
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 # Vacia = settings cae en la sqlite local (BASE_DIR/db.sqlite3). Como python-dotenv no
 # pisa lo que ya esta en el entorno, esto neutraliza el DATABASE_URL del .env.

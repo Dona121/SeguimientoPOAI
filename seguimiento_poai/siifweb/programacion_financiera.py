@@ -82,7 +82,7 @@ def leer_valor(texto):
     return valor
 
 
-def _leer_o_none(texto):
+def leer_o_none(texto):
     try:
         return leer_valor(texto)
     except ValueError:
@@ -103,11 +103,11 @@ def vigencias_validas():
     return [v for v, _ in listado_vigencias()]
 
 
-def _ids(valores, validos=None):
+def ids_de(valores, validos=None):
     """Enteros sin repetir, en el orden en que llegan (y solo los validos, si se dicen)."""
     vistos = []
     for v in valores or ():
-        if str(v).isdigit() and int(v) not in vistos and (validos is None or int(v) in validos):
+        if str(v).isdecimal() and int(v) not in vistos and (validos is None or int(v) in validos):
             vistos.append(int(v))
     return vistos
 
@@ -191,23 +191,23 @@ def estado_guardado(proyecto, fisica=False):
 def estado_de(datos, fisica=False):
     """Lo que se ve, leido del formulario (campos ocultos)."""
     validas = set(vigencias_validas())
-    vigencias = _ids(datos.getlist("vigencias"), validas)
+    vigencias = ids_de(datos.getlist("vigencias"), validas)
     if fisica:
-        return {v: {"indicadores": _ids(datos.getlist(f"indicadores-{v}"))} for v in vigencias}
+        return {v: {"indicadores": ids_de(datos.getlist(f"indicadores-{v}"))} for v in vigencias}
     estado = {}
     for v in vigencias:
-        entidades = _ids(datos.getlist(f"entidades-{v}"))
+        entidades = ids_de(datos.getlist(f"entidades-{v}"))
         estado[v] = {"entidades": entidades,
-                     "fuentes": {e: _ids(datos.getlist(f"fuentes-{v}-{e}")) for e in entidades},
-                     "productos": _ids(datos.getlist(f"productos-{v}"))}
+                     "fuentes": {e: ids_de(datos.getlist(f"fuentes-{v}-{e}")) for e in entidades},
+                     "productos": ids_de(datos.getlist(f"productos-{v}"))}
     return estado
 
 
 def _agregar_o_quitar(lista, datos, tipo, agregar=True):
-    for x in _ids([datos.get(f"agregar_{tipo}")]) if agregar else ():
+    for x in ids_de([datos.get(f"agregar_{tipo}")]) if agregar else ():
         if x not in lista:
             lista.append(x)
-    for x in _ids([datos.get(f"quitar_{tipo}")]):
+    for x in ids_de([datos.get(f"quitar_{tipo}")]):
         if x in lista:
             lista.remove(x)
 
@@ -220,12 +220,12 @@ def cambiar_estado(estado, datos, proyecto=None, fisica=False, digitados=None):
     Al agregar una vigencia en la financiera por producto trae los productos de la fisica, de
     cualquier vigencia (si se da el proyecto). Al asignar la entidad, lo digitado sin entidad pasa a ella
     (si se dan los `digitados`, que se cambian en el sitio)."""
-    for v in _ids([datos.get("agregar_vigencia")], set(vigencias_validas())):
+    for v in ids_de([datos.get("agregar_vigencia")], set(vigencias_validas())):
         if v not in estado:
             estado[v] = _bloque_nuevo(proyecto, fisica) if proyecto is not None else _bloque_vacio(fisica)
-    for v in _ids([datos.get("quitar_vigencia")]):
+    for v in ids_de([datos.get("quitar_vigencia")]):
         estado.pop(v, None)
-    en = _ids([datos.get("en")])
+    en = ids_de([datos.get("en")])
     if not (en and en[0] in estado):
         return estado
     v, bloque = en[0], estado[en[0]]
@@ -233,21 +233,21 @@ def cambiar_estado(estado, datos, proyecto=None, fisica=False, digitados=None):
         _agregar_o_quitar(bloque["indicadores"], datos, "indicador")
         return estado
     _agregar_o_quitar(bloque["productos"], datos, "producto")
-    for e in _ids([datos.get("agregar_entidad")]):
+    for e in ids_de([datos.get("agregar_entidad")]):
         if e != SIN_ENTIDAD and e not in bloque["entidades"]:
             bloque["entidades"].append(e)
             bloque["fuentes"].setdefault(e, [])
-    for e in _ids([datos.get("quitar_entidad")]):
+    for e in ids_de([datos.get("quitar_entidad")]):
         if e in bloque["entidades"]:
             bloque["entidades"].remove(e)
             bloque["fuentes"].pop(e, None)
-    for e in _ids([datos.get("asignar_entidad")]):
+    for e in ids_de([datos.get("asignar_entidad")]):
         if e != SIN_ENTIDAD and SIN_ENTIDAD in bloque["entidades"] and e not in bloque["entidades"]:
             bloque["entidades"][bloque["entidades"].index(SIN_ENTIDAD)] = e
             bloque["fuentes"][e] = bloque["fuentes"].pop(SIN_ENTIDAD, [])
             for clave in [c for c in (digitados or {}) if len(c) >= 3 and c[0] == v and c[1] == SIN_ENTIDAD]:
                 digitados[(v, e) + clave[2:]] = digitados.pop(clave)
-    entidad = _ids([datos.get("entidad")])
+    entidad = ids_de([datos.get("entidad")])
     if entidad and entidad[0] in bloque["entidades"]:
         # a lo que no tiene entidad no se le agregan fuentes: solo se le quitan
         _agregar_o_quitar(bloque["fuentes"].setdefault(entidad[0], []), datos, "fuente",
@@ -261,7 +261,7 @@ def digitados_de(datos):
     digitados = {}
     for clave in datos:
         partes = clave.split("-")
-        if len(partes) in (3, 4, 5) and partes[0] == "v" and all(p.isdigit() for p in partes[1:]):
+        if len(partes) in (3, 4, 5) and partes[0] == "v" and all(p.isdecimal() for p in partes[1:]):
             digitados[tuple(int(p) for p in partes[1:])] = datos.get(clave, "")
     return digitados
 
@@ -368,7 +368,7 @@ def matriz(proyecto, estado=None, digitados=None, errores=None):
                     visibles.add(clave)
                     guardado = guardados.get(clave)
                     texto = digitados[clave] if clave in digitados else en_casilla(guardado)
-                    leido = _leer_o_none(texto)
+                    leido = leer_o_none(texto)
                     celdas.append({"producto": p, "texto": texto, "nombre": "v-" + "-".join(map(str, clave)),
                                    "con": bool(leido), "cambio": leido is None or leido != (guardado or CERO),
                                    "error": errores.get(clave, "")})
@@ -438,7 +438,7 @@ def guardar(proyecto, estado, digitados):
     with transaction.atomic():
         cuentas = _sincronizar(list(proyecto.programacion_financiera.all()), valores, _clave_financiera(por_producto),
                                crear)
-    return {}, _mensaje(*cuentas)
+    return {}, mensaje_de_guardado(*cuentas)
 
 
 # ---------------------------------------------------------------------------
@@ -461,7 +461,7 @@ def matriz_fisica(proyecto, estado=None, digitados=None, errores=None):
             visibles.add(clave)
             guardado = guardados.get(clave)
             texto = digitados[clave] if clave in digitados else en_casilla(guardado)
-            leido = _leer_o_none(texto)
+            leido = leer_o_none(texto)
             filas.append({"indicador": i, "texto": texto, "nombre": f"v-{v}-{i.pk}", "con": bool(leido),
                           "cambio": leido is None or leido != (guardado or CERO), "error": errores.get(clave, ""),
                           "del_producto": i.producto_id in financieros})
@@ -489,7 +489,7 @@ def guardar_fisica(proyecto, estado, digitados):
         cuentas = _sincronizar(list(proyecto.programacion_fisica.all()), valores, lambda r: (r.vigencia, r.indicador_id),
                                lambda clave, valor: proyecto.programacion_fisica.create(
                                    vigencia=clave[0], indicador_id=clave[1], valor=valor))
-    return {}, _mensaje(*cuentas)
+    return {}, mensaje_de_guardado(*cuentas)
 
 
 def _sincronizar(registros, valores, clave_de, crear):
@@ -512,7 +512,7 @@ def _sincronizar(registros, valores, clave_de, crear):
     return creados, cambiados, borrados
 
 
-def _mensaje(creados, cambiados, borrados):
+def mensaje_de_guardado(creados, cambiados, borrados):
     partes = [f"{n} {texto}" for n, texto in ((creados, "nuevos"), (cambiados, "cambiados"), (borrados, "borrados")) if n]
     return ("Guardado: " + ", ".join(partes) + ".") if partes else "Sin cambios."
 
@@ -541,7 +541,7 @@ def opciones(tipo, texto="", excluir=(), pagina=1, marcados=(), fuentes_primero=
     "hasta"}. `versiones` ("2021, 2025, 2026") solo en productos e indicadores: el catalogo PIIP trae todas
     las versiones del catalogo MGA y el buscador las ofrece todas (29/11/2026)."""
     texto = (texto or "").strip()
-    presentes = _ids(excluir)
+    presentes = ids_de(excluir)
     marcados = set(marcados)
     primero = Case(When(pk__in=marcados, then=Value(0)), default=Value(1), output_field=IntegerField())
     if tipo == "vigencia":
@@ -571,7 +571,7 @@ def opciones(tipo, texto="", excluir=(), pagina=1, marcados=(), fuentes_primero=
         todas = todas.annotate(orden=primero).order_by("orden", "codigo")
     total = len(todas) if isinstance(todas, list) else todas.count()
     paginas = max(1, -(-total // POR_PAGINA))
-    pagina = min(max(int(pagina) if str(pagina).isdigit() else 1, 1), paginas)
+    pagina = min(max(int(pagina) if str(pagina).isdecimal() else 1, 1), paginas)
     tramo = todas[(pagina - 1) * POR_PAGINA:pagina * POR_PAGINA]
     if tipo == "fuente":
         lista = [(f.pk, f.etiqueta, f.nombre, False, "") for f in tramo]
