@@ -293,7 +293,7 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
                       .select_related("indicador_programado__indicador__unidad_medida")
                       .order_by("indicador_programado__indicador__codigo", "vigencia")):
                 programado.setdefault(f.indicador_programado.proyecto_id, {}).setdefault(f.indicador, []).append(
-                    (f.vigencia, cantidad(f.valor)))
+                    (f.vigencia, cantidad(f.valor, decimales=None)))   # sin redondear (6/12/2026)
         if self.columna_entidad == "entidad_ejecutora":
             prefetch_related_objects(proyectos, "municipios")
         hoy = timezone.localdate()

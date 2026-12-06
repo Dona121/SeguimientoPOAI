@@ -1966,3 +1966,14 @@ de 3,0495 salia como 3,05. Ahora muestra el numero completo, como se digito (has
 campo), en el formulario ("Meta 2022: 3,0495") y en la lista de seguimientos ("1,23456 de 3,0495"). El
 porcentaje de avance sigue con hasta tres decimales. `siifweb.lista_propia.cantidad` recibe `decimales=None`
 para no redondear; las listas de proyectos siguen con tres.
+
+## 77. Listas de proyectos de SIIFWEB y de regalias: programacion y avances sin redondear (6 de diciembre)
+
+Como el seguimiento fisico (§76), por pedido del usuario las listas de proyectos muestran los numeros con
+todos sus decimales:
+
+- regalias: "Indicadores y programación" (la meta de cada vigencia) y "Último avance reportado";
+- SIIFWEB: "Indicadores y programación" y la meta por vigencia de la columna "Ficha PIIP".
+
+Una meta de 3,0976 salia como 3,098. El unico numero que sigue con hasta tres decimales es el porcentaje de
+avance del seguimiento fisico.

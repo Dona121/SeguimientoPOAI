@@ -85,6 +85,19 @@ class LaTabla(TestCase):
         self.assertContains(respuesta, f"{self.indicador.codigo} - {self.indicador.nombre}")
         self.assertContains(respuesta, "<div>2025 - 1 Número</div><div>2026 - 3,5 Número</div>")
 
+    def test_programacion_y_ficha_piip_con_todos_sus_decimales(self):
+        """Pedido del usuario (6/12/2026): sin redondear a tres decimales."""
+        ProgramacionFisica.objects.filter(proyecto=self.via, vigencia=2026).update(valor=Decimal("3.0495"))
+        formulacion = FormulacionProyecto.objects.create(bpin=self.via.bpin, proyecto=self.via)
+        producto = ProductoCatalogo.objects.create(codigo="9999901", nombre="Producto de prueba")
+        indicador = IndicadorCatalogo.objects.create(codigo="999990100", producto=producto, nombre="Vía mejorada")
+        del_proyecto = IndicadorProyecto.objects.create(formulacion=formulacion, indicador=indicador,
+                                                       unidad_medida="Kilómetros")
+        MetaVigenciaIndicador.objects.create(indicador_proyecto=del_proyecto, vigencia=2026, meta=Decimal("1.23456"))
+        respuesta = self.client.get(LISTA, TODAS)
+        self.assertContains(respuesta, "<div>2026 - 3,0495 Número</div>")
+        self.assertContains(respuesta, "<div>2026 - 1,23456 Kilómetros</div>")
+
     def test_la_ficha_piip_con_la_meta_por_vigencia(self):
         formulacion = FormulacionProyecto.objects.create(bpin=self.via.bpin, proyecto=self.via)
         producto = ProductoCatalogo.objects.create(codigo="9999901", nombre="Producto de prueba")

@@ -94,7 +94,8 @@ class LaTabla(TestCase):
         self.assertContains(respuesta, "Indicadores y programación")
         self.assertContains(respuesta, 'title="999990100 - Vía urbana mejorada"')
         self.assertContains(respuesta, "999990100 - Vía urbana mejorada</div>")
-        self.assertContains(respuesta, "<div>2025 - 1 Kilómetros</div><div>2026 - 3,098 Kilómetros</div>"
+        # Con todos sus decimales, sin redondear (pedido del usuario, 6/12/2026: antes salia 3,098)
+        self.assertContains(respuesta, "<div>2025 - 1 Kilómetros</div><div>2026 - 3,0976 Kilómetros</div>"
                                        "<div>2027 - 0 Kilómetros</div>")
 
     def test_sin_ver_la_programacion_fisica_no_hay_indicadores(self):

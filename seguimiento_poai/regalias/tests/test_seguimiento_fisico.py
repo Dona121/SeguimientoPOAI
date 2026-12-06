@@ -537,6 +537,11 @@ class UltimoAvanceEnLaLista(ConElRol):
         self.assertContains(respuesta, "<div>2026 (programada 2025) - 5 Kilómetros</div>"
                                        "<div>2026 (programada 2026) - 12,5 Kilómetros</div>")
 
+    def test_el_avance_con_todos_sus_decimales(self):
+        """Pedido del usuario (6/12/2026): sin redondear a tres decimales."""
+        seguimiento(self.proyecto, 2026, 10, {self.via: "2.34567"})
+        self.assertContains(self.client.get(self.LISTA), "<div>2026 - 2,34567 Kilómetros</div>")
+
     def test_sin_reportes_la_celda_queda_vacia_y_no_mezcla_proyectos(self):
         seguimiento(self.otro, 2026, 10, {self.via: "7"})
         respuesta = self.client.get(self.LISTA)

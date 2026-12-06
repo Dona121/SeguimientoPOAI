@@ -97,9 +97,10 @@ def pesos_enteros(valor):
 
 
 def cantidad(valor, decimales=3):
-    """3,098, 3,5 o 1: lo programado con hasta tres decimales, sin ceros de sobra y con coma decimal. Con
-    decimales=None, todos los que tenga el numero, sin redondear: 3,0495 (el seguimiento fisico de regalias
-    muestra asi metas y avances, pedido del usuario del 6/12/2026)."""
+    """3,098, 3,5 o 1: con hasta tres decimales, sin ceros de sobra y con coma decimal. Con decimales=None,
+    todos los que tenga el numero, sin redondear: 3,0495. Asi van desde el 6/12/2026 (pedido del usuario) las
+    metas y los avances del seguimiento fisico de regalias y de las listas de proyectos de SIIFWEB y de
+    regalias; el porcentaje de avance sigue con tres."""
     numero = Decimal(valor)
     if decimales is not None:
         numero = numero.quantize(Decimal(1).scaleb(-decimales))
@@ -155,7 +156,7 @@ class ListaDeProyectosSiifweb(ListaPropiaMixin):
             for f in (ProgramacionFisica.objects.filter(proyecto_id__in=ids)
                       .select_related("indicador__unidad_medida").order_by("indicador__codigo", "vigencia")):
                 programado.setdefault(f.proyecto_id, {}).setdefault(f.indicador, []).append(
-                    (f.vigencia, cantidad(f.valor)))
+                    (f.vigencia, cantidad(f.valor, decimales=None)))   # sin redondear (6/12/2026)
         # Los indicadores de la formulacion en PIIP con la meta de cada vigencia, como el panel
         # Ficha PIIP del expediente (lo ve quien ve el proyecto)
         piip = {}
@@ -163,7 +164,7 @@ class ListaDeProyectosSiifweb(ListaPropiaMixin):
                   .select_related("indicador", "formulacion").prefetch_related("metas").order_by("indicador__codigo")):
             piip.setdefault(i.formulacion.proyecto_id, []).append(
                 (i.indicador.codigo, i.indicador.nombre, i.unidad_medida,
-                 [(m.vigencia, cantidad(m.meta)) for m in i.metas.all()]))
+                 [(m.vigencia, cantidad(m.meta, decimales=None)) for m in i.metas.all()]))
         for p in proyectos:
             p.url_expediente = reverse("admin:siifweb_proyecto_ficha_ejecucion", args=(p.pk,))
             del_proyecto = contratos.get(p.pk, {})

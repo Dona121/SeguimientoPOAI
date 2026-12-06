@@ -75,7 +75,7 @@ def ultimo_avance_por_vigencia(proyectos):
         for vigencia, (_mes, avances) in por_vigencia.items():
             for programada, avance in avances:
                 etiqueta = f"{vigencia} (programada {programada})" if len(avances) > 1 else vigencia
-                lineas.append((etiqueta, cantidad(avance)))
+                lineas.append((etiqueta, cantidad(avance, decimales=None)))   # sin redondear (6/12/2026)
         lista.setdefault(proyecto, []).append((indicador.codigo, indicador.nombre, indicador.unidad_medida, lineas))
     return lista
 
