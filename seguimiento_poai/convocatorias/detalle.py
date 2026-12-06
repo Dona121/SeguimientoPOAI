@@ -145,7 +145,7 @@ def cambiar_estado(estado, datos, panel):
     """Aplica lo que pide el boton: agregar o quitar un tipo de beneficiario, una vigencia, o una
     meta o una fuente de una vigencia (en)."""
     if panel == "beneficiarios":
-        pf._agregar_o_quitar(estado, datos, "tipo")
+        pf.agregar_o_quitar(estado, datos, "tipo")
         return estado
     for v in _ids([datos.get("agregar_vigencia")], set(pf.vigencias_validas())):
         estado.setdefault(v, [])
@@ -153,7 +153,7 @@ def cambiar_estado(estado, datos, panel):
         estado.pop(v, None)
     en = _ids([datos.get("en")])
     if en and en[0] in estado:
-        pf._agregar_o_quitar(estado[en[0]], datos, "meta" if panel == "metas" else "fuente")
+        pf.agregar_o_quitar(estado[en[0]], datos, "meta" if panel == "metas" else "fuente")
     return estado
 
 
@@ -227,7 +227,7 @@ def vista_fuentes(proyecto, estado=None, digitados=None, errores=None):
     fuentes = {f.pk: f for f in Fuente.objects.filter(pk__in={x for ids in estado.values() for x in ids})}
     digitados, errores = digitados or {}, errores or {}
     bloques, visibles = [], set()
-    for v, lista in _bloques(estado, fuentes, pf._orden_de_fuente):
+    for v, lista in _bloques(estado, fuentes, pf.orden_de_fuente):
         filas = []
         for f in lista:
             visibles.add((v, f.pk))

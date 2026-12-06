@@ -203,7 +203,9 @@ def estado_de(datos, fisica=False):
     return estado
 
 
-def _agregar_o_quitar(lista, datos, tipo, agregar=True):
+def agregar_o_quitar(lista, datos, tipo, agregar=True):
+    """Agrega o quita de la lista el id de agregar_<tipo> o quitar_<tipo>. La usa tambien convocatorias: sin
+    guion bajo desde el 6/12/2026, como orden_de_fuente (revision de codigo, punto 26)."""
     for x in ids_de([datos.get(f"agregar_{tipo}")]) if agregar else ():
         if x not in lista:
             lista.append(x)
@@ -230,9 +232,9 @@ def cambiar_estado(estado, datos, proyecto=None, fisica=False, digitados=None):
         return estado
     v, bloque = en[0], estado[en[0]]
     if fisica:
-        _agregar_o_quitar(bloque["indicadores"], datos, "indicador")
+        agregar_o_quitar(bloque["indicadores"], datos, "indicador")
         return estado
-    _agregar_o_quitar(bloque["productos"], datos, "producto")
+    agregar_o_quitar(bloque["productos"], datos, "producto")
     for e in ids_de([datos.get("agregar_entidad")]):
         if e != SIN_ENTIDAD and e not in bloque["entidades"]:
             bloque["entidades"].append(e)
@@ -250,7 +252,7 @@ def cambiar_estado(estado, datos, proyecto=None, fisica=False, digitados=None):
     entidad = ids_de([datos.get("entidad")])
     if entidad and entidad[0] in bloque["entidades"]:
         # a lo que no tiene entidad no se le agregan fuentes: solo se le quitan
-        _agregar_o_quitar(bloque["fuentes"].setdefault(entidad[0], []), datos, "fuente",
+        agregar_o_quitar(bloque["fuentes"].setdefault(entidad[0], []), datos, "fuente",
                           agregar=entidad[0] != SIN_ENTIDAD)
     return estado
 
@@ -315,7 +317,7 @@ def _fuentes_del_estado(estado):
     return {x for b in estado.values() for fuentes in b["fuentes"].values() for x in fuentes}
 
 
-def _orden_de_fuente(fuente):
+def orden_de_fuente(fuente):
     """Las SIIFWEB por codigo y despues las que no lo tienen (regalias y otras), por nombre."""
     return fuente.codigo is None, (fuente.codigo or "").zfill(5), fuente.nombre
 
@@ -359,7 +361,7 @@ def matriz(proyecto, estado=None, digitados=None, errores=None):
         grupos, por_columna = [], {_columna(p): CERO for p in productos}
         for e in entidades:
             fuentes = sorted((fuentes_por_id[x] for x in estado[v]["fuentes"].get(e, []) if x in fuentes_por_id),
-                             key=_orden_de_fuente)
+                             key=orden_de_fuente)
             filas, total_grupo = [], CERO
             for f in fuentes:
                 celdas, total_fila = [], CERO

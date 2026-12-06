@@ -1914,3 +1914,11 @@ Las dependencias que la app usa en produccion vuelven al `pyproject.toml` de la 
 `seguimiento_poai` queda como antes. Se mantiene el punto 15: pandas, polars y pyarrow siguen en el grupo
 `analisis`, que el despliegue no instala. Como el build fallo, produccion siguio con la version anterior y
 la migracion 0040 no se aplico hasta el despliegue siguiente.
+
+## 73. Verificacion de los puntos hechos de la revision de codigo (6 de diciembre)
+
+Se reviso cada punto hecho contra el codigo y sus pruebas, en la sqlite local. Todos seguian resueltos salvo
+el 26: convocatorias (`convocatorias/detalle.py`) usaba `_agregar_o_quitar` y `_orden_de_fuente` de
+`siifweb.programacion_financiera`. Las dos pasan a llamarse `agregar_o_quitar` y `orden_de_fuente`, sin
+guion bajo, porque se usan desde otra app. Lo que no se eligio y lo que quedo abierto esta en
+`docs/PENDIENTES_REVISION_DE_CODIGO.md`.
