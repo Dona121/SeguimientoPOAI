@@ -96,9 +96,14 @@ def pesos_enteros(valor):
     return "$ " + number_format(Decimal(valor).quantize(Decimal(1)), use_l10n=True, force_grouping=True)
 
 
-def cantidad(valor):
-    """3,098, 3,5 o 1: lo programado con hasta tres decimales, sin ceros de sobra y con coma decimal."""
-    return number_format(Decimal(valor).quantize(Decimal("0.001")).normalize(), use_l10n=True, force_grouping=True)
+def cantidad(valor, decimales=3):
+    """3,098, 3,5 o 1: lo programado con hasta tres decimales, sin ceros de sobra y con coma decimal. Con
+    decimales=None, todos los que tenga el numero, sin redondear: 3,0495 (el seguimiento fisico de regalias
+    muestra asi metas y avances, pedido del usuario del 6/12/2026)."""
+    numero = Decimal(valor)
+    if decimales is not None:
+        numero = numero.quantize(Decimal(1).scaleb(-decimales))
+    return number_format(numero.normalize(), use_l10n=True, force_grouping=True)
 
 
 def _campo(nombre):

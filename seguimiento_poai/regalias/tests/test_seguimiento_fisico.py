@@ -473,6 +473,15 @@ class LaPantalla(ConElRol):
         self.assertContains(respuesta, "Acta de avance.pdf")
         self.assertNotContains(respuesta, "Noviembre 2026")
         self.assertContains(respuesta, "Avance acumulado de cada indicador")
+
+    def test_meta_y_avance_con_todos_sus_decimales(self):
+        """Pedido del usuario (6/12/2026): la meta 3,0495 salia como 3,05. El porcentaje, con hasta tres."""
+        programar(self.otro, 2022, self.puente, "3.0495")
+        seguimiento(self.otro, 2022, 12, {self.puente: "1.23456"})
+        respuesta = self.client.get(url(self.otro))
+        self.assertContains(respuesta, "Meta 2022: 3,0495 Número")
+        self.assertContains(respuesta, "2402041: 1,23456 de 3,0495 Número (40,484 %)")
+        self.assertNotContains(respuesta, "3,05 ")
         self.assertNotContains(respuesta, "Al menos uno; el que no se reporta")   # sin la nota (1/12/2026)
 
     def test_la_lista_tiene_el_icono_mas_sin_texto(self):

@@ -1958,3 +1958,11 @@ de las hojas que el usuario ve, tengan o no indicadores programados (pedido del 
 cuales no tienen). El que no tiene sale en una sola fila con BPIN, nombre y responsable, y las columnas del
 producto y del indicador vacias. Los filtros aplican igual. El reporte arma las filas en dos consultas, sin
 importar cuantos proyectos haya.
+
+## 76. Seguimiento fisico de regalias: metas y avances con todos sus decimales (6 de diciembre)
+
+La pantalla del seguimiento fisico redondeaba la meta de la vigencia y los avances a tres decimales: una meta
+de 3,0495 salia como 3,05. Ahora muestra el numero completo, como se digito (hasta cinco decimales, los del
+campo), en el formulario ("Meta 2022: 3,0495") y en la lista de seguimientos ("1,23456 de 3,0495"). El
+porcentaje de avance sigue con hasta tres decimales. `siifweb.lista_propia.cantidad` recibe `decimales=None`
+para no redondear; las listas de proyectos siguen con tres.

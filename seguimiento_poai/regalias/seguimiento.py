@@ -132,10 +132,10 @@ class SeguimientoForm(forms.ModelForm):
 
     def bloques(self):
         """[(vigencia, visible, [(indicador, meta, casilla)])] para la plantilla: se ve el bloque de la
-        vigencia programada elegida."""
+        vigencia programada elegida. La meta con todos sus decimales, sin redondear (6/12/2026)."""
         elegida = str(self["vigencia_programada"].value() or "")
         return [(vigencia, str(vigencia) == elegida,
-                 [(indicador, cantidad(meta), self[self.nombre_del_avance(vigencia, indicador)])
+                 [(indicador, cantidad(meta, decimales=None), self[self.nombre_del_avance(vigencia, indicador)])
                   for indicador, meta in filas])
                 for vigencia, filas in self.metas.items()]
 
@@ -266,12 +266,15 @@ def _borrar_archivo(almacenamiento, nombre):
 
 def _avances_del_seguimiento(seguimiento, meta_de):
     """[(indicador, avance, meta, porcentaje)] ya escritos, frente a la meta de la vigencia programada;
-    meta y porcentaje vacios si el indicador ya no esta programado en ella."""
+    meta y porcentaje vacios si el indicador ya no esta programado en ella. Avance y meta con todos sus
+    decimales, como se digitaron (pedido del usuario, 6/12/2026: la meta 3,0495 salia como 3,05); el
+    porcentaje, con hasta tres."""
     filas = []
     for a in seguimiento.avances.all():
         meta = meta_de.get((seguimiento.vigencia_programada, a.indicador_id))
         porcentaje = cantidad(a.avance_fisico * 100 / meta) if meta else ""
-        filas.append((a.indicador, cantidad(a.avance_fisico), cantidad(meta) if meta is not None else "", porcentaje))
+        filas.append((a.indicador, cantidad(a.avance_fisico, decimales=None),
+                      cantidad(meta, decimales=None) if meta is not None else "", porcentaje))
     return filas
 
 
