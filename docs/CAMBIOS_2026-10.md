@@ -1862,9 +1862,9 @@ Orden del codigo:
   de `siifweb/admin.py`: las otras apps los importaban de un admin, que al importarse registra modelos y a su vez
   importa regalias y el CUIPO. Las funciones de la programacion que usan regalias y convocatorias dejan el guion
   bajo (`ids_de`, `leer_o_none`, `mensaje_de_guardado`).
-- **Dependencias (15, 31).** Las de la app pasan al `pyproject.toml` de `seguimiento_poai`; pandas, polars y
-  pyarrow quedan en el grupo `analisis` del de la raiz, que el despliegue no instala. Para los scripts del
-  analisis en local: `uv sync --group analisis`.
+- **Dependencias (15; el 31 se deshizo, §72).** pandas, polars y pyarrow quedan en el grupo `analisis` del
+  `pyproject.toml` de la raiz, que el despliegue no instala. Para los scripts del analisis en local:
+  `uv sync --group analisis`.
 - **Scripts a mano en `seguimiento_poai/herramientas/` (30),** con su LEEME.md.
 - **La hoja de estilos sin `?v=` (32):** WhiteNoise ya pone un hash del contenido en el nombre.
 - **Comentarios corregidos (34):** el de `listado_vigencias` y los "cuatro reportes".
@@ -1901,3 +1901,16 @@ Pedido del usuario: los puntos 24, 27 y 29 de la revision de codigo, y por ultim
   fuentes de Google de `admin_styles.css`. En local, los avisos iniciales fueron los esperados: los scripts
   dentro de las plantillas, los manejadores `onclick`/`onchange` y el `eval` de Alpine (unfold). Con esos
   avisos se decide la politica obligatoria (`SECURE_CSP`).
+
+## 72. El despliegue de la revision de codigo fallo: las dependencias vuelven al pyproject de la raiz (6 de diciembre)
+
+El primer despliegue de §70 y §71 fallo en el build: `psycopg2` no compilo ("pg_config executable not found").
+El builder de Railway (nixpacks) lee el `pyproject.toml` de la raiz para saber que paquetes del sistema
+instalar, y al ver `psycopg2` instala PostgreSQL, que trae `pg_config`. Al pasar las dependencias de la app al
+`pyproject.toml` de `seguimiento_poai` (punto 31 de la revision), dejo de verlo. En Windows `psycopg2` viene
+compilado, por eso la prueba local de la instalacion no lo detecto.
+
+Las dependencias que la app usa en produccion vuelven al `pyproject.toml` de la raiz, como estaban; el de
+`seguimiento_poai` queda como antes. Se mantiene el punto 15: pandas, polars y pyarrow siguen en el grupo
+`analisis`, que el despliegue no instala. Como el build fallo, produccion siguio con la version anterior y
+la migracion 0040 no se aplico hasta el despliegue siguiente.

@@ -2,18 +2,9 @@
 name = "seguimiento-poai"
 version = "0.1.0"
 requires-python = ">=3.12"
-# Todo lo que la app necesita para correr, tambien en produccion (hasta el 5/12/2026 una parte estaba en el
-# pyproject de la raiz, el del analisis)
 dependencies = [
-    "boto3>=1.43.54",
-    "dj-database-url>=3.1.2",
     "django>=6.0.7",
-    "django-storages>=1.14.6",
     "django-unfold>=0.101.0",
-    "gunicorn>=26.0.0",
     "openpyxl>=3.1.5",
-    "psycopg2>=2.9.12",
-    "python-dotenv>=1.2.2",
     "reportlab>=5.0.1",
-    "whitenoise>=6.12.0",
 ]
