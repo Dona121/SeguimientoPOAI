@@ -1302,8 +1302,12 @@ class Departamento(Fechas):
 
 
 class Municipio(Fechas):
-    """Los 26 municipios de Sucre, mas "Todo el departamento" para los proyectos que lo
-    cubren entero, y los de otros departamentos donde se ejecuta algun proyecto."""
+    """Los 26 municipios de Sucre, mas "Todo el departamento de Sucre" para los proyectos que lo
+    cubren entero, y los de otros departamentos donde se ejecuta algun proyecto.
+
+    Desde el 6/12/2026 el catalogo se lleva en el admin, con el nombre y el departamento de la DIVIPOLA
+    del DANE; las cargas no crean municipios. Los de otros departamentos los registro
+    herramientas/registrar_municipios_dane.py."""
     nombre = models.CharField(max_length=100, unique=True, verbose_name="Nombre")
     departamento = models.ForeignKey(Departamento, on_delete=models.PROTECT, null=True, blank=True,
                                      related_name="municipios", verbose_name="Departamento")

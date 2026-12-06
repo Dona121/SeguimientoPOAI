@@ -2447,6 +2447,13 @@ class MunicipioAdmin(ModelAdmin):
     search_fields = ("nombre",)
     autocomplete_fields = ("departamento",)
 
+    def get_form(self, request, obj=None, **kwargs):
+        # Desde el 6/12/2026 el catalogo se lleva aqui (pedido del usuario: el aplicativo es el lugar de
+        # registro) y cada municipio lleva su departamento. En el modelo sigue opcional para no tocar la base.
+        form = super().get_form(request, obj, **kwargs)
+        form.base_fields["departamento"].required = True
+        return form
+
     def get_queryset(self, request):
         return super().get_queryset(request).annotate(n=Count("proyectos", distinct=True))
 

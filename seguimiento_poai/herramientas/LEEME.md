@@ -13,6 +13,9 @@ uv run python herramientas/prueba_admin_unfold.py
 - `prueba_secop.py`: carga el consolidado de SECOP II y compara las cifras con el archivo.
 - `prueba_tablero.py`: compara el tablero contra la base, rango por rango.
 - `cargar_todo.py`: carga las vigencias faltantes en el orden que exigen las llaves.
+- `registrar_municipios_dane.py` (6/12/2026, se corre una vez en cada base): registra los municipios de
+  otros departamentos con su departamento de la DIVIPOLA y los vincula a los 35 proyectos de regalias que
+  los traian en la matriz. Sin `--aplicar` solo muestra lo que haria.
 
 Sin `USAR_PRODUCCION=si` en el entorno, todos van contra la sqlite local (`db.sqlite3`) y los archivos a
 `media/`: el .env ya no les pasa las credenciales de produccion (config/settings.py).

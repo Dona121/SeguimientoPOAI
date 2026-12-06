@@ -1922,3 +1922,29 @@ el 26: convocatorias (`convocatorias/detalle.py`) usaba `_agregar_o_quitar` y `_
 `siifweb.programacion_financiera`. Las dos pasan a llamarse `agregar_o_quitar` y `orden_de_fuente`, sin
 guion bajo, porque se usan desde otra app. Lo que no se eligio y lo que quedo abierto esta en
 `docs/PENDIENTES_REVISION_DE_CODIGO.md`.
+
+## 74. Municipios de otros departamentos y catalogo de municipios en el aplicativo (6 de diciembre)
+
+La importacion de la matriz de regalias (28/11) solo vinculo los municipios que ya estaban en el catalogo:
+los 26 de Sucre, "Todo el departamento", Barranquilla, Garzon y San Andres. Los demas quedaron solo en el
+comentario "Datos de la matriz anterior" de 35 proyectos de la hoja de municipios; 24 no tenian ningun
+municipio. Ademas Barranquilla, Garzon y San Andres tenian a Sucre como departamento.
+
+Con el listado que aprobo el usuario, `herramientas/registrar_municipios_dane.py`:
+
+- crea 16 departamentos (17 con Sucre), con la region del Sistema General de Regalias;
+- crea 55 municipios con su departamento y corrige el de Barranquilla (Atlantico), Garzon (Huila) y San
+  Andres (Archipielago);
+- deja los nombres como en la DIVIPOLA del DANE: "San Juan de Betulia", "San Luis de Sincé" y "San José de
+  Toluviejo" pierden la "De" mayuscula, y "Todo el departamento de sucre" pasa a "Todo el departamento de
+  Sucre";
+- agrega a los 35 proyectos los municipios de la matriz que les faltaban, sin quitar ninguno, y lo deja en
+  su historial de cambios como una edicion.
+
+Los nombres que existen en varios departamentos se resolvieron con el nombre del proyecto: San Andres es la
+isla en los cuatro proyectos; Cienaga, la de Magdalena; La Paz y El Paso, los del Cesar; Morales y Santa
+Catalina, los de Bolivar; Valencia, la de Cordoba.
+
+Por pedido del usuario no es una migracion ni una carga: el script se corre una vez en cada base y desde
+entonces el catalogo de municipios se lleva en el admin. El formulario del municipio pide el departamento.
+No se agregaron equivalencias de nombres a la importacion de la matriz, que ya no se usa.

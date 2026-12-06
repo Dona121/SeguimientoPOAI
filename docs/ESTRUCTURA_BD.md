@@ -378,7 +378,7 @@ carga y validaciones) está en `CATALOGO_PIIP.md`.
 | `FormulacionProyecto` | `bpin` (del PIIP) | uno a uno con `Proyecto`, opcional (SET_NULL); → `CargaReporte`, ↔ `Municipio` |
 | `IndicadorProyecto` | (`formulacion`, `indicador`) | → `FormulacionProyecto`, → `IndicadorCatalogo` |
 | `MetaVigenciaIndicador` | (`indicador_proyecto`, `vigencia`) | → `IndicadorProyecto` |
-| `Departamento` | `nombre` | ← `Municipio.departamento` |
+| `Departamento` | `nombre` | ← `Municipio.departamento`. Desde el 6/12/2026 municipios y departamentos se registran en el admin, con los nombres de la DIVIPOLA del DANE; el departamento es obligatorio en el formulario |
 
 
 ## 10. CUIPO: ejecución de gastos por corte (noviembre de 2026)
