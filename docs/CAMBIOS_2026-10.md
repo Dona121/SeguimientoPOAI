@@ -1948,3 +1948,5 @@ Catalina, los de Bolivar; Valencia, la de Cordoba.
 Por pedido del usuario no es una migracion ni una carga: el script se corre una vez en cada base y desde
 entonces el catalogo de municipios se lleva en el admin. El formulario del municipio pide el departamento.
 No se agregaron equivalencias de nombres a la importacion de la matriz, que ya no se usa.
+
+Se corrio en la sqlite local y en produccion el 6/12/2026, con el mismo resultado en las dos.
