@@ -1950,3 +1950,11 @@ entonces el catalogo de municipios se lleva en el admin. El formulario del munic
 No se agregaron equivalencias de nombres a la importacion de la matriz, que ya no se usa.
 
 Se corrio en la sqlite local y en produccion el 6/12/2026, con el mismo resultado en las dos.
+
+## 75. Reporte de indicadores de regalias: todos los proyectos (6 de diciembre)
+
+El reporte "Indicadores proyectos regalías" (`regalias/reporte_indicadores.py`) trae ahora todos los proyectos
+de las hojas que el usuario ve, tengan o no indicadores programados (pedido del usuario: le sirve para revisar
+cuales no tienen). El que no tiene sale en una sola fila con BPIN, nombre y responsable, y las columnas del
+producto y del indicador vacias. Los filtros aplican igual. El reporte arma las filas en dos consultas, sin
+importar cuantos proyectos haya.

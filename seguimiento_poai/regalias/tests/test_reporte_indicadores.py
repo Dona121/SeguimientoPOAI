@@ -75,6 +75,32 @@ class ElReporte(ConElRol):
         self.assertEqual(fila["Indicador"], "Vía urbana mejorada")
         self.assertIsNone(next(f for f in self.filas() if f["BPIN"] == self.otro.bpin)["Responsable"])
 
+    def test_el_proyecto_sin_indicadores_sale_en_una_fila_sin_indicador(self):
+        """Pedido del usuario (6/12/2026): para revisar que proyectos no tienen indicadores programados."""
+        sin = proyecto("2025000050003", nombre="Sin indicadores", dependencia=self.secretaria)
+        filas = [f for f in self.filas() if f["BPIN"] == sin.bpin]
+        self.assertEqual(len(filas), 1)
+        self.assertEqual((filas[0]["Nombre del Proyecto"], filas[0]["Responsable"]),
+                         ("Sin indicadores", "Secretaría de Infraestructura"))
+        self.assertEqual({k: v for k, v in filas[0].items() if v is not None},
+                         {"BPIN": sin.bpin, "Nombre del Proyecto": "Sin indicadores",
+                          "Responsable": "Secretaría de Infraestructura"})
+        # Va en su lugar por BPIN, despues de los dos proyectos con indicadores
+        self.assertEqual([f["BPIN"] for f in self.filas()][-1], sin.bpin)
+
+    def test_los_filtros_tambien_traen_a_los_que_no_tienen_indicadores(self):
+        sin = proyecto("2025000050003", nombre="Sin indicadores", dependencia=self.secretaria)
+        self.assertEqual({f["BPIN"] for f in self.filas(entidad=self.secretaria.pk)}, {self.proyecto.bpin, sin.bpin})
+        self.assertEqual([f["BPIN"] for f in self.filas(bpin=sin.bpin)], [sin.bpin])
+
+    def test_las_consultas_no_crecen_con_los_proyectos(self):
+        for n in range(5):
+            programar(proyecto(f"20250000501{n:02d}"), 2026, self.via, "3")
+        from regalias.reporte_indicadores import construir
+        with self.assertNumQueries(2):
+            filas = construir(["departamento"])
+        self.assertEqual(len(filas), 8)
+
     def test_en_municipios_el_responsable_es_la_entidad_ejecutora(self):
         municipal = proyecto("2025000050009", MUNICIPIO,
                              entidad_ejecutora=EntidadEjecutora.objects.create(nombre="Municipio de Corozal"))

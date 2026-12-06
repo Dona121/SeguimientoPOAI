@@ -2,17 +2,22 @@
 
 Una fila por indicador programado de cada proyecto de regalias: el proyecto, su responsable (la entidad o
 secretaria; en municipios, la entidad ejecutora), el producto, el indicador, el tipo de acumulacion y la
-meta total. Los proyectos sin indicadores programados no salen. Desde el 5/12/2026 (pedido del usuario) dice
-si el indicador es el principal del producto (Si) o uno secundario (No).
+meta total. Desde el 5/12/2026 (pedido del usuario) dice si el indicador es el principal del producto (Si) o
+uno secundario (No).
+
+Desde el 6/12/2026 salen todos los proyectos (pedido del usuario: le sirve para revisar cuales no tienen
+indicadores). El que no tiene indicadores programados sale en una fila con los datos del proyecto y las
+columnas del producto y del indicador vacias.
 
 Como el de seguimiento fisico (reporte_seguimiento): solo las hojas de la matriz que el usuario ve, y en
 Excel como rango, sin formato de tabla.
 """
+from django.db.models import Prefetch
 from django.utils.functional import cached_property
 
 from siifweb import registro_reportes
 
-from .models import ProgramacionIndicadorRegalias
+from .models import ProgramacionIndicadorRegalias, ProyectoRegalias
 from .reporte_seguimiento import ACUMULACION, clasificaciones_visibles, opciones_de_clasificacion, responsables
 
 G = "Indicadores"
@@ -32,32 +37,42 @@ ANCHOS = {"nombre_proyecto": 60, "producto": 50, "indicador": 50}
 
 
 def construir(clasificaciones, bpines=None, nombre=None, entidad=None, clasificacion=None):
-    """Las filas del reporte, ordenadas por BPIN, producto e indicador. `clasificaciones`: los codigos que el
-    usuario puede ver; `clasificacion`: la que eligio en el filtro; `entidad`: la secretaria responsable."""
-    qs = (ProgramacionIndicadorRegalias.objects
-          .filter(proyecto__clasificacion__codigo__in=clasificaciones)
-          .select_related("proyecto__dependencia", "proyecto__entidad_ejecutora", "indicador__producto"))
+    """Las filas del reporte, ordenadas por BPIN, producto e indicador: una por indicador programado y una sola,
+    sin indicador, para el proyecto que no tiene. `clasificaciones`: los codigos que el usuario puede ver;
+    `clasificacion`: la que eligio en el filtro; `entidad`: la secretaria responsable."""
+    qs = (ProyectoRegalias.objects
+          .filter(clasificacion__codigo__in=clasificaciones)
+          .select_related("dependencia", "entidad_ejecutora")
+          .prefetch_related(Prefetch(
+              "indicadores_programados",
+              queryset=ProgramacionIndicadorRegalias.objects.select_related("indicador__producto")
+                                                    .order_by("indicador__producto__codigo", "indicador__codigo"))))
     if clasificacion:
-        qs = qs.filter(proyecto__clasificacion_id=clasificacion)
+        qs = qs.filter(clasificacion_id=clasificacion)
     if bpines:
-        qs = qs.filter(proyecto__bpin__in=bpines)
+        qs = qs.filter(bpin__in=bpines)
     if nombre:
-        qs = qs.filter(proyecto__nombre__icontains=nombre)
+        qs = qs.filter(nombre__icontains=nombre)
     if entidad:
-        qs = qs.filter(proyecto__dependencia_id=entidad)
+        qs = qs.filter(dependencia_id=entidad)
 
     filas = []
-    for p in qs.order_by("proyecto__bpin", "indicador__producto__codigo", "indicador__codigo"):
-        proyecto, indicador = p.proyecto, p.indicador
+    for proyecto in qs.order_by("bpin"):
         responsable = proyecto.dependencia or proyecto.entidad_ejecutora
-        filas.append({
-            "bpin": proyecto.bpin, "nombre_proyecto": proyecto.nombre,
-            "responsable": str(responsable) if responsable else None,
-            "codigo_producto": indicador.producto.codigo, "producto": indicador.producto.nombre,
-            "codigo_indicador": indicador.codigo, "indicador": indicador.nombre,
-            "principal": "Sí" if indicador.principal else "No",
-            "tipo_acumulacion": ACUMULACION[p.acumula], "meta_total": p.meta_total,
-        })
+        del_proyecto = {**dict.fromkeys(c[0] for c in COLUMNAS), "bpin": proyecto.bpin,
+                        "nombre_proyecto": proyecto.nombre, "responsable": str(responsable) if responsable else None}
+        programados = proyecto.indicadores_programados.all()
+        if not programados:
+            filas.append(del_proyecto)
+        for p in programados:
+            indicador = p.indicador
+            filas.append({
+                **del_proyecto,
+                "codigo_producto": indicador.producto.codigo, "producto": indicador.producto.nombre,
+                "codigo_indicador": indicador.codigo, "indicador": indicador.nombre,
+                "principal": "Sí" if indicador.principal else "No",
+                "tipo_acumulacion": ACUMULACION[p.acumula], "meta_total": p.meta_total,
+            })
     return filas
 
 
