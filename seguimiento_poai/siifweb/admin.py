@@ -39,7 +39,7 @@ from .models import (IndicadorMGA, IndicadorPDD, LineaEstrategica, MedidoATraves
                      ODS, PlanDesarrollo, ProductoMGA, ProgramaMGA, ProgramaPDD, SectorMGA, SectorPDD,
                      UnidadMedida, VigenciaMeta, indicadores_fuera_del_programa)
 from .models import (MESES, Municipio, ObservacionProyecto, PeriodoReporte, ProgramacionMeta,
-                     ProgramacionProyectos, SeguimientoMeta, TipoBanco, listado_vigencias)
+                     ProgramacionProyectos, SeguimientoMeta, TipoBanco, listado_vigencias, vigencias_hasta_hoy)
 from .models import ClasificacionFuenteSiifweb, DescripcionProductoCatalogo
 from .models import (PASOS, RADICACION, TRAMITES, Departamento, FormulacionProyecto, IndicadorCatalogo, IndicadorProyecto,
                      MedidaTiempo, ObservacionProyectoSiifweb, ProductoCatalogo, ProgramacionFinanciera,
@@ -285,6 +285,12 @@ class CargaReporteAdmin(ModelAdmin):
     list_filter = (("tipo_reporte", ChoicesDropdownFilter), ("estado", ChoicesDropdownFilter), "vigencia")
     readonly_fields = ("hash", "filas", "estado", "mensaje", "fecha_creacion", "fecha_actualizacion")
     actions = ("procesar_cargas",)
+
+    def formfield_for_choice_field(self, db_field, request, **kwargs):
+        # Un reporte de ejecucion es de una vigencia que ya empezo: sin los años futuros
+        if db_field.name == "vigencia":
+            kwargs["choices"] = vigencias_hasta_hoy()
+        return super().formfield_for_choice_field(db_field, request, **kwargs)
     fieldsets = (
         ("Archivo", {"fields": ("tipo_reporte", "vigencia", "archivo", "fecha_descarga"),
                      "description": "El historial de contratos se descarga por rango completo: "

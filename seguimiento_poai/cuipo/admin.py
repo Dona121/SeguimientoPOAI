@@ -18,6 +18,7 @@ from unfold.decorators import action, display
 
 from siifweb import cargas
 from siifweb.admin import SoloLectura, hash_archivo, pesos
+from siifweb.models import vigencias_hasta_hoy
 
 from . import derivacion, distribucion, ejecucion, listas, plano, validacion
 from .lista import ListaDeDistribuciones
@@ -60,6 +61,12 @@ class CorteEjecucionGastosAdmin(ModelAdmin):
     list_filter = ("vigencia", ("estado", ChoicesDropdownFilter))
     readonly_fields = ("estado", "filas", "mensaje", "hash", "fecha_creacion", "fecha_actualizacion")
     actions = ("volver_a_procesar", "precargar_distribucion")
+
+    def formfield_for_choice_field(self, db_field, request, **kwargs):
+        # Un corte de la ejecucion es de una vigencia que ya empezo: sin los años futuros (5/12/2026)
+        if db_field.name == "vigencia":
+            kwargs["choices"] = vigencias_hasta_hoy()
+        return super().formfield_for_choice_field(db_field, request, **kwargs)
     fieldsets = (
         ("Reporte", {"fields": ("vigencia", ("fecha_inicio", "fecha_fin"), "fecha_descarga", "archivo"),
                      "description": "Ejecución presupuestal del gasto por centro de costo y fondo "

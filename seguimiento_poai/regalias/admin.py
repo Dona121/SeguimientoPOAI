@@ -438,6 +438,23 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
     def despues_de_guardar_pf(self, request, proyecto):
         servicios.guardar_proyecto(proyecto, usuario=request.user, origen=CambioProyectoRegalias.Origen.PROGRAMACION)
 
+    # -- Cada hoja de la matriz (departamento, descentralizadas, municipios) es un permiso aparte. Las
+    # pantallas del proyecto (programacion, seguimiento fisico, contratos, comentarios e historial) piden,
+    # ademas del suyo, poder ver la hoja del proyecto: sin esto, quien solo ve municipios abria por la URL
+    # las de un proyecto del departamento (revision de codigo, 5/12/2026)
+
+    def _ve_la_hoja(self, request):
+        return self.has_view_or_change_permission(request)
+
+    def has_ver_programacion_permission(self, request, object_id=None):
+        return self._ve_la_hoja(request) and super().has_ver_programacion_permission(request, object_id)
+
+    def has_ver_seguimiento_permission(self, request, object_id=None):
+        return self._ve_la_hoja(request) and super().has_ver_seguimiento_permission(request, object_id)
+
+    def has_ver_comentarios_permission(self, request, object_id=None):
+        return self._ve_la_hoja(request) and super().has_ver_comentarios_permission(request, object_id)
+
     # -- Seguimiento fisico (1/12/2026): cada mes, el avance de los indicadores frente a su meta y las
     # evidencias (regalias/seguimiento.py)
 
@@ -458,7 +475,7 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
         return self.pagina_de_comentarios(request, object_id)
 
     def has_ver_contratos_permission(self, request, object_id=None):
-        return request.user.has_perm("regalias.view_contratoregalias")
+        return self._ve_la_hoja(request) and request.user.has_perm("regalias.view_contratoregalias")
 
     @action(description="Contratos", url_path="contratos", icon="folder_open", permissions=["ver_contratos"])
     def contratos(self, request, object_id):
@@ -493,10 +510,12 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
             "se_reemplazan": proyecto.clasificacion.codigo == ClasificacionRegalias.DEPARTAMENTO})
 
     def has_ver_historial_permission(self, request, object_id=None):
-        return request.user.has_perm("regalias.view_cambioproyectoregalias")
+        return self._ve_la_hoja(request) and request.user.has_perm("regalias.view_cambioproyectoregalias")
 
     @action(description="Historial", url_path="historial", icon="history", permissions=["ver_historial"])
     def historial(self, request, object_id):
+        if not self.has_ver_historial_permission(request):
+            raise PermissionDenied
         return redirect(reverse("admin:regalias_cambioproyectoregalias_changelist")
                         + f"?proyecto__id__exact={object_id}")
 

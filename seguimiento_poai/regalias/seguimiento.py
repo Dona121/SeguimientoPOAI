@@ -8,7 +8,10 @@ proyecto o con el icono de la lista. Plantilla: regalias/seguimiento_fisico.html
   el formulario muestra solo los indicadores programados en ella, con su meta.
 - Un indicador tiene un solo avance por proyecto, vigencia del reporte, mes y vigencia programada
   (decision del usuario, 1/12/2026): en el mismo mes se reporta dos veces solo sobre vigencias
-  programadas distintas.
+  programadas distintas. Se revisa al validar y otra vez al guardar con el proyecto bloqueado, para
+  que dos guardados a la vez no dejen dos avances (revision de codigo, 5/12/2026).
+- Cuentan solo las casillas de la vigencia programada elegida: las de las otras van ocultas, y lo que
+  tengan (o sus errores) no impide guardar (revision de codigo, 5/12/2026).
 - El avance va en la unidad del indicador y es acumulado (decision del usuario, 1/12/2026): se compara
   con la meta de la vigencia programada. No todos los indicadores se reportan cada vez, pero va al
   menos uno.
@@ -145,21 +148,17 @@ class SeguimientoForm(forms.ModelForm):
 
     def clean(self):
         datos = super().clean()
-        vigencia, mes, programada = datos.get("vigencia"), datos.get("mes"), datos.get("vigencia_programada")
+        programada = datos.get("vigencia_programada")
+        # Las casillas de las otras vigencias programadas van ocultas pero llegan con el formulario: lo que
+        # tengan no se guarda, y sus errores (un texto, un negativo) no deben impedir guardar sin que se vean
+        for vigencia, filas in self.metas.items():
+            if vigencia != programada:
+                for indicador, _meta in filas:
+                    self._errors.pop(self.nombre_del_avance(vigencia, indicador), None)
         if not programada:
             return datos
         elegidos = self._avances_elegidos(datos)
-        # Un avance por indicador en el mes del reporte y la vigencia programada, en todo el proyecto
-        if vigencia and mes:
-            previos = set(AvanceIndicadorRegalias.objects.filter(
-                seguimiento__proyecto=self.proyecto, seguimiento__vigencia=vigencia, seguimiento__mes=mes,
-                seguimiento__vigencia_programada=programada,
-                indicador__in=[i for i, _n, avance in elegidos if avance is not None],
-            ).exclude(seguimiento=self.instance.pk).values_list("indicador_id", flat=True))
-            for indicador, nombre, _avance in elegidos:
-                if indicador.pk in previos:
-                    self.add_error(nombre, f"Ya tiene avance en {Mes(mes).label} {vigencia} sobre lo "
-                                           f"programado en {programada}.")
+        self.revisar_repetidos()
         # No todos los indicadores se reportan cada vez, pero va al menos uno (o uno que ya tenia y ya no
         # esta programado, si la vigencia programada no cambio)
         otros = (self.instance.pk and programada == self.programada_antes and self.instance.avances.exclude(
@@ -168,6 +167,34 @@ class SeguimientoForm(forms.ModelForm):
                 avance is None for _i, _n, avance in elegidos):
             raise forms.ValidationError("Escriba el avance de al menos un indicador.")
         return datos
+
+    def revisar_repetidos(self):
+        """Un avance por indicador en el mes del reporte y la vigencia programada, en todo el proyecto: los
+        avances escritos y, si la vigencia programada no cambio, los que el seguimiento ya tenia de
+        indicadores que ya no estan programados en ella (se mueven con el al cambiar el mes). Se revisa al
+        validar y otra vez al guardar, con el proyecto bloqueado. Los repetidos quedan como errores del
+        formulario; devuelve si hubo."""
+        datos = self.cleaned_data
+        vigencia, mes, programada = datos.get("vigencia"), datos.get("mes"), datos.get("vigencia_programada")
+        if not (vigencia and mes and programada):
+            return False
+        elegidos = self._avances_elegidos(datos)
+        escritos = {indicador.pk: nombre for indicador, nombre, avance in elegidos if avance is not None}
+        conservados = set()
+        if self.instance.pk and programada == self.programada_antes:
+            conservados = set(self.instance.avances.exclude(indicador_id__in=[i.pk for i, _n, _a in elegidos])
+                              .values_list("indicador_id", flat=True))
+        previos = {a.indicador_id: a.indicador for a in AvanceIndicadorRegalias.objects.filter(
+            seguimiento__proyecto=self.proyecto, seguimiento__vigencia=vigencia, seguimiento__mes=mes,
+            seguimiento__vigencia_programada=programada, indicador_id__in=[*escritos, *conservados],
+        ).exclude(seguimiento=self.instance.pk).select_related("indicador")}
+        texto = f"Ya tiene avance en {Mes(mes).label} {vigencia} sobre lo programado en {programada}."
+        for pk, indicador in previos.items():
+            if pk in escritos:
+                self.add_error(escritos[pk], texto)
+            else:
+                self.add_error(None, f"{indicador.codigo} - {indicador.nombre}: {texto}")
+        return bool(previos)
 
     def guardar_avances(self):
         """El avance de cada indicador de la vigencia programada: el que queda vacio no se reporto (si
@@ -217,6 +244,12 @@ EvidenciasFormSet = forms.modelformset_factory(EvidenciaSeguimientoRegalias, for
 def evidencias_formset(prefijo, request=None):
     datos = (request.POST, request.FILES) if request else ()
     return EvidenciasFormSet(*datos, queryset=EvidenciaSeguimientoRegalias.objects.none(), prefix=prefijo)
+
+
+def _bloquear(proyecto):
+    """Bloquea el proyecto hasta que termine la transaccion (en Postgres; sqlite ya escribe de a una): los
+    guardados de sus seguimientos van de a uno y el segundo ve lo que dejo el primero."""
+    list(type(proyecto)._base_manager.select_for_update().filter(pk=proyecto.pk).values_list("pk", flat=True))
 
 
 def _borrar_archivo(almacenamiento, nombre):
@@ -274,14 +307,19 @@ class SeguimientoFisicoMixin:
                 nuevas = evidencias_formset("nuevo-ev", request) if puede["evidencias"] else None
                 if nuevo.is_valid() & (nuevas is None or nuevas.is_valid()):
                     with transaction.atomic():
-                        seguimiento = nuevo.save(commit=False)
-                        seguimiento.usuario = usuario
-                        seguimiento.save()
-                        nuevo.guardar_avances()
-                        n = nuevas.guardar(seguimiento, usuario) if nuevas else 0
-                    con = f" con {n} evidencia{'s' if n != 1 else ''}" if n else ""
-                    self.message_user(request, f"Seguimiento de {seguimiento.nombre} agregado{con}.", messages.SUCCESS)
-                    return HttpResponseRedirect(request.path)
+                        _bloquear(proyecto)
+                        repetidos = nuevo.revisar_repetidos()
+                        if not repetidos:
+                            seguimiento = nuevo.save(commit=False)
+                            seguimiento.usuario = usuario
+                            seguimiento.save()
+                            nuevo.guardar_avances()
+                            n = nuevas.guardar(seguimiento, usuario) if nuevas else 0
+                    if not repetidos:
+                        con = f" con {n} evidencia{'s' if n != 1 else ''}" if n else ""
+                        self.message_user(request, f"Seguimiento de {seguimiento.nombre} agregado{con}.",
+                                          messages.SUCCESS)
+                        return HttpResponseRedirect(request.path)
             elif accion == "borrar_evidencia":
                 evidencia = (EvidenciaSeguimientoRegalias.objects.filter(seguimiento__proyecto=proyecto,
                                                                          pk=request.POST.get("id") or 0)
@@ -315,10 +353,15 @@ class SeguimientoFisicoMixin:
                                            prefix=f"s{seguimiento.pk}")
                     if form.is_valid():
                         with transaction.atomic():
-                            form.save()
-                            form.guardar_avances()
-                        self.message_user(request, f"Seguimiento de {seguimiento.nombre} guardado.", messages.SUCCESS)
-                        return HttpResponseRedirect(request.path)
+                            _bloquear(proyecto)
+                            repetidos = form.revisar_repetidos()
+                            if not repetidos:
+                                form.save()
+                                form.guardar_avances()
+                        if not repetidos:
+                            self.message_user(request, f"Seguimiento de {seguimiento.nombre} guardado.",
+                                              messages.SUCCESS)
+                            return HttpResponseRedirect(request.path)
                     con_errores[seguimiento.pk] = {"form": form}
                 else:   # evidencias
                     formset = evidencias_formset(f"ev{seguimiento.pk}", request)

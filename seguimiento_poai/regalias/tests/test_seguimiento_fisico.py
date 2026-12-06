@@ -9,6 +9,7 @@ import hashlib
 from importlib import import_module
 from datetime import timedelta
 from decimal import Decimal
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
@@ -237,6 +238,27 @@ class Agregar(ConElRol):
         self.assertEqual(Seguimiento.objects.filter(proyecto=self.proyecto).count(), 1)
         self.assertFalse(Evidencia.objects.exists())
 
+    def test_dos_guardados_a_la_vez_no_dejan_dos_avances(self):
+        """Otro guardado del mismo mes termina mientras este espera el bloqueo del proyecto: al guardar se
+        revisa otra vez y no queda repetido (revision de codigo, 5/12/2026)."""
+        def mientras_tanto(_proyecto):
+            seguimiento(self.proyecto, 2026, 10, {self.via: "5"})
+        with mock.patch("regalias.seguimiento._bloquear", side_effect=mientras_tanto):
+            respuesta = self.post(agregar(2026, 10, avances=self.avances_2026()))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, "Ya tiene avance en Octubre 2026 sobre lo programado en 2026.")
+        self.assertEqual(Avance.objects.filter(seguimiento__proyecto=self.proyecto, indicador=self.via).count(), 1)
+        self.assertEqual(Seguimiento.objects.filter(proyecto=self.proyecto).count(), 1)
+
+    def test_lo_escrito_en_otra_vigencia_programada_no_impide_guardar(self):
+        """Las casillas de las otras vigencias programadas van ocultas pero llegan con el formulario: ni su
+        valor ni su error cuentan (revision de codigo, 5/12/2026)."""
+        datos = agregar(2026, 10, avances={self.via: "12.5"})
+        datos[f"nuevo-avance_2025_{self.via.pk}"] = "abc"
+        self.assertEqual(self.post(datos).status_code, 302)
+        s = Seguimiento.objects.get(proyecto=self.proyecto)
+        self.assertEqual([(a.indicador, a.avance_fisico) for a in s.avances.all()], [(self.via, Decimal("12.5"))])
+
     def test_el_mismo_indicador_en_el_mismo_mes_sobre_otra_vigencia_programada_si(self):
         """Decision del usuario, 1/12/2026: lo programado en 2025 y en 2026 se reporta por separado."""
         seguimiento(self.proyecto, 2026, 10, {self.via: "5"}, programada=2025)
@@ -373,6 +395,19 @@ class CambiarYBorrar(ConElRol):
         respuesta = self.cambiar(self.octubre, 9, "12", "1")
         self.assertContains(respuesta, "Ya tiene avance en Septiembre 2026 sobre lo programado en 2026.")
         self.assertContains(respuesta, f'id="sf-{self.octubre.pk}" aria-labelledby="sf-{self.octubre.pk}-titulo" data-abrir')
+        self.octubre.refresh_from_db()
+        self.assertEqual(self.octubre.mes, 10)
+
+    def test_tampoco_pasa_a_un_mes_donde_ya_esta_un_avance_que_conserva(self):
+        """El avance de un indicador que ya no esta programado se mueve con el seguimiento al cambiar el mes:
+        tampoco puede quedar repetido (revision de codigo, 5/12/2026)."""
+        ProgramacionIndicadorRegalias.objects.filter(proyecto=self.proyecto, indicador=self.puente).delete()
+        self.septiembre.avances.filter(indicador=self.via).delete()
+        p = f"s{self.octubre.pk}"
+        respuesta = self.post({"accion": "cambiar", "id": self.octubre.pk, f"{p}-vigencia": 2026, f"{p}-mes": 9,
+                               f"{p}-vigencia_programada": 2026, f"{p}-avance_2026_{self.via.pk}": "13"})
+        self.assertContains(respuesta, "2402041 - Puente construido: Ya tiene avance en Septiembre 2026 sobre lo "
+                                       "programado en 2026.")
         self.octubre.refresh_from_db()
         self.assertEqual(self.octubre.mes, 10)
 
@@ -599,6 +634,25 @@ class Permisos(TestCase):
         self.assertEqual(self.client.get(url(self.proyecto)).status_code, 403)
         self.assertNotContains(self.client.get(reverse("admin:regalias_proyectodepartamento_changelist")),
                                url(self.proyecto))
+
+    def test_sin_ver_la_hoja_no_abre_las_pantallas_de_sus_proyectos(self):
+        """Cada hoja es un permiso aparte: quien solo ve municipios no abre por la URL las pantallas de un
+        proyecto del departamento, aunque tenga el permiso de cada una (revision de codigo, 5/12/2026)."""
+        municipios = get_user_model().objects.create_user("municipios", "m@sucre.gov.co", "clave", is_staff=True)
+        municipios.user_permissions.add(*Permission.objects.filter(content_type__app_label="regalias", codename__in=[
+            "view_proyectomunicipio", "view_seguimientofisicoregalias", "add_seguimientofisicoregalias",
+            "view_programacionfisicaregalias", "view_programacionfinancieraregalias", "view_contratoregalias",
+            "view_comentarioproyectoregalias", "view_cambioproyectoregalias"]))
+        self.client.force_login(municipios)
+        for pantalla in ("seguimiento_fisico", "programacion", "pf_matriz", "contratos", "comentarios", "historial"):
+            with self.subTest(pantalla):
+                self.assertEqual(self.client.get(reverse(f"admin:regalias_proyectodepartamento_{pantalla}",
+                                                         args=[self.proyecto.pk])).status_code, 403)
+        self.assertEqual(self.client.post(url(self.proyecto), agregar()).status_code, 403)
+        self.assertFalse(Seguimiento.objects.exists())
+        # En los proyectos de su hoja si
+        municipal = proyecto("2025000050012", MUNICIPIO)
+        self.assertEqual(self.client.get(url(municipal, "proyectomunicipio")).status_code, 200)
 
     def test_quien_solo_ve_no_agrega_ni_borra(self):
         self.client.force_login(self.persona)

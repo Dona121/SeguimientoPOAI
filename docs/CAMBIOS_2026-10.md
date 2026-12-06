@@ -1798,3 +1798,23 @@ indicador principal del producto y "No" para los secundarios (el campo `principa
 descarga con la fecha y la hora de la descarga, `indicadores_proyectos_regalias_AAAAMMDD_HHMMSS.xlsx` (hora de
 Bogota); los demas reportes siguen solo con la fecha (`archivo_con_hora` en la lista de reportes de
 `siifweb/admin.py`).
+
+## 69. Revision de codigo: los cuatro hallazgos importantes (5 de diciembre)
+
+Pedido del usuario, despues de la revision de codigo del 5/12/2026:
+
+- **Cada hoja de regalias es un permiso aparte tambien en las pantallas del proyecto.** Quien solo veia
+  municipios abria por la URL la programacion, el seguimiento fisico, los contratos, los comentarios y el
+  historial de un proyecto del departamento (el detalle si respondia 403). Ahora cada pantalla pide, ademas de
+  su permiso, poder ver la hoja del proyecto (`ProyectoRegaliasAdmin._ve_la_hoja`).
+- **Las cargas de ejecucion solo ofrecen vigencias hasta el año en curso.** La lista unica de vigencias llega a
+  once años adelante; al cargar un consolidado de SIIFWEB o un corte del CUIPO con un año futuro por error,
+  toda la ejecucion quedaba en esa vigencia. Los dos formularios usan `vigencias_hasta_hoy()` y rechazan un año
+  futuro. Las metas y la programacion siguen con la lista completa.
+- **El seguimiento fisico ya no deja de guardar por las casillas ocultas.** Las de las otras vigencias
+  programadas llegan con el formulario; un texto o un negativo en una de ellas impedia guardar y el error
+  quedaba oculto. Ahora no cuentan ni su valor ni su error.
+- **Un indicador no queda con dos avances en el mismo mes y vigencia programada por dos guardados a la vez.**
+  La revision se repite al guardar, con el proyecto bloqueado (`select_for_update` en Postgres), y cubre
+  tambien los avances que el seguimiento conserva de indicadores que ya no estan programados cuando cambia el
+  mes o la vigencia del reporte.

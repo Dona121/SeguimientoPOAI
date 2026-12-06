@@ -24,6 +24,14 @@ def listado_vigencias():
     return [(y, y) for y in range(2010, year + 12)]
 
 
+def vigencias_hasta_hoy():
+    """Las de listado_vigencias hasta el año en curso, con la opcion vacia al principio: para lo que ya
+    paso, como las cargas de los reportes de ejecucion (revision de codigo, 5/12/2026: al elegir un año
+    futuro por error, la carga guardaba toda la ejecucion en esa vigencia)."""
+    year = timezone.localdate().year
+    return [("", "---------"), *((v, e) for v, e in listado_vigencias() if v <= year)]
+
+
 # 0 - Operación
 
 class Fechas(models.Model):
