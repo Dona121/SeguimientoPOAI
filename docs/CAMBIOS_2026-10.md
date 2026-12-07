@@ -2070,3 +2070,23 @@ Decisiones del usuario (7/12/2026):
   del codigo en la pestana dicen como seguir.
 - Desplegar fuera del horario de uso (mientras corre la 0032, el codigo anterior falla al leer los avances).
 - Cambiar la vigencia de la programacion fisica en lugar de quitarla: por ahora no.
+
+## 82. Regalias: el cuadre de la programacion fisica, con el boton Verificar (7 de diciembre)
+
+Pedido del usuario: hay proyectos viejos de los que no se sabe con exactitud lo programado en vigencias
+pasadas; mientras se consigue el dato, se programa con lo que se tiene.
+
+- Guardar la pestana Fisica ya no exige que las vigencias cuadren con la meta total (la suma si acumula; si
+  no, el maximo o el promedio). Sigue pidiendo Acumula y la meta total de cada indicador.
+- Boton Verificar (gris, entre "+ Indicador" y Guardar): vuelve a pintar la pestana con lo digitado, sin
+  guardar, con la meta en rojo y la explicacion de cada indicador que no cuadra, y un aviso: "N indicadores
+  no cuadran con su meta total (en rojo). Se puede guardar igual", o que todo cuadra. Un indicador con
+  valores pero sin Acumula o sin meta dice que le falta para verificar. Va por `pf_matriz` con
+  `verificar=1` (solo si la logica trae `VERIFICAR_FISICA`; SIIFWEB no lo tiene).
+
+## 83. Reportes de regalias: Codigo Meta PDD (7 de diciembre)
+
+Pedido del usuario: en "Indicadores proyectos regalias" y "Seguimiento fisico de regalias", la columna
+"Codigo Meta PDD" despues de "Tipo de Acumulacion": el codigo de la meta del plan que el equipo eligio para
+el indicador programado (vacio si aun no se homologa). En el de seguimiento sale tambien en las filas de
+avances sin programacion. Las vistas de Excel por ODBC no la tienen.

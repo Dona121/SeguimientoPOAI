@@ -195,18 +195,27 @@ class PestanaFisica(Base):
 
 
 class MetaTotalYAcumulacion(Base):
-    """Cada indicador tiene su meta total y si acumula, y las vigencias cuadran con ella al guardar (pedido del
-    usuario, 4/12/2026): la suma si acumula; si no, el maximo o el promedio."""
+    """Cada indicador tiene su meta total y si acumula, y las vigencias deberian cuadrar con ella (pedido del
+    usuario, 4/12/2026): la suma si acumula; si no, el maximo o el promedio. Desde el 7/12/2026 no se exige al
+    guardar: lo revisa el boton Verificar, sin guardar (proyectos viejos sin el dato exacto de vigencias pasadas)."""
 
-    def guardar_varias(self, indicador, valores, acumula, meta, meta_pdd=None):
-        """valores: {vigencia: texto} del indicador. meta_pdd: el id de la meta del plan elegida."""
+    def datos(self, indicador, valores, acumula, meta, meta_pdd=None):
         datos = {"panel": "fisica", "indicadores": [indicador.pk], "vigencias": list(valores),
                  f"acumula-{indicador.pk}": acumula, f"meta-{indicador.pk}": meta}
         if meta_pdd is not None:
             datos[f"meta_pdd-{indicador.pk}"] = meta_pdd
         for v, texto in valores.items():
             datos[f"v-{v}-{indicador.pk}"] = texto
-        return self.client.post(self.url("pf_guardar"), datos)
+        return datos
+
+    def guardar_varias(self, indicador, valores, acumula, meta, meta_pdd=None):
+        """valores: {vigencia: texto} del indicador. meta_pdd: el id de la meta del plan elegida."""
+        return self.client.post(self.url("pf_guardar"), self.datos(indicador, valores, acumula, meta, meta_pdd))
+
+    def verificar(self, indicador, valores, acumula, meta):
+        """El boton Verificar: la pestana otra vez con lo digitado y el cuadre revisado, sin guardar."""
+        return self.client.get(self.url("pf_matriz"), {**self.datos(indicador, valores, acumula, meta),
+                                                         "verificar": "1"})
 
     def programado(self, indicador):
         return self.proy.indicadores_programados.get(indicador=indicador)
@@ -218,12 +227,30 @@ class MetaTotalYAcumulacion(Base):
         self.assertEqual((p.acumula, p.meta_total), (True, Decimal(10)))
         self.assertEqual(sorted(p.vigencias.values_list("vigencia", "valor")), [(2025, 4), (2026, 6)])
 
-    def test_si_acumula_y_no_suma_la_meta_no_guarda_nada(self):
-        respuesta = self.guardar_varias(self.km, {2025: "4", 2026: "6"}, "1", "6")
+    def test_si_acumula_y_no_suma_se_guarda_igual_y_verificar_lo_dice(self):
+        """Pedido del usuario (7/12/2026): se programa con lo que se tiene; Verificar avisa, sin guardar."""
+        respuesta = self.verificar(self.km, {2025: "4", 2026: "6"}, "1", "6")
         self.assertContains(respuesta, "Acumula: la suma de las vigencias (10) tiene que ser la meta total (6).")
-        self.assertContains(respuesta, "No se guardó nada.")
-        self.assertFalse(ProgramacionIndicadorRegalias.objects.exists())
-        self.assertFalse(ProgramacionFisicaRegalias.objects.exists())
+        self.assertContains(respuesta, "1 indicador no cuadra con su meta total (en rojo). Se puede guardar igual.")
+        self.assertTrue(respuesta.context["m"]["pendiente"])
+        self.assertFalse(ProgramacionIndicadorRegalias.objects.exists())      # Verificar no guarda
+        respuesta = self.guardar_varias(self.km, {2025: "4", 2026: "6"}, "1", "6")
+        self.assertContains(respuesta, "Guardado: 2 nuevos.")
+        self.assertNotContains(respuesta, "tiene que ser la meta total")       # Guardar ya no lo revisa
+        self.assertEqual(self.programado(self.km).meta_total, Decimal(6))
+
+    def test_verificar_sin_descuadres_y_sin_lo_necesario(self):
+        respuesta = self.verificar(self.km, {2025: "4", 2026: "6"}, "1", "10")
+        self.assertContains(respuesta, "Las vigencias cuadran con la meta total de cada indicador.")
+        self.assertEqual(respuesta.context["m"]["descuadrados"], 0)
+        self.assertContains(self.verificar(self.km, {2025: "4"}, "", "10"),
+                            "Para verificar, indique si acumula y la meta total.")
+        # Sin valores en las vigencias no hay nada que cuadrar; y el boton esta en la pestana
+        self.assertContains(self.verificar(self.km, {2025: ""}, "1", "10"), "Las vigencias cuadran")
+        pestana = self.client.get(self.url("programacion"), {"panel": "fisica"})
+        self.assertContains(pestana, "fact_check</span>Verificar</button>")
+        self.assertNotContains(pestana, "con su meta total (en rojo)")       # sin Verificar, no se revisa
+        self.assertNotContains(pestana, "Las vigencias cuadran")
 
     def test_el_mismo_centro_fortalecido_tres_anos_no_acumula(self):
         """El caso del usuario: un centro de investigacion, 1 en 2023, 2024 y 2025, meta 1."""
@@ -231,22 +258,20 @@ class MetaTotalYAcumulacion(Base):
         self.assertContains(respuesta, "Guardado: 3 nuevos.")
         self.assertEqual(self.programado(self.puentes).acumula, False)
         # Si se marcara que acumula, la meta tendria que ser 3
-        respuesta = self.guardar_varias(self.puentes, {2023: "1", 2024: "1", 2025: "1"}, "1", "1")
+        respuesta = self.verificar(self.puentes, {2023: "1", 2024: "1", 2025: "1"}, "1", "1")
         self.assertContains(respuesta, "Acumula: la suma de las vigencias (3) tiene que ser la meta total (1).")
 
     def test_si_no_acumula_vale_el_maximo_o_el_promedio(self):
-        self.assertContains(self.guardar_varias(self.km, {2025: "2", 2026: "4"}, "0", "4"), "Guardado: 2 nuevos.")
-        self.assertContains(self.guardar_varias(self.km, {2025: "2", 2026: "4"}, "0", "3"), "Guardado: 1 cambiados.")
-        self.assertEqual(self.programado(self.km).meta_total, Decimal(3))
-        respuesta = self.guardar_varias(self.km, {2025: "2", 2026: "4"}, "0", "5")
+        for meta in ("4", "3"):
+            self.assertContains(self.verificar(self.km, {2025: "2", 2026: "4"}, "0", meta), "Las vigencias cuadran")
+        respuesta = self.verificar(self.km, {2025: "2", 2026: "4"}, "0", "5")
         self.assertContains(respuesta, "No acumula: la meta total (5) tiene que ser el mayor valor de las vigencias "
                                        "(4) o su promedio (3).")
-        self.assertEqual(self.programado(self.km).meta_total, Decimal(3))
 
     def test_el_promedio_con_los_decimales_de_la_meta(self):
         """1, 1 y 2: el promedio es 1.33333 (5 decimales, como la meta)."""
-        respuesta = self.guardar_varias(self.km, {2024: "1", 2025: "1", 2026: "2"}, "0", "1.33333")
-        self.assertContains(respuesta, "Guardado: 3 nuevos.")
+        respuesta = self.verificar(self.km, {2024: "1", 2025: "1", 2026: "2"}, "0", "1.33333")
+        self.assertContains(respuesta, "Las vigencias cuadran")
 
     def test_sin_acumula_o_sin_meta_no_guarda(self):
         self.assertContains(self.guardar_varias(self.km, {2026: "5"}, "", "5"), "Indique si el indicador acumula.")
@@ -257,13 +282,14 @@ class MetaTotalYAcumulacion(Base):
 
     def test_primero_el_indicador_y_su_meta_y_despues_las_vigencias(self):
         """Como en las plataformas del gobierno (4/12/2026): el indicador con su meta se guarda sin vigencias
-        (queda por programar); cuando tiene valores, tienen que cuadrar."""
+        (queda por programar); las vigencias se van agregando con lo que se tiene (7/12/2026)."""
         respuesta = self.guardar_varias(self.km, {}, "1", "10")
         self.assertContains(respuesta, "Guardado: 1 nuevos.")
         p = self.programado(self.km)
         self.assertEqual((p.acumula, p.meta_total, p.vigencias.count()), (True, Decimal(10), 0))
-        self.assertContains(self.guardar_varias(self.km, {2025: "4"}, "1", "10"), "la suma de las vigencias (4)")
-        self.assertContains(self.guardar_varias(self.km, {2025: "4", 2026: "6"}, "1", "10"), "Guardado: 2 nuevos.")
+        self.assertContains(self.guardar_varias(self.km, {2025: "4"}, "1", "10"), "Guardado: 1 nuevos.")
+        self.assertContains(self.verificar(self.km, {2025: "4"}, "1", "10"), "la suma de las vigencias (4)")
+        self.assertContains(self.guardar_varias(self.km, {2025: "4", 2026: "6"}, "1", "10"), "Guardado: 1 nuevos.")
 
     def test_el_cero_se_guarda_y_marca_una_vigencia_no_programada(self):
         """Pedido del usuario (5/12/2026): el cero escrito se guarda (la vigencia no se programo); la casilla
@@ -286,7 +312,7 @@ class MetaTotalYAcumulacion(Base):
         self.assertEqual(list(p.vigencias.values_list("vigencia", flat=True)), [2026])
 
     def test_si_no_acumula_el_cero_no_entra_en_el_promedio(self):
-        respuesta = self.guardar_varias(self.km, {2024: "0", 2025: "4", 2026: "2"}, "0", "2")
+        respuesta = self.verificar(self.km, {2024: "0", 2025: "4", 2026: "2"}, "0", "2")
         self.assertContains(respuesta, "su promedio (3)")
         self.assertContains(self.guardar_varias(self.km, {2024: "0", 2025: "4", 2026: "2"}, "0", "3"), "Guardado: 3 nuevos.")
 

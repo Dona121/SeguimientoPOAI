@@ -11,9 +11,12 @@ Lo propio de regalias:
 - La fisica, desde el 4/12/2026 (pedido del usuario), como en las plataformas del gobierno: primero los
   indicadores del proyecto con su meta total y si acumulan (ProgramacionIndicadorRegalias) y despues la
   programacion por vigencia. Cada vigencia muestra todos los indicadores del proyecto. Al guardar, un
-  indicador necesita Acumula y meta total; si tiene valores en alguna vigencia, tienen que cuadrar con
-  la meta: la suma si acumula; si no, el maximo o el promedio (cualquiera de los dos). Sin valores en
-  ninguna vigencia se guarda igual: queda por programar.
+  indicador necesita Acumula y meta total. Sin valores en ninguna vigencia se guarda igual: queda por
+  programar.
+- El cuadre de las vigencias con la meta total (la suma si acumula; si no, el maximo o el promedio) ya no se
+  exige al guardar desde el 7/12/2026 (pedido del usuario): hay proyectos viejos de los que no se sabe con
+  exactitud lo programado en vigencias pasadas, y se programa con lo que se tiene mientras se consigue el
+  dato. Se revisa a mano con el boton Verificar (matriz_fisica con verificar=True), que no guarda.
 - El cero se guarda (pedido del usuario, 5/12/2026): marca una vigencia que no se programo. Una casilla vacia
   no deja fila; un 0 escrito si. En el cuadre el cero no cuenta (ni en la suma ni en el promedio).
 - Cada indicador lleva la meta del plan de desarrollo a la que aporta (pedido del usuario, 7/12/2026): la elige el
@@ -47,6 +50,7 @@ from siifweb.programacion_financiera import opciones as _opciones
 from .models import ProgramacionFisicaRegalias, ProgramacionIndicadorRegalias
 
 FUENTES_PRIMERO = Fuente.Tipo.REGALIAS
+VERIFICAR_FISICA = True     # la pestana fisica tiene el boton Verificar (siifweb.programacion_admin.pf_matriz)
 INDICADORES = 0
 QUITAR = "quitar"      # la clave del error de un indicador con avances que se quito
 ACUMULA = {"1": True, "0": False}
@@ -202,9 +206,10 @@ def _texto_acumula(programado):
 # La pestana fisica
 # ---------------------------------------------------------------------------
 
-def matriz_fisica(proyecto, estado=None, digitados=None, errores=None):
+def matriz_fisica(proyecto, estado=None, digitados=None, errores=None, verificar=False):
     """El bloque de indicadores (Acumula, Meta total y lo programado) y un bloque por vigencia con todos
-    los indicadores. Sin estado (al abrir) sale de lo guardado; con estado, lo que se ve, con lo digitado."""
+    los indicadores. Sin estado (al abrir) sale de lo guardado; con estado, lo que se ve, con lo digitado.
+    Con verificar (el boton Verificar), dice que indicadores no cuadran con su meta total; no guarda."""
     estado = estado_guardado(proyecto, fisica=True) if estado is None else estado
     digitados, errores = digitados or {}, errores or {}
     guardados = {(f.vigencia, f.indicador_programado.indicador_id): f.valor
@@ -251,6 +256,7 @@ def matriz_fisica(proyecto, estado=None, digitados=None, errores=None):
             "indicador": i, "texto_meta": texto_meta, "acumula": texto_acumula,
             "nombre_meta": f"meta-{i.pk}", "nombre_acumula": f"acumula-{i.pk}",
             "programado": resumen(cuadres) if cuadres else "",
+            "descuadre": _descuadre(acumula, meta, cuadres, con_valores) if verificar else "",
             "cambio_meta": meta is None or meta != (guardado.meta_total if guardado else CERO),
             "cambio_acumula": texto_acumula != _texto_acumula(guardado),
             "error_meta": errores.get(("meta", i.pk), ""), "error_acumula": errores.get(("acumula", i.pk), ""),
@@ -271,8 +277,19 @@ def matriz_fisica(proyecto, estado=None, digitados=None, errores=None):
     no_se_quitan = [texto for clave, texto in errores.items() if clave[0] == QUITAR]
     errores_pdd = len([clave for clave in errores if clave[0] == "meta_pdd"])
     return {"bloques": bloques, "metas": metas, "indicadores": [i.pk for i in indicadores],
+            "verificado": verificar, "descuadrados": len([m for m in metas if m["descuadre"]]),
             "por_borrar": por_borrar, "errores": len(errores) - len(no_se_quitan) - errores_pdd,
             "errores_pdd": errores_pdd, "no_se_quitan": no_se_quitan, "descuadre": {}, "pendiente": pendiente}
+
+
+def _descuadre(acumula, meta, cuadres, con_valores):
+    """Lo que dice Verificar de un indicador: por que no cuadra, o que le falta para revisarlo. Sin valores en
+    las vigencias no hay nada que cuadrar (queda por programar)."""
+    if not con_valores:
+        return ""
+    if acumula is None or not meta:
+        return "Para verificar, indique si acumula y la meta total."
+    return explicar(cuadres, meta) if meta not in cuadres.values() else ""
 
 
 def guardar_fisica(proyecto, estado, digitados):
@@ -280,9 +297,9 @@ def guardar_fisica(proyecto, estado, digitados):
     ({casilla: error}, mensaje). Con algun error no cambia nada:
 
     - una casilla que no es un numero valido (como en SIIFWEB);
-    - un indicador sin Acumula o sin meta total;
-    - un indicador con valores en las vigencias que no cuadran con su meta total (la suma si acumula; si
-      no, el maximo o el promedio).
+    - un indicador sin Acumula o sin meta total.
+
+    Que las vigencias cuadren con la meta total ya no se exige (7/12/2026): lo revisa el boton Verificar.
 
     Un indicador sin valores en ninguna vigencia se guarda con su meta: queda por programar. Uno que se
     quito de la pestana se borra, con sus vigencias, salvo que tenga avances en el seguimiento fisico: entonces
@@ -322,10 +339,6 @@ def guardar_fisica(proyecto, estado, digitados):
             continue
         if not meta:
             errores[("meta", i)] = "Escriba la meta total del indicador."
-        elif acumula is not None and any(valores.values()):
-            cuadres = ProgramacionIndicadorRegalias.cuadres(acumula, valores.values())
-            if meta not in cuadres.values():
-                errores[("meta", i)] = explicar(cuadres, meta)
         nuevos[i] = (acumula, meta, valores, meta_pdd)
     errores.update(_quitados_con_avances(proyecto, indicadores))
     if errores:

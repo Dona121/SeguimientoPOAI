@@ -111,7 +111,10 @@ class ProgramacionDelProyectoMixin:
         digitados = self.logica_pf.digitados_de(datos)
         estado = self.logica_pf.cambiar_estado(self.logica_pf.estado_de(datos, fisica), datos, proyecto=proyecto,
                                                fisica=fisica, digitados=digitados)
-        return self._matriz_pf(request, proyecto, panel, estado=estado, digitados=digitados)
+        # El boton Verificar de la fisica de regalias (7/12/2026): revisa el cuadre con lo digitado, sin guardar
+        verificar = ({"verificar": True} if fisica and datos.get("verificar") == "1"
+                     and getattr(self.logica_pf, "VERIFICAR_FISICA", False) else {})
+        return self._matriz_pf(request, proyecto, panel, estado=estado, digitados=digitados, **verificar)
 
     def pf_guardar(self, request, pk):
         """Deja la pestana como se ve. Con un error en alguna casilla no guarda nada."""

@@ -447,7 +447,7 @@ class ProgramacionFinancieraRegalias(Fechas):
 
 class ProgramacionIndicadorRegalias(Fechas):
     """Un indicador del catalogo PIIP en el proyecto, con su meta total y si acumula (pedido del usuario,
-    4/12/2026). La programacion fisica reparte esa meta por vigencia y tiene que cuadrar con ella:
+    4/12/2026). La programacion fisica reparte esa meta por vigencia y deberia cuadrar con ella:
 
     - Si acumula, la suma de las vigencias es la meta total (vias: 4 km en 2025 y 6 en 2026, meta 10).
     - Si no acumula, la meta total es el maximo o el promedio de las vigencias; cualquiera de los dos
@@ -455,9 +455,10 @@ class ProgramacionIndicadorRegalias(Fechas):
       2023, 2024 y 2025: 1 cada año, meta 1. En la formulacion PIIP de SIIFWEB casi siempre es el maximo
       (51 de 54 indicadores no acumulativos con varias vigencias).
 
-    Lo revisa la pantalla de programacion (regalias.programacion) al guardar, con todas las vigencias
-    juntas: una base de datos no compara una fila con la suma de otras. Lo que la base si asegura: un
-    indicador una vez por proyecto y meta mayor que cero.
+    Lo revisa la pantalla de programacion (regalias.programacion) con el boton Verificar, con todas las
+    vigencias juntas; desde el 7/12/2026 no se exige al guardar (pedido del usuario: de proyectos viejos no se
+    sabe con exactitud lo programado en vigencias pasadas). Lo que la base si asegura: un indicador una vez por
+    proyecto y meta mayor que cero.
 
     Desde el 7/12/2026 (pedido del usuario) es tambien la base del avance del seguimiento fisico
     (AvanceIndicadorRegalias) y lleva la meta del plan de desarrollo a la que aporta: la homologacion con el
