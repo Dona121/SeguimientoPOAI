@@ -16,6 +16,9 @@ Lo propio de regalias:
   ninguna vigencia se guarda igual: queda por programar.
 - El cero se guarda (pedido del usuario, 5/12/2026): marca una vigencia que no se programo. Una casilla vacia
   no deja fila; un 0 escrito si. En el cuadre el cero no cuenta (ni en la suma ni en el promedio).
+- Un indicador con avances en el seguimiento fisico no se quita del listado (decision del usuario, 7/12/2026:
+  el avance va contra el indicador programado). La pestana no le muestra el boton de quitar y Guardar no
+  guarda si llega sin el. Sus vigencias si se cambian o se quitan libremente.
 
 En el estado de la pestana fisica, la clave INDICADORES (0, que no es una vigencia) es el bloque de
 indicadores del proyecto; las demas claves son las vigencias. La ventana de agregar un indicador va con
@@ -40,6 +43,7 @@ from .models import ProgramacionFisicaRegalias, ProgramacionIndicadorRegalias
 
 FUENTES_PRIMERO = Fuente.Tipo.REGALIAS
 INDICADORES = 0
+QUITAR = "quitar"      # la clave del error de un indicador con avances que se quito
 ACUMULA = {"1": True, "0": False}
 
 
@@ -152,6 +156,8 @@ def matriz_fisica(proyecto, estado=None, digitados=None, errores=None):
              .select_related("producto", "unidad_medida")}
     indicadores = sorted((todos[x] for x in indicadores_de(estado) if x in todos), key=lambda i: i.codigo)
 
+    con_avances = set(proyecto.indicadores_programados.filter(avances__isnull=False)
+                      .values_list("indicador_id", flat=True))
     bloques, visibles, por_indicador = [], set(), {i.pk: [] for i in indicadores}
     for v in vigencias_de(estado):
         filas = []
@@ -185,14 +191,18 @@ def matriz_fisica(proyecto, estado=None, digitados=None, errores=None):
             "cambio_meta": meta is None or meta != (guardado.meta_total if guardado else CERO),
             "cambio_acumula": texto_acumula != _texto_acumula(guardado),
             "error_meta": errores.get(("meta", i.pk), ""), "error_acumula": errores.get(("acumula", i.pk), ""),
+            "con_avances": i.pk in con_avances,
         })
 
     por_borrar = (len([c for c in guardados if c not in visibles])
                   + len([i for i in programados if i not in por_indicador]))
     pendiente = (bool(por_borrar) or any(f["cambio"] for b in bloques for f in b["filas"])
                  or any(m["cambio_meta"] or m["cambio_acumula"] for m in metas))
+    # Los indicadores que se quitaron y tienen avances: no son casillas en rojo sino un aviso aparte
+    no_se_quitan = [texto for clave, texto in errores.items() if clave[0] == QUITAR]
     return {"bloques": bloques, "metas": metas, "indicadores": [i.pk for i in indicadores],
-            "por_borrar": por_borrar, "errores": len(errores), "descuadre": {}, "pendiente": pendiente}
+            "por_borrar": por_borrar, "errores": len(errores) - len(no_se_quitan), "no_se_quitan": no_se_quitan,
+            "descuadre": {}, "pendiente": pendiente}
 
 
 def guardar_fisica(proyecto, estado, digitados):
@@ -205,7 +215,8 @@ def guardar_fisica(proyecto, estado, digitados):
       no, el maximo o el promedio).
 
     Un indicador sin valores en ninguna vigencia se guarda con su meta: queda por programar. Uno que se
-    quito de la pestana se borra, con sus vigencias."""
+    quito de la pestana se borra, con sus vigencias, salvo que tenga avances en el seguimiento fisico: entonces
+    no se guarda nada (7/12/2026)."""
     indicadores = list(IndicadorCatalogo.objects.filter(pk__in=indicadores_de(estado)).values_list("pk", flat=True))
     errores, nuevos = {}, {}
     for i in indicadores:
@@ -234,6 +245,10 @@ def guardar_fisica(proyecto, estado, digitados):
             if meta not in cuadres.values():
                 errores[("meta", i)] = explicar(cuadres, meta)
         nuevos[i] = (acumula, meta, valores)
+    # La base tampoco lo deja (RESTRICT): esto es para decirlo antes, con el indicador
+    for programado in (proyecto.indicadores_programados.exclude(indicador_id__in=indicadores)
+                       .filter(avances__isnull=False).select_related("indicador").distinct()):
+        errores[(QUITAR, programado.indicador_id)] = f"{programado.indicador.codigo} - {programado.indicador.nombre}"
     if errores:
         return errores, ""
 

@@ -16,6 +16,7 @@ from django.contrib.auth.models import Permission
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
+from django.db.models import RestrictedError
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -79,12 +80,17 @@ def cargar(s, *evidencias):
     return {"accion": "evidencias", "id": s.pk, **filas(f"ev{s.pk}", evidencias)}
 
 
+def programado_de(p, ind):
+    return ProgramacionIndicadorRegalias.objects.get(proyecto=p, indicador=ind)
+
+
 def seguimiento(p, vigencia=2026, mes=9, avances=None, usuario=None, programada=None):
-    """Sin vigencia programada, la del reporte."""
+    """Sin vigencia programada, la del reporte. avances: {indicador del catalogo: texto}; cada avance va contra
+    el indicador programado del proyecto (7/12/2026)."""
     s = Seguimiento.objects.create(proyecto=p, vigencia=vigencia, mes=mes, vigencia_programada=programada or vigencia,
                                    usuario=usuario)
     for ind, avance in (avances or {}).items():
-        Avance.objects.create(seguimiento=s, indicador=ind, avance_fisico=Decimal(avance))
+        Avance.objects.create(seguimiento=s, indicador_programado=programado_de(p, ind), avance_fisico=Decimal(avance))
     return s
 
 
@@ -119,6 +125,30 @@ class ConElRol(TestCase):
 
     def avances_2026(self, via="12.5", puente="1"):
         return {self.via: via, self.puente: puente}
+
+
+class ElAvanceVaContraElIndicadorProgramado(ConElRol):
+    """Decision del usuario (7/12/2026): el avance cuelga del seguimiento (el proyecto y el periodo) y del
+    indicador programado del proyecto (en que indicador del listado se reporta). La programacion por vigencia
+    sigue aparte."""
+
+    def test_el_avance_queda_contra_el_indicador_programado_del_proyecto(self):
+        self.post(agregar(avances=self.avances_2026()))
+        avance = Avance.objects.get(indicador_programado__indicador=self.via)
+        self.assertEqual(avance.indicador_programado, programado_de(self.proyecto, self.via))
+        self.assertEqual(avance.indicador, self.via)
+
+    def test_la_base_no_deja_quitar_del_listado_un_indicador_con_avances(self):
+        seguimiento(self.proyecto, 2026, 10, {self.puente: "1"})
+        with self.assertRaises(RestrictedError), transaction.atomic():
+            programado_de(self.proyecto, self.puente).delete()
+        self.assertTrue(programado_de(self.proyecto, self.puente).vigencias.exists())
+
+    def test_al_borrar_el_proyecto_se_van_sus_avances(self):
+        seguimiento(self.proyecto, 2026, 10, self.avances_2026())
+        seguimiento(self.otro, 2026, 10, {self.via: "3"})
+        self.proyecto.delete()
+        self.assertEqual(list(Avance.objects.values_list("seguimiento__proyecto", flat=True)), [self.otro.pk])
 
 
 class LaMigracionDeLaVigenciaProgramada(TestCase):
@@ -212,7 +242,7 @@ class Agregar(ConElRol):
         self.assertEqual(self.post(agregar(avances=self.avances_2026(via="-1"))).status_code, 200)
         self.assertFalse(Seguimiento.objects.exists())
         self.post(agregar(avances=self.avances_2026(via="21.5")))
-        self.assertEqual(Avance.objects.get(indicador=self.via).avance_fisico, Decimal("21.5"))
+        self.assertEqual(Avance.objects.get(indicador_programado__indicador=self.via).avance_fisico, Decimal("21.5"))
 
     def test_las_vigencias_van_hasta_la_del_año_en_curso(self):
         programar(self.proyecto, 2030, self.via, "5")
@@ -247,7 +277,8 @@ class Agregar(ConElRol):
             respuesta = self.post(agregar(2026, 10, avances=self.avances_2026()))
         self.assertEqual(respuesta.status_code, 200)
         self.assertContains(respuesta, "Ya tiene avance en Octubre 2026 sobre lo programado en 2026.")
-        self.assertEqual(Avance.objects.filter(seguimiento__proyecto=self.proyecto, indicador=self.via).count(), 1)
+        self.assertEqual(Avance.objects.filter(seguimiento__proyecto=self.proyecto,
+                                               indicador_programado__indicador=self.via).count(), 1)
         self.assertEqual(Seguimiento.objects.filter(proyecto=self.proyecto).count(), 1)
 
     def test_no_se_reporta_un_mes_que_no_ha_llegado(self):
@@ -273,7 +304,7 @@ class Agregar(ConElRol):
         seguimiento(self.proyecto, 2026, 10, {self.via: "5"}, programada=2025)
         respuesta = self.post(agregar(2026, 10, avances=self.avances_2026()), follow=True)
         self.assertContains(respuesta, "Seguimiento de Octubre 2026 (programada 2026) agregado.")
-        self.assertEqual(sorted(Avance.objects.filter(indicador=self.via).values_list(
+        self.assertEqual(sorted(Avance.objects.filter(indicador_programado__indicador=self.via).values_list(
             "seguimiento__vigencia_programada", "avance_fisico")), [(2025, Decimal(5)), (2026, Decimal("12.5"))])
 
     def test_en_el_mismo_mes_y_vigencia_programada_otros_indicadores_si(self):
@@ -299,7 +330,8 @@ class Agregar(ConElRol):
     def test_la_base_no_repite_un_indicador_en_el_seguimiento(self):
         s = seguimiento(self.proyecto, 2026, 10, {self.via: "1"})
         with self.assertRaises(IntegrityError), transaction.atomic():
-            Avance.objects.create(seguimiento=s, indicador=self.via, avance_fisico=Decimal(2))
+            Avance.objects.create(seguimiento=s, indicador_programado=programado_de(self.proyecto, self.via),
+                                  avance_fisico=Decimal(2))
 
     def test_la_evidencia_pide_descripcion_y_archivo(self):
         respuesta = self.post(agregar(avances=self.avances_2026(), evidencias=[("", archivo()), ("Sin archivo", None)]))
@@ -391,14 +423,16 @@ class CambiarYBorrar(ConElRol):
         self.assertEqual(self.octubre.avances.count(), 2)
 
     def test_el_avance_de_un_indicador_que_ya_no_esta_programado_se_conserva(self):
-        ProgramacionIndicadorRegalias.objects.filter(proyecto=self.proyecto, indicador=self.puente).delete()
+        """Ya no esta programado en la vigencia (desde el 7/12/2026 no se puede quitar del listado del proyecto)."""
+        ProgramacionFisicaRegalias.objects.filter(indicador_programado=programado_de(self.proyecto, self.puente),
+                                                  vigencia=2026).delete()
         respuesta = self.client.get(url(self.proyecto))
         self.assertContains(respuesta, "2402041: 1 Número</span>")   # sin meta ni porcentaje
         self.post({"accion": "cambiar", "id": self.octubre.pk, f"s{self.octubre.pk}-vigencia": 2026,
                    f"s{self.octubre.pk}-mes": 10, f"s{self.octubre.pk}-vigencia_programada": 2026,
                    f"s{self.octubre.pk}-avance_2026_{self.via.pk}": "13"})
-        self.assertEqual(self.octubre.avances.get(indicador=self.puente).avance_fisico, Decimal(1))
-        self.assertEqual(self.octubre.avances.get(indicador=self.via).avance_fisico, Decimal(13))
+        self.assertEqual(self.octubre.avances.get(indicador_programado__indicador=self.puente).avance_fisico, Decimal(1))
+        self.assertEqual(self.octubre.avances.get(indicador_programado__indicador=self.via).avance_fisico, Decimal(13))
 
     def test_no_pasa_a_un_mes_donde_el_indicador_ya_tiene_avance(self):
         respuesta = self.cambiar(self.octubre, 9, "12", "1")
@@ -410,8 +444,9 @@ class CambiarYBorrar(ConElRol):
     def test_tampoco_pasa_a_un_mes_donde_ya_esta_un_avance_que_conserva(self):
         """El avance de un indicador que ya no esta programado se mueve con el seguimiento al cambiar el mes:
         tampoco puede quedar repetido (revision de codigo, 5/12/2026)."""
-        ProgramacionIndicadorRegalias.objects.filter(proyecto=self.proyecto, indicador=self.puente).delete()
-        self.septiembre.avances.filter(indicador=self.via).delete()
+        ProgramacionFisicaRegalias.objects.filter(indicador_programado=programado_de(self.proyecto, self.puente),
+                                                  vigencia=2026).delete()
+        self.septiembre.avances.filter(indicador_programado__indicador=self.via).delete()
         p = f"s{self.octubre.pk}"
         respuesta = self.post({"accion": "cambiar", "id": self.octubre.pk, f"{p}-vigencia": 2026, f"{p}-mes": 9,
                                f"{p}-vigencia_programada": 2026, f"{p}-avance_2026_{self.via.pk}": "13"})

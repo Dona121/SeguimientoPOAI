@@ -14,8 +14,8 @@ from django.urls import reverse
 from siifweb.models import EntidadAportante, Fuente, IndicadorCatalogo, ProductoCatalogo
 
 from regalias import programacion, servicios
-from regalias.models import (CambioProyectoRegalias, ProgramacionFinancieraRegalias, ProgramacionFisicaRegalias,
-                             ProgramacionIndicadorRegalias)
+from regalias.models import (AvanceIndicadorRegalias, CambioProyectoRegalias, ProgramacionFinancieraRegalias,
+                             ProgramacionFisicaRegalias, ProgramacionIndicadorRegalias, SeguimientoFisicoRegalias)
 
 from .fabricas import DEPARTAMENTO, proyecto, usuario_de
 
@@ -293,6 +293,41 @@ class MetaTotalYAcumulacion(Base):
         self.assertContains(respuesta, "Guardado: 2 borrados.")
         self.assertFalse(ProgramacionIndicadorRegalias.objects.exists())
         self.assertFalse(ProgramacionFisicaRegalias.objects.exists())
+
+    def avance_en(self, indicador, vigencia_programada=2025):
+        """Un avance del indicador en un seguimiento del proyecto, contra su indicador programado (7/12/2026)."""
+        s = SeguimientoFisicoRegalias.objects.create(proyecto=self.proy, vigencia=2026, mes=3,
+                                                     vigencia_programada=vigencia_programada)
+        return AvanceIndicadorRegalias.objects.create(seguimiento=s, indicador_programado=self.programado(indicador),
+                                                      avance_fisico=Decimal(1))
+
+    def test_un_indicador_con_avances_no_se_quita(self):
+        """Decision del usuario (7/12/2026): el avance va contra el indicador programado del proyecto."""
+        datos = {"panel": "fisica", "indicadores": [self.km.pk, self.puentes.pk], "vigencias": [2026],
+                 f"acumula-{self.km.pk}": "1", f"meta-{self.km.pk}": "6", f"v-2026-{self.km.pk}": "6",
+                 f"acumula-{self.puentes.pk}": "1", f"meta-{self.puentes.pk}": "2", f"v-2026-{self.puentes.pk}": "2"}
+        self.client.post(self.url("pf_guardar"), datos)
+        self.avance_en(self.km, 2026)
+        respuesta = self.client.get(self.url("programacion"), {"panel": "fisica"})
+        self.assertNotContains(respuesta, f"Quitar el indicador {self.km.codigo}")
+        self.assertContains(respuesta, f"Quitar el indicador {self.puentes.codigo}")   # el que no tiene avances
+        self.assertContains(respuesta, "Tiene avances en el seguimiento físico: no se puede quitar")
+        # Si llega sin el (una pagina vieja), no guarda nada
+        respuesta = self.client.post(self.url("pf_guardar"), {"panel": "fisica", "vigencias": [2026]})
+        self.assertContains(respuesta, f"No se guardó nada: {self.km.codigo} - {self.km.nombre} tiene avances en el "
+                                       f"seguimiento físico y no se puede quitar.")
+        self.assertNotContains(respuesta, "casilla con error")
+        self.assertEqual(self.proy.indicadores_programados.count(), 2)
+
+    def test_sus_vigencias_si_se_cambian_y_se_quitan(self):
+        """La programacion por vigencia y el avance no tienen llave entre ellos: el avance sobre una vigencia que
+        se quita queda, sin meta."""
+        self.guardar_varias(self.km, {2025: "4", 2026: "6"}, "1", "10")
+        avance = self.avance_en(self.km, vigencia_programada=2025)
+        self.assertContains(self.guardar_varias(self.km, {2026: "10"}, "1", "10"), "Guardado:")
+        self.assertEqual(list(self.programado(self.km).vigencias.values_list("vigencia", "valor")), [(2026, 10)])
+        avance.refresh_from_db()
+        self.assertEqual(avance.indicador_programado, self.programado(self.km))
 
     def test_cada_vigencia_muestra_todos_los_indicadores(self):
         datos = {"panel": "fisica", "indicadores": [self.km.pk], "vigencias": [2025, 2026], "en": 0,

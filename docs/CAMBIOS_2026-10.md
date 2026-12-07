@@ -1991,3 +1991,29 @@ Pedidos del usuario:
 
 Ademas, el commit de §77 habia cambiado el fin de linea de cuatro archivos completos (`regalias/admin.py`,
 `siifweb/lista_propia.py` y las dos pruebas de las listas). Quedaron como estaban antes.
+
+## 79. Regalias: el avance fisico, amarrado al listado de indicadores del proyecto (7 de diciembre)
+
+Decision del usuario: el listado de indicadores del proyecto (`ProgramacionIndicadorRegalias`) es la base
+de la programacion y del seguimiento. La programacion por vigencia y el avance cuelgan de el, sin llave
+entre ellos, porque la programacion va a cambiar mucho.
+
+- `AvanceIndicadorRegalias` tiene dos llaves. El seguimiento dice el proyecto y el periodo: vigencia y
+  mes del reporte, y vigencia programada. El indicador programado dice en que indicador del listado se
+  reporta. Antes la segunda iba al catalogo PIIP (`IndicadorCatalogo`), y nada amarraba el avance al
+  listado del proyecto. El indicador del catalogo sale ahora del indicador programado (`avance.indicador`).
+- Un indicador con avances no se puede quitar del listado. La base lo impide (`RESTRICT`), venga de
+  donde venga. La pestana Fisica no le muestra el boton de quitar, y si llega una peticion sin el (una
+  pagina vieja) no guarda nada y dice cual es. Al borrar el proyecto completo si se van, con sus
+  seguimientos.
+- Las vigencias del indicador se siguen cambiando o quitando libremente. Un avance sobre una vigencia
+  que se quito queda, sin meta, como antes.
+- Migraciones 0030 a 0032, como la 0026 a la 0028: agregar la llave, llenarla y quitar la del catalogo.
+  La 0031 se detiene, con la lista, si algun avance no tiene su indicador en el listado del proyecto; no
+  inventa el indicador programado. En la base local, los 71 avances quedaron con el mismo proyecto,
+  indicador y valor, y la vuelta atras los deja como estaban.
+- Las tres vistas de Excel de regalias (`sql/vista_regalias_*.sql`) leian `indicador_id` del avance:
+  AVANCE META llega ahora al catalogo por el indicador programado. Hay que borrarlas antes de desplegar
+  y volver a crearlas despues (`sql/README.md`).
+- Los nombres de las casillas del formulario de seguimiento no cambian (`avance_<vigencia>_<indicador
+  del catalogo>`): el indicador no se repite en el listado del proyecto.

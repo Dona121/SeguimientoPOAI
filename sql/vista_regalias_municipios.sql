@@ -41,7 +41,9 @@ avance_meta as (                             -- vigencia del reporte - mes - pro
                     order by rsf.vigencia, rsf.mes, rsf.vigencia_programada, sic.codigo) as texto
   from regalias_avanceindicadorregalias rai
   join regalias_seguimientofisicoregalias rsf on rsf.id = rai.seguimiento_id
-  join siifweb_indicadorcatalogo sic on sic.id = rai.indicador_id
+  -- Desde el 7/12/2026 el avance va contra el indicador programado del proyecto (regalias 0030-0032)
+  join regalias_programacionindicadorregalias rpa on rpa.id = rai.indicador_programado_id
+  join siifweb_indicadorcatalogo sic on sic.id = rpa.indicador_id
   group by rsf.proyecto_id
 ),
 ultimo_comentario as (                       -- el mas reciente, sin la nota de la importacion

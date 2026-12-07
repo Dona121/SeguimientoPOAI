@@ -27,8 +27,9 @@ siifweb/programacion_admin.py. La de SIIFWEB es siifweb/_programacion_fisica.htm
     </div>
     {% if mensaje %}<p class="aviso ok" role="status">{{ mensaje }}</p>{% endif %}
     {% if m.errores %}<p class="aviso mal" role="alert">{{ m.errores }} casilla{{ m.errores|pluralize }} con error (en rojo). No se guardó nada.</p>{% endif %}
+    {% if m.no_se_quitan %}<p class="aviso mal" role="alert">No se guardó nada: {{ m.no_se_quitan|join:", " }} tiene{{ m.no_se_quitan|length|pluralize:"n" }} avances en el seguimiento físico y no se puede{{ m.no_se_quitan|length|pluralize:"n" }} quitar.</p>{% endif %}
     {% if editable %}
-    <p class="aviso pendiente" id="pf-pendiente"{% if not m.pendiente or m.errores %} hidden{% endif %}>
+    <p class="aviso pendiente" id="pf-pendiente"{% if not m.pendiente or m.errores or m.no_se_quitan %} hidden{% endif %}>
       Hay cambios sin guardar{% if m.por_borrar %}: al guardar se borra{{ m.por_borrar|pluralize:"n" }} {{ m.por_borrar }} valor{{ m.por_borrar|pluralize:"es" }} de lo que se quitó{% endif %}.
     </p>
     {% endif %}
@@ -43,11 +44,12 @@ siifweb/programacion_admin.py. La de SIIFWEB es siifweb/_programacion_fisica.htm
           {% for x in m.metas %}
           <tr>
             <td class="fuente">
-              {% if editable %}<button type="button" class="quitar" title="Quitar el indicador {{ x.indicador.codigo }}"
+              {# Con avances en el seguimiento fisico no se quita (7/12/2026) #}
+              {% if editable and not x.con_avances %}<button type="button" class="quitar" title="Quitar el indicador {{ x.indicador.codigo }}"
                 aria-label="Quitar el indicador {{ x.indicador.codigo }}"
                 hx-get="{{ u_matriz }}" hx-vals='{"quitar_indicador": "{{ x.indicador.pk }}", "en": "0"}' hx-include="#pf-matriz"
                 hx-target="#pf-matriz" hx-swap="outerHTML">×</button>{% endif %}
-              <b>{{ x.indicador.codigo }}</b>{{ x.indicador.nombre }}
+              <b{% if x.con_avances %} title="Tiene avances en el seguimiento físico: no se puede quitar"{% endif %}>{{ x.indicador.codigo }}</b>{{ x.indicador.nombre }}
             </td>
             <td>{{ x.indicador.producto.codigo }}</td>
             <td>{{ x.indicador.unidad_medida|default:"—" }}</td>

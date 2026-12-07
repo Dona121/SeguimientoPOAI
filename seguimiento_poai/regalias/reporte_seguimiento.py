@@ -4,7 +4,8 @@ Una fila por indicador programado del proyecto en cada vigencia (programacion fi
 que se reporto sobre esa programacion: vigencia y mes del reporte y el valor reportado. Desde el 5/12/2026
 (pedido del usuario) trae el tipo de acumulacion del indicador programado: Acumulativo o No acumulativo. Un indicador
 programado sin reportes sale una vez, con el reporte vacio. Un avance cuyo indicador ya no esta programado
-en su vigencia programada tambien sale, con la meta vacia, para que no se pierda.
+en su vigencia programada tambien sale, con la meta vacia, para que no se pierda. Desde el 7/12/2026 el avance
+va contra el indicador programado del proyecto: su tipo de acumulacion sale de ahi.
 
 Sale como los otros reportes: Tabla de Excel sin formato propio (siifweb.reportes.a_excel).
 """
@@ -14,8 +15,7 @@ from siifweb import registro_reportes
 from siifweb.models import DependenciaResponsable, listado_vigencias
 
 from .models import (AvanceIndicadorRegalias, ClasificacionRegalias, Mes, ProgramacionFisicaRegalias,
-                     ProgramacionIndicadorRegalias, ProyectoDepartamento, ProyectoDescentralizada,
-                     ProyectoMunicipio)
+                     ProyectoDepartamento, ProyectoDescentralizada, ProyectoMunicipio)
 
 G = "Seguimiento físico"
 COLUMNAS = [
@@ -117,13 +117,14 @@ def construir(clasificaciones, vigencias=None, bpines=None, nombre=None, entidad
         "indicador_programado__proyecto__")
     avances = filtrar(
         AvanceIndicadorRegalias.objects.select_related(
-            "seguimiento__proyecto__dependencia", "seguimiento__proyecto__entidad_ejecutora", *relacionados),
+            "seguimiento__proyecto__dependencia", "seguimiento__proyecto__entidad_ejecutora",
+            *(f"indicador_programado__{r}" for r in relacionados)),
         "seguimiento__proyecto__")
 
-    # Los avances por (proyecto, vigencia programada, indicador), del reporte mas antiguo al mas reciente
+    # Los avances por (indicador programado, vigencia programada), del reporte mas antiguo al mas reciente
     por_programacion = {}
     for a in avances.order_by("seguimiento__vigencia", "seguimiento__mes"):
-        llave = (a.seguimiento.proyecto_id, a.seguimiento.vigencia_programada, a.indicador_id)
+        llave = (a.indicador_programado_id, a.seguimiento.vigencia_programada)
         por_programacion.setdefault(llave, []).append(a)
 
     filas = []
@@ -131,19 +132,14 @@ def construir(clasificaciones, vigencias=None, bpines=None, nombre=None, entidad
         base = {**datos_del_proyecto(p.proyecto), **_datos_del_indicador(p.indicador),
                 "tipo_acumulacion": ACUMULACION[p.indicador_programado.acumula],
                 "vigencia_programada": p.vigencia, "meta_vigencia": p.valor}
-        llave = (p.indicador_programado.proyecto_id, p.vigencia, p.indicador_programado.indicador_id)
-        for avance in por_programacion.pop(llave, [None]):
+        for avance in por_programacion.pop((p.indicador_programado_id, p.vigencia), [None]):
             filas.append({**base, **_datos_del_avance(avance)})
-    # Lo que queda: avances sobre una programacion que ya no existe. El tipo de acumulacion, si el indicador
-    # sigue programado en el proyecto en otra vigencia
-    acumula = {(proyecto, indicador): valor for proyecto, indicador, valor in ProgramacionIndicadorRegalias.objects
-               .filter(proyecto_id__in={proyecto for proyecto, _, _ in por_programacion})
-               .values_list("proyecto_id", "indicador_id", "acumula")}
+    # Lo que queda: avances sobre una vigencia que ya no esta programada para su indicador
     for lista in por_programacion.values():
         for a in lista:
             s = a.seguimiento
             filas.append({**datos_del_proyecto(s.proyecto), **_datos_del_indicador(a.indicador),
-                          "tipo_acumulacion": ACUMULACION.get(acumula.get((s.proyecto_id, a.indicador_id))),
+                          "tipo_acumulacion": ACUMULACION[a.indicador_programado.acumula],
                           "vigencia_programada": s.vigencia_programada, "meta_vigencia": None,
                           **_datos_del_avance(a)})
 

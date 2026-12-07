@@ -236,3 +236,8 @@ Agregar tablas o columnas nuevas no afecta la vista.
 - **5/12/2026:** la programación física de regalías admite cero (vigencia no programada, a la que
   también se le reporta avance). META PROGRAMADA lo muestra como las demás vigencias. La migración 0029
   solo cambia una restricción: las vistas no cambian.
+- **7/12/2026:** el avance del seguimiento físico de regalías va contra el indicador programado del
+  proyecto (`indicador_programado_id`) y ya no contra el catálogo (`indicador_id`, que se quita en la
+  migración 0032). AVANCE META llega al catálogo por `regalias_programacionindicadorregalias`; el
+  texto no cambia. Hay que borrar las tres vistas de regalías antes de desplegar y volver a crearlas
+  después.

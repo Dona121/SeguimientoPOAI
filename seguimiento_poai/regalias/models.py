@@ -574,8 +574,8 @@ class PlazoModificacion(Fechas):
 class SeguimientoFisicoRegalias(Fechas):
     """El reporte de un proyecto en un mes de una vigencia (la del reporte), sobre lo programado en una
     vigencia de la programacion fisica (la programada; desde el 1/12/2026, porque un indicador puede
-    programarse en varias). El avance va por indicador (AvanceIndicadorRegalias) y los soportes en
-    EvidenciaSeguimientoRegalias.
+    programarse en varias). El avance va por indicador programado del proyecto (AvanceIndicadorRegalias) y los
+    soportes en EvidenciaSeguimientoRegalias.
 
     En un mes puede haber varios (por ejemplo sobre lo programado en 2025 y en 2026), pero un indicador
     tiene un solo avance por proyecto, vigencia del reporte, mes y vigencia programada (decision del
@@ -619,22 +619,36 @@ class AvanceIndicadorRegalias(Fechas):
     """El avance fisico de un indicador en un seguimiento, en la unidad del indicador. Acumulado en la
     vigencia (decision del usuario, 1/12/2026): se compara directo con la meta de la programacion fisica
     de esa vigencia. Solo los indicadores programados en la vigencia del seguimiento, y no todos cada
-    mes: un indicador puede no reportarse en un mes."""
+    mes: un indicador puede no reportarse en un mes.
+
+    Dos llaves (decision del usuario, 7/12/2026): el seguimiento dice el proyecto y el periodo (vigencia y
+    mes del reporte, vigencia programada); el indicador programado, en que indicador del listado del
+    proyecto se reporta. Antes la segunda iba al catalogo PIIP y nada amarraba el avance al listado.
+    La programacion por vigencia y el avance siguen sin llave entre ellos: la programacion se puede
+    cambiar libremente, y un avance cuya vigencia programada ya no tiene meta sale sin meta. Lo que no se
+    puede es quitar del listado un indicador con avances (RESTRICT; al borrar el proyecto si se van, con
+    sus seguimientos). Que el indicador programado sea del proyecto del seguimiento lo asegura el
+    formulario (regalias.seguimiento), que solo ofrece los del proyecto."""
     seguimiento = models.ForeignKey(SeguimientoFisicoRegalias, on_delete=models.CASCADE, related_name="avances",
                                     verbose_name="Seguimiento")
-    indicador = models.ForeignKey(IndicadorCatalogo, on_delete=models.PROTECT, related_name="avances_regalias",
-                                  verbose_name="Indicador")
+    indicador_programado = models.ForeignKey(ProgramacionIndicadorRegalias, on_delete=models.RESTRICT,
+                                             related_name="avances", verbose_name="Indicador programado")
     avance_fisico = _valor_programado("Avance físico", validators=[MinValueValidator(0)])
 
     class Meta:
         verbose_name = "Avance de un indicador"
         verbose_name_plural = "Avances de los indicadores"
-        ordering = ("seguimiento", "indicador__codigo")
-        constraints = [models.UniqueConstraint(fields=["seguimiento", "indicador"],
+        ordering = ("seguimiento", "indicador_programado__indicador__codigo")
+        constraints = [models.UniqueConstraint(fields=["seguimiento", "indicador_programado"],
                                                name="avance_indicador_regalias_unico")]
 
     def __str__(self):
         return f"{self.seguimiento} - {self.indicador.codigo}: {self.avance_fisico}"
+
+    @property
+    def indicador(self):
+        """El indicador del catalogo PIIP, por el indicador programado."""
+        return self.indicador_programado.indicador
 
 
 def ruta_evidencia(instancia, nombre):
