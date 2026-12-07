@@ -234,6 +234,7 @@ class MetaTotalYAcumulacion(Base):
         self.assertContains(respuesta, "1 indicador no cuadra con su meta total (casilla con borde negro). Se puede "
                                        "guardar igual.")
         self.assertContains(respuesta, 'class="aviso descuadre"')
+        self.assertContains(respuesta, '<span class="descuadre">Acumula: la suma de las vigencias (10)')   # en negro
         self.assertRegex(respuesta.content.decode(),                       # la meta total, con borde negro
                          rf'class="entrada[a-z ]* descuadre"\s+name="meta-{self.km.pk}"')
         self.assertTrue(respuesta.context["m"]["pendiente"])

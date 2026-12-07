@@ -91,7 +91,7 @@ siifweb/programacion_admin.py. La de SIIFWEB es siifweb/_programacion_fisica.htm
             </td>
           </tr>
           {% if x.error_acumula or x.error_meta or x.error_meta_pdd or x.descuadre %}
-          <tr><td colspan="7" class="nota-error">{{ x.error_acumula }}{% if x.error_acumula and x.error_meta %} {% endif %}{{ x.error_meta }}{% if x.error_meta_pdd %}{% if x.error_acumula or x.error_meta %} {% endif %}{{ x.error_meta_pdd }}{% endif %}{% if x.descuadre %}{% if x.error_acumula or x.error_meta or x.error_meta_pdd %} {% endif %}{{ x.descuadre }}{% endif %}</td></tr>
+          <tr><td colspan="7" class="nota-error">{{ x.error_acumula }}{% if x.error_acumula and x.error_meta %} {% endif %}{{ x.error_meta }}{% if x.error_meta_pdd %}{% if x.error_acumula or x.error_meta %} {% endif %}{{ x.error_meta_pdd }}{% endif %}{% if x.descuadre %}{% if x.error_acumula or x.error_meta or x.error_meta_pdd %} {% endif %}<span class="descuadre">{{ x.descuadre }}</span>{% endif %}</td></tr>
           {% endif %}
           {% endfor %}
         </tbody>

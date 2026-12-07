@@ -2097,3 +2097,6 @@ Pedido del usuario, siguiendo la convencion de los avisos de guardado y de cambi
 indicadores no cuadran con su meta total" va con el texto en negro y en negrilla (fondo rojo claro), y la
 casilla de la meta total que no cuadra lleva borde negro de 2 px en lugar del rojo. El aviso dice "(casilla con
 borde negro)". Los errores de Guardar siguen en rojo.
+
+La explicacion de cada indicador que no cuadra ("Acumula: la suma de las vigencias...") tambien va en negro
+(pedido del usuario, 7/12/2026); en la misma fila, los errores de Guardar siguen en rojo.
