@@ -2159,3 +2159,11 @@ acumulacion y meta total), programacion y avances, uno por linea; "Coincidencia 
 PDD) y "Tiene Evidencias" (verdadero o falso). El avance sobre lo programado en otra vigencia lleva "(programada
 ...)". En la sqlite local, con chr y trim_scale dados a sqlite, dio lo mismo que los modelos en los 226 proyectos.
 La crea el usuario en el editor SQL de Supabase.
+
+## 90. Regalias: la coincidencia MGA - PDD en cuatro columnas (7 de diciembre)
+
+Pedido del usuario: en `reportes.regalias_proyectos_indicadores` la columna "Coincidencia indicadores MGA - PDD" se
+cambio por cuatro: "Cuántos Coinciden MGA - PDD", "Cuáles Coinciden MGA - PDD", "Cuántos No Coinciden MGA - PDD" y
+"Cuáles No Coinciden MGA - PDD". Comparan el codigo del indicador del proyecto con el del indicador MGA de su meta
+PDD; solo cuentan los indicadores con meta. Los que no coinciden llevan el indicador de la meta entre parentesis.
+En la sqlite local sigue dando lo mismo que los modelos.

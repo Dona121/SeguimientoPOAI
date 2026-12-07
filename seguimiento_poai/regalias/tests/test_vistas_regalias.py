@@ -107,8 +107,8 @@ class LasVistasSiguenLosReportes(SimpleTestCase):
 
 class LaVistaDeProyectosEIndicadores(SimpleTestCase):
     """reportes.regalias_proyectos_indicadores (pedido del usuario, 7/12/2026): una fila por proyecto, con sus
-    productos, indicadores, programacion y avances en lineas, si los codigos MGA y PDD coinciden y si tiene
-    evidencias. Que de lo mismo que los modelos se comprobo en la sqlite local al crearla (dandole a sqlite chr y
+    productos, indicadores, programacion y avances en lineas, cuantos y cuales indicadores coinciden con el
+    indicador MGA de su meta PDD y cuantos y cuales no, y si tiene evidencias. Que de lo mismo que los modelos se comprobo en la sqlite local al crearla (dandole a sqlite chr y
     trim_scale, que son de Postgres)."""
 
     def setUp(self):
@@ -120,7 +120,8 @@ class LaVistaDeProyectosEIndicadores(SimpleTestCase):
         self.assertEqual(nombres, [
             "BPIN", "Nombre del Proyecto", "Entidad o Secretaría", "Entidad Ejecutora", "Clasificación",
             "Estado del Proyecto", "Avance Físico", "Avance Financiero", "Productos", "Indicadores",
-            "Coincidencia indicadores MGA - PDD", "Programación de los Indicadores", "Avance de los Indicadores",
+            "Cuántos Coinciden MGA - PDD", "Cuáles Coinciden MGA - PDD", "Cuántos No Coinciden MGA - PDD",
+            "Cuáles No Coinciden MGA - PDD", "Programación de los Indicadores", "Avance de los Indicadores",
             "Tiene Evidencias"])
         clasificaciones = (ClasificacionRegalias.DEPARTAMENTO, ClasificacionRegalias.DESCENTRALIZADA,
                            ClasificacionRegalias.MUNICIPIO)

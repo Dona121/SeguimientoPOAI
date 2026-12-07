@@ -237,8 +237,11 @@ ejecutora, clasificación, estado, avance físico y financiero, y lo físico en 
 | Programación de los Indicadores | indicador y vigencia | `240204100 - 2025: 8` |
 | Avance de los Indicadores | avance reportado | `240204100 - 2026 - Marzo (programada 2025): 3` |
 
-- "Coincidencia indicadores MGA - PDD": "No" si algún indicador tiene una meta PDD cuyo indicador MGA
-  tiene otro código; "Sí" si todos los que tienen meta coinciden; "Sin meta PDD" si ninguno tiene.
+- La coincidencia entre el código del indicador MGA del proyecto y el del indicador MGA de su meta PDD va
+  en cuatro columnas: "Cuántos Coinciden MGA - PDD", "Cuáles Coinciden MGA - PDD"
+  (`240204100: Vía terciaria mejorada - MT047`), "Cuántos No Coinciden MGA - PDD" y "Cuáles No Coinciden
+  MGA - PDD" (`019905501: Archivos gestionados - MT040 (220101200: Documentos ...)`). Solo cuentan los
+  indicadores con meta PDD; los demás salen con "Sin meta PDD" en Indicadores.
 - "(programada ...)" solo cuando el avance es sobre lo programado en otra vigencia.
 - "Tiene Evidencias" es verdadero o falso: si algún seguimiento físico del proyecto tiene una evidencia.
 - Los números van sin ceros de más (`trim_scale`) y sin redondear.
