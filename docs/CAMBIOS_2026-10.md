@@ -2017,3 +2017,23 @@ entre ellos, porque la programacion va a cambiar mucho.
   y volver a crearlas despues (`sql/README.md`).
 - Los nombres de las casillas del formulario de seguimiento no cambian (`avance_<vigencia>_<indicador
   del catalogo>`): el indicador no se repite en el listado del proyecto.
+
+## 80. Regalias: la meta del PDD de cada indicador del proyecto (7 de diciembre)
+
+Pedido del usuario: desde el listado de indicadores del proyecto se hace la homologacion con las metas del
+plan de desarrollo.
+
+- `ProgramacionIndicadorRegalias.meta_pdd`: llave a `siifweb.MetaIndicador` (las MT del plan), opcional
+  mientras se homologa y PROTECT (una meta con indicadores de regalias no se borra). Migracion 0033: solo
+  agrega la columna, no toca las vistas de Excel.
+- En la pestana Fisica, la tabla de indicadores tiene la columna "Meta PDD": una lista para elegirla a
+  mano. Nada la asigna sola (decision del usuario). La lista muestra primero, como sugerencia, las metas
+  con el mismo indicador MGA que el codigo del indicador (en la base local, 61 de los 110 indicadores
+  programados tienen alguna). La etiqueta lleva el sector, que separa las metas con el mismo consecutivo e
+  indicador MGA. Una meta que no esta en la lista no se guarda.
+- Las 436 metas van una sola vez en la pagina y un script las pone en cada lista: con todas en cada fila,
+  la pestana pesaba unos 75 KB por indicador (382 KB con 5). Lo sugerido y la meta elegida los pinta el
+  servidor, asi que lo que se envia no depende del script. Es otro script dentro de una plantilla: entra en
+  la lista de lo que hay que mover antes de pasar la CSP a obligatoria.
+- `docs/ESTRUCTURA_BD.md` no tenia el listado de indicadores y describia la programacion fisica como antes
+  del 4/12: quedo al dia.

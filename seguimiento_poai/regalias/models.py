@@ -16,8 +16,8 @@ from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
 
-from siifweb.models import (DependenciaResponsable, EntidadAportante, Fechas, Fuente, IndicadorCatalogo, Municipio,
-                            SectorMGA, listado_vigencias)
+from siifweb.models import (DependenciaResponsable, EntidadAportante, Fechas, Fuente, IndicadorCatalogo, MetaIndicador,
+                            Municipio, SectorMGA, listado_vigencias)
 
 
 class ClasificacionRegalias(Fechas):
@@ -457,13 +457,20 @@ class ProgramacionIndicadorRegalias(Fechas):
 
     Lo revisa la pantalla de programacion (regalias.programacion) al guardar, con todas las vigencias
     juntas: una base de datos no compara una fila con la suma de otras. Lo que la base si asegura: un
-    indicador una vez por proyecto y meta mayor que cero."""
+    indicador una vez por proyecto y meta mayor que cero.
+
+    Desde el 7/12/2026 (pedido del usuario) es tambien la base del avance del seguimiento fisico
+    (AvanceIndicadorRegalias) y lleva la meta del plan de desarrollo a la que aporta: la homologacion con el
+    PDD la hace el equipo a mano, en la pestana Fisica; nada la asigna solo, ni por el codigo del indicador."""
     proyecto = models.ForeignKey(ProyectoRegalias, on_delete=models.CASCADE, related_name="indicadores_programados",
                                  verbose_name="Proyecto")
     indicador = models.ForeignKey(IndicadorCatalogo, on_delete=models.PROTECT, related_name="programados_regalias",
                                   verbose_name="Indicador")
     acumula = models.BooleanField(verbose_name="Acumula")
     meta_total = _valor_programado("Meta total")
+    # Opcional mientras se homologa; PROTECT: una meta del plan con indicadores de regalias no se borra
+    meta_pdd = models.ForeignKey(MetaIndicador, on_delete=models.PROTECT, null=True, blank=True,
+                                 related_name="indicadores_regalias", verbose_name="Meta PDD")
 
     class Meta:
         verbose_name = "Indicador programado de regalías"

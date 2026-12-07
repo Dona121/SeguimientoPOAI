@@ -10,8 +10,9 @@ from importlib import import_module
 
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
+from django.utils.html import escape
 
-from siifweb.models import EntidadAportante, Fuente, IndicadorCatalogo, ProductoCatalogo
+from siifweb.models import EntidadAportante, Fuente, IndicadorCatalogo, MetaIndicador, ProductoCatalogo
 
 from regalias import programacion, servicios
 from regalias.models import (AvanceIndicadorRegalias, CambioProyectoRegalias, ProgramacionFinancieraRegalias,
@@ -197,10 +198,12 @@ class MetaTotalYAcumulacion(Base):
     """Cada indicador tiene su meta total y si acumula, y las vigencias cuadran con ella al guardar (pedido del
     usuario, 4/12/2026): la suma si acumula; si no, el maximo o el promedio."""
 
-    def guardar_varias(self, indicador, valores, acumula, meta):
-        """valores: {vigencia: texto} del indicador."""
+    def guardar_varias(self, indicador, valores, acumula, meta, meta_pdd=None):
+        """valores: {vigencia: texto} del indicador. meta_pdd: el id de la meta del plan elegida."""
         datos = {"panel": "fisica", "indicadores": [indicador.pk], "vigencias": list(valores),
                  f"acumula-{indicador.pk}": acumula, f"meta-{indicador.pk}": meta}
+        if meta_pdd is not None:
+            datos[f"meta_pdd-{indicador.pk}"] = meta_pdd
         for v, texto in valores.items():
             datos[f"v-{v}-{indicador.pk}"] = texto
         return self.client.post(self.url("pf_guardar"), datos)
@@ -293,6 +296,49 @@ class MetaTotalYAcumulacion(Base):
         self.assertContains(respuesta, "Guardado: 2 borrados.")
         self.assertFalse(ProgramacionIndicadorRegalias.objects.exists())
         self.assertFalse(ProgramacionFisicaRegalias.objects.exists())
+
+    def con_meta_del_plan(self):
+        """Una meta del plan (las carga la migracion de SIIFWEB) y un indicador del catalogo con el codigo de su
+        indicador MGA."""
+        meta = MetaIndicador.objects.select_related("indicador_mga").order_by("pk").first()
+        indicador = (IndicadorCatalogo.objects.filter(codigo=meta.indicador_mga.codigo).first()
+                     or indicador_piip(meta.indicador_mga.codigo, self.via, "Con el codigo de la meta"))
+        return indicador, meta
+
+    def test_la_meta_pdd_se_elige_a_mano(self):
+        """Pedido del usuario (7/12/2026): la homologacion con el PDD la hace el equipo; nada la asigna sola, ni
+        con el mismo indicador MGA. Las de ese indicador salen primero en la lista, como sugerencia."""
+        indicador, meta = self.con_meta_del_plan()
+        self.assertContains(self.guardar_varias(indicador, {2026: "5"}, "1", "5"), "Guardado:")
+        self.assertIsNone(self.programado(indicador).meta_pdd)
+        etiqueta = escape(str(meta))
+        respuesta = self.client.get(self.url("programacion"), {"panel": "fisica"})
+        self.assertContains(respuesta, "<th>Meta PDD</th>")
+        self.assertContains(respuesta, f'<optgroup label="Mismo indicador MGA"><option value="{meta.pk}">{etiqueta}')
+        fila = respuesta.context["m"]["metas"][0]
+        self.assertEqual(fila["meta_pdd"], "")
+        self.assertIn((str(meta.pk), str(meta)), fila["metas_pdd_mismo"])
+        # Todas las metas van una sola vez en la pagina, no en cada lista
+        self.assertEqual(len(respuesta.context["m"]["metas_pdd"]), MetaIndicador.objects.count())
+        self.assertContains(respuesta, 'id="pf-metas-pdd"', count=1)
+        # Elegida, se guarda y la lista la muestra
+        self.assertContains(self.guardar_varias(indicador, {2026: "5"}, "1", "5", meta_pdd=meta.pk), "Guardado:")
+        self.assertEqual(self.programado(indicador).meta_pdd, meta)
+        respuesta = self.client.get(self.url("programacion"), {"panel": "fisica"})
+        self.assertContains(respuesta, f'<option value="{meta.pk}" selected>{etiqueta}</option>')
+        # Otra que no es del mismo indicador MGA tambien se elige, y su lista la trae marcada
+        otra = MetaIndicador.objects.exclude(indicador_mga__codigo=meta.indicador_mga.codigo).order_by("pk").first()
+        self.guardar_varias(indicador, {2026: "5"}, "1", "5", meta_pdd=otra.pk)
+        respuesta = self.client.get(self.url("programacion"), {"panel": "fisica"})
+        self.assertContains(respuesta, f'data-demas><option value="{otra.pk}" selected>{escape(str(otra))}</option>')
+        # Se puede quitar
+        self.guardar_varias(indicador, {2026: "5"}, "1", "5", meta_pdd="")
+        self.assertIsNone(self.programado(indicador).meta_pdd)
+
+    def test_una_meta_pdd_que_no_esta_en_la_lista_no_se_guarda(self):
+        respuesta = self.guardar_varias(self.km, {2026: "5"}, "1", "5", meta_pdd="999999")
+        self.assertContains(respuesta, "Elija la meta del PDD de la lista.")
+        self.assertFalse(ProgramacionIndicadorRegalias.objects.exists())
 
     def avance_en(self, indicador, vigencia_programada=2025):
         """Un avance del indicador en un seguimiento del proyecto, contra su indicador programado (7/12/2026)."""

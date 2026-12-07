@@ -16,6 +16,9 @@ Lo propio de regalias:
   ninguna vigencia se guarda igual: queda por programar.
 - El cero se guarda (pedido del usuario, 5/12/2026): marca una vigencia que no se programo. Una casilla vacia
   no deja fila; un 0 escrito si. En el cuadre el cero no cuenta (ni en la suma ni en el promedio).
+- Cada indicador lleva la meta del plan de desarrollo a la que aporta (pedido del usuario, 7/12/2026): la elige el
+  equipo, a mano, de la lista de metas del PDD. Es opcional y nada la asigna solo; la lista muestra primero, como
+  sugerencia, las metas con el mismo indicador MGA (el codigo del indicador del catalogo).
 - Un indicador con avances en el seguimiento fisico no se quita del listado (decision del usuario, 7/12/2026:
   el avance va contra el indicador programado). La pestana no le muestra el boton de quitar y Guardar no
   guarda si llega sin el. Sus vigencias si se cambian o se quitan libremente.
@@ -28,7 +31,7 @@ en=0. En la pagina viajan los campos ocultos "indicadores" y "vigencias", y las 
 """
 from django.db import transaction
 
-from siifweb.models import Fuente, IndicadorCatalogo
+from siifweb.models import Fuente, IndicadorCatalogo, MetaIndicador
 from siifweb.programacion_financiera import (CERO, PLURAL, POR_PAGINA, SIN_ENTIDAD, cambiar_estado,  # noqa: F401
                                              con_producto, descuadres, en_casilla, guardar, leer_valor, marcadas,
                                              matriz, mensaje_descuadre, productos_financieros,
@@ -97,11 +100,11 @@ def estado_de(datos, fisica=False):
 
 
 def digitados_de(datos):
-    """Las casillas de siempre y, en la fisica, la meta total y si acumula de cada indicador."""
+    """Las casillas de siempre y, en la fisica, la meta total, si acumula y la meta PDD de cada indicador."""
     digitados = _digitados_de(datos)
     for clave in datos:
         partes = clave.split("-")
-        if len(partes) == 2 and partes[0] in ("meta", "acumula") and partes[1].isdecimal():
+        if len(partes) == 2 and partes[0] in ("meta", "acumula", "meta_pdd") and partes[1].isdecimal():
             digitados[(partes[0], int(partes[1]))] = datos.get(clave, "")
     return digitados
 
@@ -128,6 +131,19 @@ def explicar(cuadres, meta):
                 f"({_numero(meta)}).")
     return (f"No acumula: la meta total ({_numero(meta)}) tiene que ser el mayor valor de las vigencias "
             f"({_numero(cuadres['maximo'])}) o su promedio ({_numero(cuadres['promedio'])}).")
+
+
+def metas_pdd():
+    """[(id, etiqueta, codigo del indicador MGA)] de las metas del plan, por su numero (MT1, MT2... MT436). La
+    etiqueta lleva el sector, que separa las metas con el mismo consecutivo e indicador MGA."""
+    metas = MetaIndicador.objects.select_related("indicador_mga", "programa_pdd__sector_pdd")
+    lista = [(str(m.pk), str(m), m.indicador_mga.codigo, m.codigo or "") for m in metas]
+    lista.sort(key=lambda m: (int("".join(c for c in m[3] if c.isdigit()) or 0), m[3], m[1]))
+    return [m[:3] for m in lista]
+
+
+def _texto_meta_pdd(programado):
+    return str(programado.meta_pdd_id) if programado and programado.meta_pdd_id else ""
 
 
 def _casilla(valor):
@@ -158,6 +174,8 @@ def matriz_fisica(proyecto, estado=None, digitados=None, errores=None):
 
     con_avances = set(proyecto.indicadores_programados.filter(avances__isnull=False)
                       .values_list("indicador_id", flat=True))
+    lista_pdd = metas_pdd() if indicadores else []
+    etiquetas_pdd = {pk: texto for pk, texto, _codigo in lista_pdd}
     bloques, visibles, por_indicador = [], set(), {i.pk: [] for i in indicadores}
     for v in vigencias_de(estado):
         filas = []
@@ -180,6 +198,8 @@ def matriz_fisica(proyecto, estado=None, digitados=None, errores=None):
         guardado = programados.get(i.pk)
         texto_meta = digitados.get(("meta", i.pk), en_casilla(guardado.meta_total) if guardado else "")
         texto_acumula = digitados.get(("acumula", i.pk), _texto_acumula(guardado))
+        texto_pdd = digitados.get(("meta_pdd", i.pk), _texto_meta_pdd(guardado))
+        mismas = [(pk, texto) for pk, texto, codigo in lista_pdd if codigo == i.codigo]
         acumula, meta = ACUMULA.get(texto_acumula), leer_o_none(texto_meta)
         con_valores = any(por_indicador[i.pk])
         cuadres = (ProgramacionIndicadorRegalias.cuadres(acumula, por_indicador[i.pk])
@@ -192,16 +212,26 @@ def matriz_fisica(proyecto, estado=None, digitados=None, errores=None):
             "cambio_acumula": texto_acumula != _texto_acumula(guardado),
             "error_meta": errores.get(("meta", i.pk), ""), "error_acumula": errores.get(("acumula", i.pk), ""),
             "con_avances": i.pk in con_avances,
+            # La meta PDD: primero las del mismo indicador MGA (sugerencia; no se elige sola). Las demas van una
+            # sola vez en la pagina (metas_pdd) y el script las pone en cada lista; aqui solo la elegida, si es
+            # una de ellas, para que se envie aunque el script no corra
+            "nombre_meta_pdd": f"meta_pdd-{i.pk}", "meta_pdd": texto_pdd,
+            "metas_pdd_mismo": mismas,
+            "meta_pdd_otra": ((texto_pdd, etiquetas_pdd[texto_pdd])
+                              if texto_pdd in etiquetas_pdd and texto_pdd not in dict(mismas) else None),
+            "cambio_meta_pdd": texto_pdd != _texto_meta_pdd(guardado),
+            "error_meta_pdd": errores.get(("meta_pdd", i.pk), ""),
         })
 
     por_borrar = (len([c for c in guardados if c not in visibles])
                   + len([i for i in programados if i not in por_indicador]))
     pendiente = (bool(por_borrar) or any(f["cambio"] for b in bloques for f in b["filas"])
-                 or any(m["cambio_meta"] or m["cambio_acumula"] for m in metas))
+                 or any(m["cambio_meta"] or m["cambio_acumula"] or m["cambio_meta_pdd"] for m in metas))
     # Los indicadores que se quitaron y tienen avances: no son casillas en rojo sino un aviso aparte
     no_se_quitan = [texto for clave, texto in errores.items() if clave[0] == QUITAR]
     return {"bloques": bloques, "metas": metas, "indicadores": [i.pk for i in indicadores],
             "por_borrar": por_borrar, "errores": len(errores) - len(no_se_quitan), "no_se_quitan": no_se_quitan,
+            "metas_pdd": [(pk, texto) for pk, texto, _codigo in lista_pdd],
             "descuadre": {}, "pendiente": pendiente}
 
 
@@ -219,7 +249,13 @@ def guardar_fisica(proyecto, estado, digitados):
     no se guarda nada (7/12/2026)."""
     indicadores = list(IndicadorCatalogo.objects.filter(pk__in=indicadores_de(estado)).values_list("pk", flat=True))
     errores, nuevos = {}, {}
+    elegidas = {i: (digitados.get(("meta_pdd", i), "") or "").strip() for i in indicadores}
+    validas = set(MetaIndicador.objects.filter(pk__in=[int(t) for t in elegidas.values() if t.isdecimal()])
+                  .values_list("pk", flat=True))
     for i in indicadores:
+        meta_pdd = int(elegidas[i]) if elegidas[i].isdecimal() else None
+        if elegidas[i] and meta_pdd not in validas:
+            errores[("meta_pdd", i)] = "Elija la meta del PDD de la lista."
         valores = {}
         for v in vigencias_de(estado):
             texto = digitados.get((v, i), "")
@@ -244,7 +280,7 @@ def guardar_fisica(proyecto, estado, digitados):
             cuadres = ProgramacionIndicadorRegalias.cuadres(acumula, valores.values())
             if meta not in cuadres.values():
                 errores[("meta", i)] = explicar(cuadres, meta)
-        nuevos[i] = (acumula, meta, valores)
+        nuevos[i] = (acumula, meta, valores, meta_pdd)
     # La base tampoco lo deja (RESTRICT): esto es para decirlo antes, con el indicador
     for programado in (proyecto.indicadores_programados.exclude(indicador_id__in=indicadores)
                        .filter(avances__isnull=False).select_related("indicador").distinct()):
@@ -259,14 +295,15 @@ def guardar_fisica(proyecto, estado, digitados):
             if i not in nuevos:
                 borrados += programado.vigencias.count() or 1
                 programado.delete()
-        for i, (acumula, meta, valores) in nuevos.items():
+        for i, (acumula, meta, valores, meta_pdd) in nuevos.items():
             programado = existentes.get(i)
             if programado is None:
-                programado = proyecto.indicadores_programados.create(indicador_id=i, acumula=acumula, meta_total=meta)
+                programado = proyecto.indicadores_programados.create(indicador_id=i, acumula=acumula, meta_total=meta,
+                                                                     meta_pdd_id=meta_pdd)
                 creados += 0 if valores else 1     # sin vigencias, cuenta el indicador
-            elif (programado.acumula, programado.meta_total) != (acumula, meta):
-                programado.acumula, programado.meta_total = acumula, meta
-                programado.save(update_fields=["acumula", "meta_total", "fecha_actualizacion"])
+            elif (programado.acumula, programado.meta_total, programado.meta_pdd_id) != (acumula, meta, meta_pdd):
+                programado.acumula, programado.meta_total, programado.meta_pdd_id = acumula, meta, meta_pdd
+                programado.save(update_fields=["acumula", "meta_total", "meta_pdd", "fecha_actualizacion"])
                 cambiados += 1
             c, m, b = _sincronizar_vigencias(programado, valores)
             creados, cambiados, borrados = creados + c, cambiados + m, borrados + b
