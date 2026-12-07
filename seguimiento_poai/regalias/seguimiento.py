@@ -41,7 +41,7 @@ from siifweb.comun import entero_o_none, hash_archivo
 from siifweb.lista_propia import cantidad
 
 from .models import (AvanceIndicadorRegalias, EvidenciaSeguimientoRegalias, Mes, PlazoModificacion,
-                     ProgramacionFisicaRegalias, SeguimientoFisicoRegalias)
+                     ProgramacionFisicaRegalias, ProgramacionIndicadorRegalias, SeguimientoFisicoRegalias)
 
 log = logging.getLogger(__name__)
 
@@ -208,6 +208,21 @@ class SeguimientoForm(forms.ModelForm):
                 self.add_error(None, f"{indicador.codigo} - {indicador.nombre}: {texto}")
         return bool(previos)
 
+    def revisar_al_guardar(self):
+        """Lo que se revisa otra vez al guardar, con el proyecto bloqueado: los repetidos y que cada indicador con
+        avance siga en el listado del proyecto. Las metas se leyeron al llegar el formulario; si mientras tanto la
+        pestana Fisica quito el indicador, el avance quedaria contra una fila borrada (7/12/2026). Devuelve si
+        hubo errores."""
+        repetidos = self.revisar_repetidos()
+        escritos = {programado.pk: nombre for programado, nombre, avance in self._avances_elegidos(self.cleaned_data)
+                    if avance is not None}
+        siguen = set(ProgramacionIndicadorRegalias.objects.filter(pk__in=escritos).values_list("pk", flat=True))
+        for pk, nombre in escritos.items():
+            if pk not in siguen:
+                self.add_error(nombre, "Este indicador se quitó del listado del proyecto mientras escribía: "
+                                       "vuelva a abrir el seguimiento.")
+        return repetidos or len(siguen) < len(escritos)
+
     def guardar_avances(self):
         """El avance de cada indicador de la vigencia programada: el que queda vacio no se reporto (si
         tenia, se quita). Si cambio la vigencia programada, salen los de indicadores que no estan en la
@@ -324,7 +339,7 @@ class SeguimientoFisicoMixin:
                 if nuevo.is_valid() & (nuevas is None or nuevas.is_valid()):
                     with transaction.atomic():
                         _bloquear(proyecto)
-                        repetidos = nuevo.revisar_repetidos()
+                        repetidos = nuevo.revisar_al_guardar()
                         if not repetidos:
                             seguimiento = nuevo.save(commit=False)
                             seguimiento.usuario = usuario
@@ -370,7 +385,7 @@ class SeguimientoFisicoMixin:
                     if form.is_valid():
                         with transaction.atomic():
                             _bloquear(proyecto)
-                            repetidos = form.revisar_repetidos()
+                            repetidos = form.revisar_al_guardar()
                             if not repetidos:
                                 form.save()
                                 form.guardar_avances()

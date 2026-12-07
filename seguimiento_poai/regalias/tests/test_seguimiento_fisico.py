@@ -144,6 +144,17 @@ class ElAvanceVaContraElIndicadorProgramado(ConElRol):
             programado_de(self.proyecto, self.puente).delete()
         self.assertTrue(programado_de(self.proyecto, self.puente).vigencias.exists())
 
+    def test_si_el_indicador_se_quita_mientras_se_guarda_no_hay_error_500(self):
+        """Revision de codigo (7/12/2026): las metas se leen al llegar el formulario; si la pestana Fisica quita el
+        indicador antes de que el guardado bloquee el proyecto, el avance iria contra una fila borrada. Se revisa
+        ya bloqueado y se avisa."""
+        def quitar_el_puente(proyecto):
+            programado_de(proyecto, self.puente).delete()
+        with mock.patch("regalias.seguimiento._bloquear", side_effect=quitar_el_puente):
+            respuesta = self.post(agregar(avances=self.avances_2026()))
+        self.assertContains(respuesta, "Este indicador se quitó del listado del proyecto mientras escribía")
+        self.assertFalse(Seguimiento.objects.exists())
+
     def test_al_borrar_el_proyecto_se_van_sus_avances(self):
         seguimiento(self.proyecto, 2026, 10, self.avances_2026())
         seguimiento(self.otro, 2026, 10, {self.via: "3"})

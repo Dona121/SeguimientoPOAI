@@ -31,6 +31,7 @@ en=0. En la pagina viajan los campos ocultos "indicadores" y "vigencias", y las 
 """
 from django.db import transaction
 from django.db.models import Q
+from django.utils.html import strip_tags
 
 from siifweb.models import Fuente, IndicadorCatalogo, MetaIndicador
 from siifweb.programacion_financiera import (CERO, PLURAL, POR_PAGINA, SIN_ENTIDAD, cambiar_estado,  # noqa: F401
@@ -138,9 +139,17 @@ ELEGIR_FISICA = ("meta_pdd",)     # lo que la ventana de elegir de la pestana fi
 
 
 def _etiqueta_meta_pdd(meta):
-    """(codigo, el resto): el resto lleva el sector, que separa las metas con el mismo consecutivo e indicador
-    MGA."""
-    return meta.codigo, str(meta).removeprefix(f"{meta.codigo} - ")
+    """(codigo, el resto): lo mismo que str(meta), sin "None" cuando falta el codigo o el sector. El sector separa
+    las metas con el mismo consecutivo e indicador MGA."""
+    mga = meta.indicador_mga
+    partes = (str(meta.sector_pdd) if meta.sector_pdd else "", f"{mga.codigo}: {strip_tags(mga.descripcion)}")
+    return meta.codigo or "", " - ".join(p for p in partes if p)
+
+
+def _id(texto):
+    """El id escrito en una casilla, o None. Con mas de 18 cifras no es un id (sqlite no lo recibe)."""
+    texto = str(texto or "").strip()
+    return int(texto) if texto.isdecimal() and len(texto) <= 18 else None
 
 
 def _metas_pdd():
@@ -150,15 +159,16 @@ def _metas_pdd():
 
 def etiquetas_meta_pdd(ids):
     """{id en texto: (codigo, resto)} de las metas del plan con esos ids."""
-    ids = {int(t) for t in ids if str(t).isdecimal()}
+    ids = {_id(t) for t in ids} - {None}
     return {str(m.pk): _etiqueta_meta_pdd(m) for m in _metas_pdd().filter(pk__in=ids)} if ids else {}
 
 
 def opciones_elegir(tipo, texto="", pagina=1):
     """La ventana de elegir la meta PDD de un indicador: buscador y listado por paginas, en el orden del plan.
-    Busca por el codigo de la meta, el indicador MGA (codigo o nombre) y el sector."""
+    Busca por el codigo de la meta, el indicador MGA (codigo o nombre) y el sector. Solo las activas, como el
+    selector de metas de convocatorias; una inactiva ya elegida se sigue viendo y guardando."""
     texto = (texto or "").strip()
-    metas = _metas_pdd()
+    metas = _metas_pdd().filter(estado=True)
     if texto:
         metas = metas.filter(Q(codigo__icontains=texto) | Q(descripcion__icontains=texto)
                              | Q(indicador_mga__codigo__icontains=texto)
@@ -256,11 +266,13 @@ def matriz_fisica(proyecto, estado=None, digitados=None, errores=None):
                   + len([i for i in programados if i not in por_indicador]))
     pendiente = (bool(por_borrar) or any(f["cambio"] for b in bloques for f in b["filas"])
                  or any(m["cambio_meta"] or m["cambio_acumula"] or m["cambio_meta_pdd"] for m in metas))
-    # Los indicadores que se quitaron y tienen avances: no son casillas en rojo sino un aviso aparte
+    # Los indicadores que se quitaron y tienen avances, y la meta PDD (un campo oculto): no son casillas en rojo
+    # sino avisos aparte
     no_se_quitan = [texto for clave, texto in errores.items() if clave[0] == QUITAR]
+    errores_pdd = len([clave for clave in errores if clave[0] == "meta_pdd"])
     return {"bloques": bloques, "metas": metas, "indicadores": [i.pk for i in indicadores],
-            "por_borrar": por_borrar, "errores": len(errores) - len(no_se_quitan), "no_se_quitan": no_se_quitan,
-            "descuadre": {}, "pendiente": pendiente}
+            "por_borrar": por_borrar, "errores": len(errores) - len(no_se_quitan) - errores_pdd,
+            "errores_pdd": errores_pdd, "no_se_quitan": no_se_quitan, "descuadre": {}, "pendiente": pendiente}
 
 
 def guardar_fisica(proyecto, estado, digitados):
@@ -274,16 +286,22 @@ def guardar_fisica(proyecto, estado, digitados):
 
     Un indicador sin valores en ninguna vigencia se guarda con su meta: queda por programar. Uno que se
     quito de la pestana se borra, con sus vigencias, salvo que tenga avances en el seguimiento fisico: entonces
-    no se guarda nada (7/12/2026)."""
+    no se guarda nada y el indicador vuelve a la tabla (7/12/2026).
+
+    La meta PDD: una activa o la que ya tenia. Si no llega su casilla (una pestana abierta desde antes de que
+    existiera), se conserva la guardada; solo la casilla vacia la quita."""
     indicadores = list(IndicadorCatalogo.objects.filter(pk__in=indicadores_de(estado)).values_list("pk", flat=True))
     errores, nuevos = {}, {}
-    elegidas = {i: (digitados.get(("meta_pdd", i), "") or "").strip() for i in indicadores}
-    validas = set(MetaIndicador.objects.filter(pk__in=[int(t) for t in elegidas.values() if t.isdecimal()])
+    guardadas = dict(proyecto.indicadores_programados.values_list("indicador_id", "meta_pdd_id"))
+    elegidas = {i: ((digitados.get(("meta_pdd", i)) or "").strip() if ("meta_pdd", i) in digitados
+                    else str(guardadas.get(i) or "")) for i in indicadores}
+    activas = set(MetaIndicador.objects.filter(pk__in={_id(t) for t in elegidas.values()} - {None}, estado=True)
                   .values_list("pk", flat=True))
     for i in indicadores:
-        meta_pdd = int(elegidas[i]) if elegidas[i].isdecimal() else None
-        if elegidas[i] and meta_pdd not in validas:
-            errores[("meta_pdd", i)] = "Esa meta del PDD no existe: elíjala de nuevo."
+        meta_pdd = _id(elegidas[i])
+        if elegidas[i] and meta_pdd not in activas and (meta_pdd is None or meta_pdd != guardadas.get(i)):
+            errores[("meta_pdd", i)] = "Esa meta del PDD no existe o no está activa: elíjala de nuevo."
+            meta_pdd = None
         valores = {}
         for v in vigencias_de(estado):
             texto = digitados.get((v, i), "")
@@ -309,15 +327,18 @@ def guardar_fisica(proyecto, estado, digitados):
             if meta not in cuadres.values():
                 errores[("meta", i)] = explicar(cuadres, meta)
         nuevos[i] = (acumula, meta, valores, meta_pdd)
-    # La base tampoco lo deja (RESTRICT): esto es para decirlo antes, con el indicador
-    for programado in (proyecto.indicadores_programados.exclude(indicador_id__in=indicadores)
-                       .filter(avances__isnull=False).select_related("indicador").distinct()):
-        errores[(QUITAR, programado.indicador_id)] = f"{programado.indicador.codigo} - {programado.indicador.nombre}"
+    errores.update(_quitados_con_avances(proyecto, indicadores))
     if errores:
-        return errores, ""
+        return _devolver_a_la_tabla(estado, errores), ""
 
     creados = cambiados = borrados = 0
     with transaction.atomic():
+        # Como los guardados del seguimiento fisico (seguimiento._bloquear): uno a la vez por proyecto. Otra vez la
+        # revision, ya bloqueado: un avance guardado despues de la primera haria fallar el borrado (RESTRICT)
+        list(type(proyecto)._base_manager.select_for_update().filter(pk=proyecto.pk).values_list("pk", flat=True))
+        tarde = _quitados_con_avances(proyecto, indicadores)
+        if tarde:
+            return _devolver_a_la_tabla(estado, tarde), ""
         existentes = {p.indicador_id: p for p in proyecto.indicadores_programados.all()}
         for i, programado in existentes.items():
             if i not in nuevos:
@@ -336,6 +357,25 @@ def guardar_fisica(proyecto, estado, digitados):
             c, m, b = _sincronizar_vigencias(programado, valores)
             creados, cambiados, borrados = creados + c, cambiados + m, borrados + b
     return {}, mensaje_de_guardado(creados, cambiados, borrados)
+
+
+def _quitados_con_avances(proyecto, indicadores):
+    """{(QUITAR, indicador): "codigo - nombre"} de los indicadores con avances que no estan en la pestana. La base
+    tampoco deja borrarlos (RESTRICT): esto es para decirlo antes, con el indicador."""
+    return {(QUITAR, p.indicador_id): f"{p.indicador.codigo} - {p.indicador.nombre}"
+            for p in (proyecto.indicadores_programados.exclude(indicador_id__in=indicadores)
+                      .filter(avances__isnull=False).select_related("indicador").distinct())}
+
+
+def _devolver_a_la_tabla(estado, errores):
+    """Los indicadores con avances que se habian quitado vuelven a la pestana (con lo guardado), para que se
+    pueda guardar lo demas sin tener que agregarlos de nuevo. Devuelve los errores."""
+    for clave in errores:
+        if clave[0] == QUITAR:
+            for bloque in estado.values():
+                if clave[1] not in bloque["indicadores"]:
+                    bloque["indicadores"].append(clave[1])
+    return errores
 
 
 def _sincronizar_vigencias(programado, valores):

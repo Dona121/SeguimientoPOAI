@@ -27,9 +27,10 @@ siifweb/programacion_admin.py. La de SIIFWEB es siifweb/_programacion_fisica.htm
     </div>
     {% if mensaje %}<p class="aviso ok" role="status">{{ mensaje }}</p>{% endif %}
     {% if m.errores %}<p class="aviso mal" role="alert">{{ m.errores }} casilla{{ m.errores|pluralize }} con error (en rojo). No se guardó nada.</p>{% endif %}
-    {% if m.no_se_quitan %}<p class="aviso mal" role="alert">No se guardó nada: {{ m.no_se_quitan|join:", " }} tiene{{ m.no_se_quitan|length|pluralize:"n" }} avances en el seguimiento físico y no se puede{{ m.no_se_quitan|length|pluralize:"n" }} quitar.</p>{% endif %}
+    {% if m.no_se_quitan %}<p class="aviso mal" role="alert">No se guardó nada: {{ m.no_se_quitan|join:", " }} tiene{{ m.no_se_quitan|length|pluralize:"n" }} avances en el seguimiento físico y no se puede{{ m.no_se_quitan|length|pluralize:"n" }} quitar. Volvió a la tabla: guarde de nuevo.</p>{% endif %}
+    {% if m.errores_pdd %}<p class="aviso mal" role="alert">No se guardó nada: elija de nuevo la meta PDD de {{ m.errores_pdd }} indicador{{ m.errores_pdd|pluralize:"es" }}.</p>{% endif %}
     {% if editable %}
-    <p class="aviso pendiente" id="pf-pendiente"{% if not m.pendiente or m.errores or m.no_se_quitan %} hidden{% endif %}>
+    <p class="aviso pendiente" id="pf-pendiente"{% if not m.pendiente or m.errores or m.errores_pdd or m.no_se_quitan %} hidden{% endif %}>
       Hay cambios sin guardar{% if m.por_borrar %}: al guardar se borra{{ m.por_borrar|pluralize:"n" }} {{ m.por_borrar }} valor{{ m.por_borrar|pluralize:"es" }} de lo que se quitó{% endif %}.
     </p>
     {% endif %}

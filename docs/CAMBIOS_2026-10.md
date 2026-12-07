@@ -2038,3 +2038,29 @@ plan de desarrollo.
   Una meta que no existe no se guarda.
 - `docs/ESTRUCTURA_BD.md` no tenia el listado de indicadores y describia la programacion fisica como antes
   del 4/12: quedo al dia.
+
+## 81. Revision de codigo de los cambios del 7 de diciembre
+
+Revision de los commits 3f87c9b, e3597bc y b6ccc6b (avance amarrado al listado y meta PDD). Arreglado:
+
+- La 0032 empieza por llenar los avances que hayan quedado sin indicador programado. Cada migracion va en
+  su propia transaccion: si la 0032 fallara despues de la 0031, o si el codigo anterior (en servicio mientras
+  se migra) guardara avances entre las dos, el cambio a obligatorio fallaria en cada despliegue. En una
+  corrida normal no hace nada. Probado en la sqlite local con dos avances sin la llave.
+- Guardar la pestana Fisica sin la casilla de la meta PDD (una pestana abierta desde antes de la columna)
+  conserva la meta guardada; antes la borraba. Solo la casilla vacia la quita.
+- La ventana de elegir solo ofrece metas activas, como la de convocatorias. Una inactiva ya elegida se sigue
+  viendo y guardando.
+- El error de la meta PDD tiene su propio aviso; ya no cuenta como "casilla con error (en rojo)".
+- Un indicador con avances que llega quitado (pagina vieja o al mismo tiempo que un seguimiento) vuelve a la
+  tabla con lo guardado; antes habia que agregarlo de nuevo.
+- La pestana Fisica bloquea el proyecto al guardar, como el seguimiento fisico, y vuelve a revisar los
+  avances ya bloqueada. El seguimiento, ya bloqueado, revisa que el indicador siga en el listado. Antes, un
+  guardado al mismo tiempo daba error 500.
+- Una meta sin codigo o sin sector ya no sale con "None" en la etiqueta, y un id de mas de 18 cifras no da
+  error 500 en sqlite. Pruebas nuevas para cada arreglo; la 0032 con avances sin llave se probo a mano en la
+  sqlite local (su rama de Postgres, SET CONSTRAINTS ALL IMMEDIATE, no se puede probar aqui).
+
+Quedan para decidir: como quitar un indicador con avances de hace mas de 5 dias (nadie puede borrar ya el
+avance) y desplegar fuera del horario de uso (mientras corre la 0032, el codigo anterior falla al leer los
+avances).
