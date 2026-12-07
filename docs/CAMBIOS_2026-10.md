@@ -2100,3 +2100,24 @@ borde negro)". Los errores de Guardar siguen en rojo.
 
 La explicacion de cada indicador que no cuadra ("Acumula: la suma de las vigencias...") tambien va en negro
 (pedido del usuario, 7/12/2026); en la misma fila, los errores de Guardar siguen en rojo.
+
+## 85. Regalias: el seguimiento fisico muestra todos los indicadores (7 de diciembre)
+
+Pedido del usuario, para que sea transparente y evitar confusiones al reportar:
+
+- El formulario de agregar y de modificar un seguimiento muestra todos los indicadores del listado del
+  proyecto, y debajo de cada uno la meta de cada vigencia en que esta programado: "Meta 2025: 8 Kilometros -
+  Meta 2026: 20 Kilometros", o "Sin vigencias programadas". Antes habia un bloque por vigencia programada y se
+  veia solo el de la elegida (el script que los cambiaba se quito).
+- La vigencia programada sigue en el seguimiento (decision del usuario): el porcentaje, los reportes y las vistas
+  comparan contra su meta.
+- Un indicador sin meta en la vigencia programada elegida (no programado en ella, o sin vigencias) no recibe
+  avance: al guardar sale "No tiene meta en 2025: elija otra vigencia programada o programelo en la pestana
+  Fisica", en negro y en negrilla, con la casilla de borde negro. Se revisa otra vez al guardar, con el proyecto
+  bloqueado. Una vigencia en cero si es meta.
+- El avance ya guardado cuyo indicador quedo sin meta en esa vigencia (se quito la programacion despues) se ve en
+  su casilla con el aviso "Sin meta en 2026: revise este avance.": se conserva mientras no se cambie, cambiarlo da
+  el mensaje y vaciarlo lo quita. Antes quedaba oculto y no se podia corregir.
+- Cambiar la vigencia programada de un seguimiento ya no borra los avances de los indicadores que no estan en la
+  nueva: dan el mensaje y se vacian a mano.
+- Las casillas se llaman `avance_<id del indicador>` (antes `avance_<vigencia>_<id>`).

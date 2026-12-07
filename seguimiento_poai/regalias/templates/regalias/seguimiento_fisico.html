@@ -1,8 +1,9 @@
 {% extends "admin/base_site.html" %}
 {% comment %}
 Seguimiento fisico de un proyecto de regalias (1/12/2026): arriba el formulario para agregar un
-seguimiento (vigencia y mes del reporte, vigencia programada), con el avance de cada indicador programado
-en ella frente a su meta y las evidencias; abajo los seguimientos, del mas reciente al mas antiguo, con
+seguimiento (vigencia y mes del reporte, vigencia programada), con el avance de cada indicador del listado
+del proyecto (todos, con sus metas por vigencia, desde el 7/12/2026) y las evidencias; abajo los seguimientos,
+del mas reciente al mas antiguo, con
 el avance de cada indicador en la fila; cada uno
 abre una ventana con sus evidencias, para cargar mas, cambiar los avances o borrar: solo su autor y dentro del plazo de
 modificacion, como las observaciones. Vista en
@@ -79,6 +80,13 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
   .sf .campo.con-error input, .sf .campo.con-error select, .sf .campo.con-error textarea,
   .sf-modal .campo.con-error input, .sf-modal .campo.con-error select, .sf-modal .campo.con-error textarea { border-color:#b42318; }
   .sf .error, .sf .errorlist, .sf-modal .error, .sf-modal .errorlist { color:#b42318; font-size:.8rem; margin-top:.25rem; }
+  /* Un avance sin meta en la vigencia programada: el aviso en negro y en negrilla y la casilla con borde negro,
+     como el Verificar de la programacion (pedido del usuario, 7/12/2026) */
+  .sf .aviso-meta, .sf-modal .aviso-meta { color:var(--color-base-900); font-weight:600 !important; font-size:.8rem;
+                                           margin-top:.25rem; }
+  .dark .sf .aviso-meta, .dark .sf-modal .aviso-meta { color:var(--color-base-100); }
+  .sf .campo.sin-meta input, .sf-modal .campo.sin-meta input { border:2px solid var(--color-base-900); padding:0 calc(.6rem - 1px); }
+  .dark .sf .campo.sin-meta input, .dark .sf-modal .campo.sin-meta input { border-color:var(--color-base-100); }
   .sf .otra, .sf-modal .otra { margin-top:.75rem; }
   /* Una linea arriba de cada indicador y abajo del ultimo: con varios, se ve que casilla va con cual */
   .sf .indicador, .sf-modal .indicador { display:grid; grid-template-columns:minmax(0, 1fr) 11rem; gap:.75rem 1rem; align-items:center;
@@ -299,14 +307,6 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
   document.querySelectorAll(".sf-modal").forEach(function (ventana) {
     ventana.addEventListener("click", function (evento) { if (evento.target === ventana) ventana.close(); });
     if (ventana.hasAttribute("data-abrir")) ventana.showModal();
-  });
-  // Los indicadores que se ven son los de la vigencia programada elegida
-  document.querySelectorAll("select[name$='-vigencia_programada']").forEach(function (lista) {
-    lista.addEventListener("change", function () {
-      lista.form.querySelectorAll(".bloque-vigencia").forEach(function (bloque) {
-        bloque.hidden = bloque.dataset.vigencia !== lista.value;
-      });
-    });
   });
   // Otra evidencia: una fila mas desde la plantilla vacia del formset
   document.querySelectorAll(".otra").forEach(function (boton) {

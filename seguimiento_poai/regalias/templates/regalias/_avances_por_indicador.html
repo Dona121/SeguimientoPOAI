@@ -1,26 +1,23 @@
 {% comment %}
-El avance acumulado de cada indicador programado en una vigencia, frente a su meta, de
-regalias/seguimiento_fisico.html: un bloque por vigencia programada y se ve el de la elegida (lo cambia
-el script de la pagina). Una linea separa cada indicador. Ninguna casilla es obligatoria: el indicador
-que no se reporta queda vacio. Recibe form (regalias.seguimiento.SeguimientoForm). Sin nota mientras no
-se elige la vigencia programada (pedido del usuario, 2/12/2026).
+El avance acumulado de cada indicador del listado del proyecto, de regalias/seguimiento_fisico.html. Desde el
+7/12/2026 (pedido del usuario) estan todos, cada uno con la meta de cada vigencia en que esta programado, y el
+avance se escribe en el que se reporta; antes habia un bloque por vigencia programada y se veia el de la
+elegida. Una linea separa cada indicador. Ninguna casilla es obligatoria: el indicador que no se reporta queda
+vacio. El aviso de meta (un avance sin meta en la vigencia programada, o uno guardado que quedo sin meta) va en
+negro y en negrilla, con la casilla de borde negro; los demas errores, en rojo. Recibe form
+(regalias.seguimiento.SeguimientoForm).
 {% endcomment %}
-{% with bloques=form.bloques %}
-{% for vigencia, visible, filas in bloques %}
-<div class="bloque-vigencia" data-vigencia="{{ vigencia }}"{% if not visible %} hidden{% endif %}>
-  {% for indicador, meta, casilla in filas %}
-  <div class="indicador">
-    <div>
-      <div class="nombre">{{ indicador.codigo }} - {{ indicador.nombre }}</div>
-      <div class="meta">Meta {{ vigencia }}: {{ meta }}{% if indicador.unidad_medida %} {{ indicador.unidad_medida }}{% endif %}</div>
-    </div>
-    <div class="campo{% if casilla.errors %} con-error{% endif %}">
-      <label for="{{ casilla.id_for_label }}">Avance{% if indicador.unidad_medida %} ({{ indicador.unidad_medida }}){% endif %}</label>
-      {{ casilla }}
-      {% if casilla.errors %}<div class="error">{{ casilla.errors|join:" " }}</div>{% endif %}
-    </div>
+{% for fila in form.indicadores %}
+<div class="indicador">
+  <div>
+    <div class="nombre">{{ fila.indicador.codigo }} - {{ fila.indicador.nombre }}</div>
+    <div class="meta">{{ fila.metas }}</div>
+    {% if fila.aviso %}<div class="aviso-meta">{{ fila.aviso }}</div>{% endif %}
   </div>
-  {% endfor %}
+  <div class="campo{% if fila.errores %} con-error{% elif fila.aviso %} sin-meta{% endif %}">
+    <label for="{{ fila.casilla.id_for_label }}">Avance{% if fila.indicador.unidad_medida %} ({{ fila.indicador.unidad_medida }}){% endif %}</label>
+    {{ fila.casilla }}
+    {% if fila.errores %}<div class="error">{{ fila.errores|join:" " }}</div>{% endif %}
+  </div>
 </div>
 {% endfor %}
-{% endwith %}
