@@ -218,7 +218,7 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
             <h2 id="sf-{{ s.pk }}-titulo">{{ s.periodo }}</h2>
             <div class="sub">Programada {{ s.vigencia_programada }}</div>
             <div class="sub">{{ s.lista_evidencias|length }} evidencia{{ s.lista_evidencias|length|pluralize }}{% if s.usuario %} - {{ s.usuario }}{% endif %} - {{ s.fecha_creacion|date:"d/m/Y H:i" }}</div>
-            {% if s.modificable %}<div class="sub">Se puede modificar hasta el {{ s.hasta|date:"d/m/Y H:i" }}</div>{% endif %}
+            {% if s.por_admin %}<div class="sub">Fuera del plazo o de otro usuario: lo modifica como administrador</div>{% elif s.modificable %}<div class="sub">Se puede modificar hasta el {{ s.hasta|date:"d/m/Y H:i" }}</div>{% endif %}
           </div>
           <button type="button" class="cerrar" aria-label="Cerrar" onclick="this.closest('dialog').close()">
             <i class="material-symbols-outlined">close</i></button>

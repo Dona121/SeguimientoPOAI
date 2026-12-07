@@ -2061,6 +2061,12 @@ Revision de los commits 3f87c9b, e3597bc y b6ccc6b (avance amarrado al listado y
   error 500 en sqlite. Pruebas nuevas para cada arreglo; la 0032 con avances sin llave se probo a mano en la
   sqlite local (su rama de Postgres, SET CONSTRAINTS ALL IMMEDIATE, no se puede probar aqui).
 
-Quedan para decidir: como quitar un indicador con avances de hace mas de 5 dias (nadie puede borrar ya el
-avance) y desplegar fuera del horario de uso (mientras corre la 0032, el codigo anterior falla al leer los
-avances).
+Decisiones del usuario (7/12/2026):
+
+- Un indicador con avances de hace mas de 5 dias: el administrador (superusuario) modifica y borra cualquier
+  seguimiento, sin importar autor ni plazo; asi borra o corrige el avance y despues quita el indicador en la
+  pestana Fisica. La pestana no borra los avances con el indicador (sin borrados en cascada entre datos del
+  equipo). El reporte sigue a nombre de su autor y el cambio queda en el registro (log). El aviso y el titulo
+  del codigo en la pestana dicen como seguir.
+- Desplegar fuera del horario de uso (mientras corre la 0032, el codigo anterior falla al leer los avances).
+- Cambiar la vigencia de la programacion fisica en lugar de quitarla: por ahora no.

@@ -415,10 +415,11 @@ class SeguimientoFisicoMixin:
         for s in seguimientos:
             s.filas_avance = _avances_del_seguimiento(s, meta_de)
             s.lista_evidencias = list(s.evidencias.all())
-            # Solo su autor, dentro del plazo, ve los formularios para modificarlo
+            # Solo su autor, dentro del plazo, ve los formularios para modificarlo; el administrador siempre
             s.hasta = s.modificable_hasta(dias)
             s.mio = s.es_de(usuario)
-            s.modificable = s.mio and ahora <= s.hasta
+            s.por_admin = usuario.is_superuser and not (s.mio and ahora <= s.hasta)
+            s.modificable = (s.mio and ahora <= s.hasta) or s.por_admin
             errores = con_errores.get(s.pk, {})
             s.form = errores.get("form") or (SeguimientoForm(instance=s, proyecto=proyecto, metas=metas,
                                                              prefix=f"s{s.pk}")
@@ -432,7 +433,16 @@ class SeguimientoFisicoMixin:
             "dias": dias})
 
     def _se_puede_modificar(self, request, seguimiento, dias, ahora):
-        """Como las observaciones: su autor y dentro del plazo. Si no, avisa."""
+        """Como las observaciones: su autor y dentro del plazo. Si no, avisa.
+
+        El administrador (superusuario) siempre, desde el 7/12/2026 (decision del usuario): es la salida para
+        corregir o borrar un avance pasado el plazo, y asi poder quitar del listado del proyecto un indicador con
+        avances (RESTRICT). El reporte sigue a nombre de su autor; queda en el registro."""
+        if request.user.is_superuser:
+            if not (seguimiento.es_de(request.user) and ahora <= seguimiento.modificable_hasta(dias)):
+                log.info("El administrador %s modifica el seguimiento %s (%s) de %s fuera de su plazo o autor",
+                         request.user, seguimiento.pk, seguimiento, seguimiento.usuario)
+            return True
         if not seguimiento.es_de(request.user):
             self.message_user(request, "Solo quien reportó el seguimiento lo puede modificar.", messages.ERROR)
             return False

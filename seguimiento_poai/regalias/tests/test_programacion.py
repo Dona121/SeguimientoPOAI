@@ -445,7 +445,7 @@ class MetaTotalYAcumulacion(Base):
         respuesta = self.client.get(self.url("programacion"), {"panel": "fisica"})
         self.assertNotContains(respuesta, f"Quitar el indicador {self.km.codigo}")
         self.assertContains(respuesta, f"Quitar el indicador {self.puentes.codigo}")   # el que no tiene avances
-        self.assertContains(respuesta, "Tiene avances en el seguimiento físico: no se puede quitar")
+        self.assertContains(respuesta, "Tiene avances en el seguimiento físico: para quitarlo, primero se borran sus avances")
         # Si llega sin el (una pagina vieja), no guarda nada
         respuesta = self.client.post(self.url("pf_guardar"), {"panel": "fisica", "vigencias": [2026]})
         self.assertContains(respuesta, f"No se guardó nada: {self.km.codigo} - {self.km.nombre} tiene avances en el "
@@ -453,7 +453,8 @@ class MetaTotalYAcumulacion(Base):
         self.assertNotContains(respuesta, "casilla con error")
         self.assertEqual(self.proy.indicadores_programados.count(), 2)
         # Y vuelve a la tabla con lo guardado, para guardar lo demas sin agregarlo de nuevo (revision de codigo)
-        self.assertContains(respuesta, "Volvió a la tabla: guarde de nuevo.")
+        self.assertContains(respuesta, "Volvió a la tabla: guarde de nuevo. Para quitarlo, primero se borran sus avances en "
+                                       "el seguimiento físico (pasado el plazo, lo hace el administrador).")
         self.assertIn(self.km.pk, respuesta.context["m"]["indicadores"])
         self.assertContains(respuesta, f'name="meta-{self.km.pk}" id="pf-meta-{self.km.pk}" value="6"')
 

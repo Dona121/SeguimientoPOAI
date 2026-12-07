@@ -669,6 +669,25 @@ class PlazoDeModificacion(ConElRol):
                 self.assertContains(respuesta, "Solo quien reportó el seguimiento lo puede modificar.")
         self.assertSinCambios()
 
+    def test_el_administrador_lo_modifica_y_lo_borra_pasado_el_plazo_y_de_otro(self):
+        """Decision del usuario (7/12/2026): la salida para corregir o borrar un avance viejo y asi poder quitar su
+        indicador del listado del proyecto. El reporte sigue a nombre de su autor."""
+        self.hace(30)
+        self.client.force_login(get_user_model().objects.create_superuser("admin-sf", "admin@ejemplo.test", "clave"))
+        respuesta, s = self.ventana()
+        self.assertIsNotNone(s.form)
+        self.assertContains(respuesta, "Fuera del plazo o de otro usuario: lo modifica como administrador")
+        self.assertNotContains(respuesta, "Se puede modificar hasta el")
+        cambiar, _evidencias, borrar_evidencia, borrar = self.modificaciones()
+        self.assertEqual(self.post(cambiar).status_code, 302)
+        self.octubre.refresh_from_db()
+        self.assertEqual((self.octubre.mes, self.octubre.usuario), (11, self.usuario))
+        self.assertEqual(self.post(borrar_evidencia).status_code, 302)
+        self.assertEqual(self.post(borrar).status_code, 302)
+        self.assertFalse(Seguimiento.objects.filter(pk=self.octubre.pk).exists())
+        # Sin avances, su indicador ya se puede quitar del listado
+        programado_de(self.proyecto, self.via).delete()
+
     def test_los_dias_salen_del_plazo_de_modificacion(self):
         self.hace(6)
         PlazoModificacion.objects.filter(reporte="seguimiento_fisico").update(dias=10)
