@@ -17,8 +17,8 @@ Lo propio de regalias:
 - El cero se guarda (pedido del usuario, 5/12/2026): marca una vigencia que no se programo. Una casilla vacia
   no deja fila; un 0 escrito si. En el cuadre el cero no cuenta (ni en la suma ni en el promedio).
 - Cada indicador lleva la meta del plan de desarrollo a la que aporta (pedido del usuario, 7/12/2026): la elige el
-  equipo, a mano, de la lista de metas del PDD. Es opcional y nada la asigna solo; la lista muestra primero, como
-  sugerencia, las metas con el mismo indicador MGA (el codigo del indicador del catalogo).
+  equipo, a mano, en la misma ventana con buscador de agregar un indicador (tipo=meta_pdd&indicador=<id>). Es
+  opcional y nada la asigna ni la sugiere (tampoco por el indicador MGA).
 - Un indicador con avances en el seguimiento fisico no se quita del listado (decision del usuario, 7/12/2026:
   el avance va contra el indicador programado). La pestana no le muestra el boton de quitar y Guardar no
   guarda si llega sin el. Sus vigencias si se cambian o se quitan libremente.
@@ -30,6 +30,7 @@ en=0. En la pagina viajan los campos ocultos "indicadores" y "vigencias", y las 
 ("meta", indicador) y (vigencia, indicador).
 """
 from django.db import transaction
+from django.db.models import Q
 
 from siifweb.models import Fuente, IndicadorCatalogo, MetaIndicador
 from siifweb.programacion_financiera import (CERO, PLURAL, POR_PAGINA, SIN_ENTIDAD, cambiar_estado,  # noqa: F401
@@ -133,13 +134,45 @@ def explicar(cuadres, meta):
             f"({_numero(cuadres['maximo'])}) o su promedio ({_numero(cuadres['promedio'])}).")
 
 
-def metas_pdd():
-    """[(id, etiqueta, codigo del indicador MGA)] de las metas del plan, por su numero (MT1, MT2... MT436). La
-    etiqueta lleva el sector, que separa las metas con el mismo consecutivo e indicador MGA."""
-    metas = MetaIndicador.objects.select_related("indicador_mga", "programa_pdd__sector_pdd")
-    lista = [(str(m.pk), str(m), m.indicador_mga.codigo, m.codigo or "") for m in metas]
-    lista.sort(key=lambda m: (int("".join(c for c in m[3] if c.isdigit()) or 0), m[3], m[1]))
-    return [m[:3] for m in lista]
+ELEGIR_FISICA = ("meta_pdd",)     # lo que la ventana de elegir de la pestana fisica escoge para un indicador
+
+
+def _etiqueta_meta_pdd(meta):
+    """(codigo, el resto): el resto lleva el sector, que separa las metas con el mismo consecutivo e indicador
+    MGA."""
+    return meta.codigo, str(meta).removeprefix(f"{meta.codigo} - ")
+
+
+def _metas_pdd():
+    return (MetaIndicador.objects.select_related("indicador_mga", "programa_pdd__sector_pdd")
+            .order_by("codigo", "pk"))      # MT001, MT002...; MT085MS va junto a MT085
+
+
+def etiquetas_meta_pdd(ids):
+    """{id en texto: (codigo, resto)} de las metas del plan con esos ids."""
+    ids = {int(t) for t in ids if str(t).isdecimal()}
+    return {str(m.pk): _etiqueta_meta_pdd(m) for m in _metas_pdd().filter(pk__in=ids)} if ids else {}
+
+
+def opciones_elegir(tipo, texto="", pagina=1):
+    """La ventana de elegir la meta PDD de un indicador: buscador y listado por paginas, en el orden del plan.
+    Busca por el codigo de la meta, el indicador MGA (codigo o nombre) y el sector."""
+    texto = (texto or "").strip()
+    metas = _metas_pdd()
+    if texto:
+        metas = metas.filter(Q(codigo__icontains=texto) | Q(descripcion__icontains=texto)
+                             | Q(indicador_mga__codigo__icontains=texto)
+                             | Q(indicador_mga__descripcion__icontains=texto)
+                             | Q(programa_pdd__sector_pdd__descripcion__icontains=texto))
+    total = metas.count()
+    paginas = max(1, -(-total // POR_PAGINA))
+    pagina = min(max(int(pagina) if str(pagina).isdecimal() else 1, 1), paginas)
+    lista = [(m.pk, *_etiqueta_meta_pdd(m), False, "")
+             for m in metas[(pagina - 1) * POR_PAGINA:pagina * POR_PAGINA]]
+    return {"lista": lista, "pagina": pagina, "paginas": paginas, "total": total,
+            "desde": (pagina - 1) * POR_PAGINA + 1 if total else 0, "hasta": (pagina - 1) * POR_PAGINA + len(lista),
+            "titulo": "Elegir la meta del plan de desarrollo",
+            "placeholder": "Buscar por código de la meta (MT), del indicador MGA o por palabras"}
 
 
 def _texto_meta_pdd(programado):
@@ -174,8 +207,9 @@ def matriz_fisica(proyecto, estado=None, digitados=None, errores=None):
 
     con_avances = set(proyecto.indicadores_programados.filter(avances__isnull=False)
                       .values_list("indicador_id", flat=True))
-    lista_pdd = metas_pdd() if indicadores else []
-    etiquetas_pdd = {pk: texto for pk, texto, _codigo in lista_pdd}
+    textos_pdd = {i.pk: digitados.get(("meta_pdd", i.pk), _texto_meta_pdd(programados.get(i.pk)))
+                  for i in indicadores}
+    etiquetas_pdd = etiquetas_meta_pdd(textos_pdd.values())
     bloques, visibles, por_indicador = [], set(), {i.pk: [] for i in indicadores}
     for v in vigencias_de(estado):
         filas = []
@@ -198,8 +232,7 @@ def matriz_fisica(proyecto, estado=None, digitados=None, errores=None):
         guardado = programados.get(i.pk)
         texto_meta = digitados.get(("meta", i.pk), en_casilla(guardado.meta_total) if guardado else "")
         texto_acumula = digitados.get(("acumula", i.pk), _texto_acumula(guardado))
-        texto_pdd = digitados.get(("meta_pdd", i.pk), _texto_meta_pdd(guardado))
-        mismas = [(pk, texto) for pk, texto, codigo in lista_pdd if codigo == i.codigo]
+        texto_pdd = textos_pdd[i.pk]
         acumula, meta = ACUMULA.get(texto_acumula), leer_o_none(texto_meta)
         con_valores = any(por_indicador[i.pk])
         cuadres = (ProgramacionIndicadorRegalias.cuadres(acumula, por_indicador[i.pk])
@@ -212,13 +245,9 @@ def matriz_fisica(proyecto, estado=None, digitados=None, errores=None):
             "cambio_acumula": texto_acumula != _texto_acumula(guardado),
             "error_meta": errores.get(("meta", i.pk), ""), "error_acumula": errores.get(("acumula", i.pk), ""),
             "con_avances": i.pk in con_avances,
-            # La meta PDD: primero las del mismo indicador MGA (sugerencia; no se elige sola). Las demas van una
-            # sola vez en la pagina (metas_pdd) y el script las pone en cada lista; aqui solo la elegida, si es
-            # una de ellas, para que se envie aunque el script no corra
+            # La meta PDD viaja en un campo oculto; se elige en la ventana de elegir y se quita con la x
             "nombre_meta_pdd": f"meta_pdd-{i.pk}", "meta_pdd": texto_pdd,
-            "metas_pdd_mismo": mismas,
-            "meta_pdd_otra": ((texto_pdd, etiquetas_pdd[texto_pdd])
-                              if texto_pdd in etiquetas_pdd and texto_pdd not in dict(mismas) else None),
+            "etiqueta_meta_pdd": etiquetas_pdd.get(texto_pdd),
             "cambio_meta_pdd": texto_pdd != _texto_meta_pdd(guardado),
             "error_meta_pdd": errores.get(("meta_pdd", i.pk), ""),
         })
@@ -231,7 +260,6 @@ def matriz_fisica(proyecto, estado=None, digitados=None, errores=None):
     no_se_quitan = [texto for clave, texto in errores.items() if clave[0] == QUITAR]
     return {"bloques": bloques, "metas": metas, "indicadores": [i.pk for i in indicadores],
             "por_borrar": por_borrar, "errores": len(errores) - len(no_se_quitan), "no_se_quitan": no_se_quitan,
-            "metas_pdd": [(pk, texto) for pk, texto, _codigo in lista_pdd],
             "descuadre": {}, "pendiente": pendiente}
 
 
@@ -255,7 +283,7 @@ def guardar_fisica(proyecto, estado, digitados):
     for i in indicadores:
         meta_pdd = int(elegidas[i]) if elegidas[i].isdecimal() else None
         if elegidas[i] and meta_pdd not in validas:
-            errores[("meta_pdd", i)] = "Elija la meta del PDD de la lista."
+            errores[("meta_pdd", i)] = "Esa meta del PDD no existe: elíjala de nuevo."
         valores = {}
         for v in vigencias_de(estado):
             texto = digitados.get((v, i), "")

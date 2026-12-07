@@ -10,7 +10,6 @@ from importlib import import_module
 
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
-from django.utils.html import escape
 
 from siifweb.models import EntidadAportante, Fuente, IndicadorCatalogo, MetaIndicador, ProductoCatalogo
 
@@ -305,39 +304,60 @@ class MetaTotalYAcumulacion(Base):
                      or indicador_piip(meta.indicador_mga.codigo, self.via, "Con el codigo de la meta"))
         return indicador, meta
 
+    def elegir_meta_pdd(self, indicador, **mas):
+        """La ventana de elegir la meta PDD del indicador, con el indicador en la pestana."""
+        return self.client.get(self.url("pf_elegir"), {"panel": "fisica", "tipo": "meta_pdd",
+                                                        "indicador": indicador.pk, "indicadores": [indicador.pk],
+                                                        **mas})
+
     def test_la_meta_pdd_se_elige_a_mano(self):
-        """Pedido del usuario (7/12/2026): la homologacion con el PDD la hace el equipo; nada la asigna sola, ni
-        con el mismo indicador MGA. Las de ese indicador salen primero en la lista, como sugerencia."""
+        """Pedido del usuario (7/12/2026): la homologacion con el PDD la hace el equipo en la misma ventana de
+        elegir de los indicadores; nada la asigna ni la sugiere, ni con el mismo indicador MGA."""
         indicador, meta = self.con_meta_del_plan()
         self.assertContains(self.guardar_varias(indicador, {2026: "5"}, "1", "5"), "Guardado:")
         self.assertIsNone(self.programado(indicador).meta_pdd)
-        etiqueta = escape(str(meta))
         respuesta = self.client.get(self.url("programacion"), {"panel": "fisica"})
         self.assertContains(respuesta, "<th>Meta PDD</th>")
-        self.assertContains(respuesta, f'<optgroup label="Mismo indicador MGA"><option value="{meta.pk}">{etiqueta}')
-        fila = respuesta.context["m"]["metas"][0]
-        self.assertEqual(fila["meta_pdd"], "")
-        self.assertIn((str(meta.pk), str(meta)), fila["metas_pdd_mismo"])
-        # Todas las metas van una sola vez en la pagina, no en cada lista
-        self.assertEqual(len(respuesta.context["m"]["metas_pdd"]), MetaIndicador.objects.count())
-        self.assertContains(respuesta, 'id="pf-metas-pdd"', count=1)
-        # Elegida, se guarda y la lista la muestra
+        self.assertContains(respuesta, f"tipo=meta_pdd&indicador={indicador.pk}")
+        self.assertNotContains(respuesta, "Mismo indicador MGA")
+        self.assertNotContains(respuesta, "pf-metas-pdd")
+        self.assertEqual(respuesta.context["m"]["metas"][0]["meta_pdd"], "")
+        # La ventana: todas las metas, en el orden del plan, sin las del mismo indicador MGA primero
+        ventana = self.elegir_meta_pdd(indicador)
+        self.assertContains(ventana, "Elegir la meta del plan de desarrollo")
+        self.assertEqual(ventana.context["total"], MetaIndicador.objects.count())
+        primeras = list(MetaIndicador.objects.order_by("codigo", "pk").values_list("pk", flat=True)[:programacion.POR_PAGINA])
+        self.assertEqual([pk for pk, *_ in ventana.context["lista"]], primeras)
+        # Buscada por su codigo; elegirla pone su id en la casilla de ese indicador
+        buscada = self.elegir_meta_pdd(indicador, q=meta.codigo, solo="resultados")
+        self.assertContains(buscada, f'"meta_pdd-{indicador.pk}": "{meta.pk}"')
+        self.assertContains(self.elegir_meta_pdd(indicador, q="no existe esta meta", solo="resultados"),
+                            'Nada coincide con "no existe esta meta".')
+        # Elegida y sin guardar: la fila la muestra
+        matriz = self.client.get(self.url("pf_matriz"), {"panel": "fisica", "indicadores": [indicador.pk],
+                                                         "vigencias": [2026], f"meta_pdd-{indicador.pk}": meta.pk})
+        self.assertContains(matriz, f'<input type="hidden" name="meta_pdd-{indicador.pk}" value="{meta.pk}">')
+        self.assertContains(matriz, f"<b>{meta.codigo}</b>")
+        self.assertTrue(matriz.context["m"]["pendiente"])
+        # Guardada, queda
         self.assertContains(self.guardar_varias(indicador, {2026: "5"}, "1", "5", meta_pdd=meta.pk), "Guardado:")
         self.assertEqual(self.programado(indicador).meta_pdd, meta)
         respuesta = self.client.get(self.url("programacion"), {"panel": "fisica"})
-        self.assertContains(respuesta, f'<option value="{meta.pk}" selected>{etiqueta}</option>')
-        # Otra que no es del mismo indicador MGA tambien se elige, y su lista la trae marcada
-        otra = MetaIndicador.objects.exclude(indicador_mga__codigo=meta.indicador_mga.codigo).order_by("pk").first()
-        self.guardar_varias(indicador, {2026: "5"}, "1", "5", meta_pdd=otra.pk)
-        respuesta = self.client.get(self.url("programacion"), {"panel": "fisica"})
-        self.assertContains(respuesta, f'data-demas><option value="{otra.pk}" selected>{escape(str(otra))}</option>')
+        self.assertContains(respuesta, f'<input type="hidden" name="meta_pdd-{indicador.pk}" value="{meta.pk}">')
+        self.assertContains(respuesta, f"Quitar la meta PDD del indicador {indicador.codigo}")
         # Se puede quitar
         self.guardar_varias(indicador, {2026: "5"}, "1", "5", meta_pdd="")
         self.assertIsNone(self.programado(indicador).meta_pdd)
 
-    def test_una_meta_pdd_que_no_esta_en_la_lista_no_se_guarda(self):
+    def test_la_ventana_de_la_meta_pdd_pide_un_indicador_de_la_pestana(self):
+        otro = indicador_piip("400301799", self.via, "Fuera de la pestana")
+        respuesta = self.client.get(self.url("pf_elegir"), {"panel": "fisica", "tipo": "meta_pdd",
+                                                            "indicador": otro.pk, "indicadores": [self.km.pk]})
+        self.assertEqual(respuesta.status_code, 400)
+
+    def test_una_meta_pdd_que_no_existe_no_se_guarda(self):
         respuesta = self.guardar_varias(self.km, {2026: "5"}, "1", "5", meta_pdd="999999")
-        self.assertContains(respuesta, "Elija la meta del PDD de la lista.")
+        self.assertContains(respuesta, "Esa meta del PDD no existe: elíjala de nuevo.")
         self.assertFalse(ProgramacionIndicadorRegalias.objects.exists())
 
     def avance_en(self, indicador, vigencia_programada=2025):

@@ -13,7 +13,9 @@ Cada admin pone:
 - PLANTILLA_FISICA: la pestana fisica. Regalias tiene la suya desde el 4/12/2026: primero los indicadores
   con su meta total y si acumulan, y despues las vigencias.
 - RUTA_PROGRAMACION: el tramo de la URL ("programacion-financiera" en SIIFWEB, "programacion" en regalias).
-- logica_pf: el modulo con la logica (regalias.programacion cambia el orden de las fuentes).
+- logica_pf: el modulo con la logica (regalias.programacion cambia el orden de las fuentes). Si trae
+  ELEGIR_FISICA, la ventana de elegir de la pestana fisica escoge tambien eso para un indicador (en regalias,
+  la meta PDD desde el 7/12/2026), con su opciones_elegir.
 - despues_de_guardar_pf: lo que hace al guardar (regalias recalcula el proyecto y deja el historial).
 - La accion del detalle que abre la pantalla, con pagina_de_programacion.
 """
@@ -140,10 +142,13 @@ class ProgramacionDelProyectoMixin:
         datos = request.GET
         panel = self._panel_pf(request, datos)
         fisica = panel == "fisica"
-        validos = ("vigencia", "indicador") if fisica else ("vigencia", "entidad", "fuente") + (
+        del_indicador = getattr(self.logica_pf, "ELEGIR_FISICA", ()) if fisica else ()
+        validos = ("vigencia", "indicador") + del_indicador if fisica else ("vigencia", "entidad", "fuente") + (
             ("producto",) if self.logica_pf.con_producto(proyecto) else ())
         tipo = datos.get("tipo") if datos.get("tipo") in validos else ("indicador" if fisica else "fuente")
         estado = self.logica_pf.estado_de(datos, fisica)
+        if tipo in del_indicador:
+            return self._elegir_del_indicador(request, proyecto, tipo, estado)
         en = datos.get("en", "")
         en = int(en) if en.isdecimal() and int(en) in estado else None
         entidad, marcados = None, set()
@@ -170,6 +175,21 @@ class ProgramacionDelProyectoMixin:
                     "nombre_entidad": EntidadAportante.objects.filter(pk=entidad).first() if entidad else None,
                     "asignar": "1" if asignar else "", "accion": "asignar_entidad" if asignar else f"agregar_{tipo}",
                     **opciones}
-        plantilla = "siifweb/_programacion_opciones.html" if datos.get("solo") == "resultados" \
+        return self._ventana_de_elegir(request, contexto)
+
+    def _ventana_de_elegir(self, request, contexto):
+        plantilla = "siifweb/_programacion_opciones.html" if request.GET.get("solo") == "resultados" \
             else "siifweb/_programacion_elegir.html"
         return HttpResponse(render_to_string(plantilla, contexto, request=request))
+
+    def _elegir_del_indicador(self, request, proyecto, tipo, estado):
+        """La ventana para escoger algo de un indicador de la pestana (indicador=<id>): la meta PDD en
+        regalias. Elegir pone el valor en la casilla oculta <tipo>-<indicador> y no guarda."""
+        indicador = request.GET.get("indicador", "")
+        if not indicador.isdecimal() or int(indicador) not in self.logica_pf.indicadores_de(estado):
+            return HttpResponseBadRequest("Falta el indicador")
+        texto = request.GET.get("q", "")
+        return self._ventana_de_elegir(request, {
+            "opts": self.model._meta, "proyecto": proyecto, "tipo": tipo, "texto": texto, "en": "", "entidad": "",
+            "asignar": "", "indicador": indicador, "accion": f"{tipo}-{indicador}",
+            **self.logica_pf.opciones_elegir(tipo, texto, request.GET.get("pagina", 1))})

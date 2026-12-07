@@ -69,15 +69,20 @@ siifweb/programacion_admin.py. La de SIIFWEB es siifweb/_programacion_fisica.htm
                      {% if x.error_meta %}aria-invalid="true"{% endif %}{% if not editable %} disabled{% endif %}>
             </td>
             <td class="num">{{ x.programado|default:"—" }}</td>
-            {# La meta del plan a la que aporta (7/12/2026): la elige el equipo; primero, como sugerencia, las del mismo indicador MGA #}
-            <td style="min-width:14rem">
-              <select class="entrada{% if x.cambio_meta_pdd and editable %} cambio{% endif %}{% if x.error_meta_pdd %} mal{% endif %}"
-                      name="{{ x.nombre_meta_pdd }}" style="text-align:left;width:100%;max-width:26rem"
-                      aria-label="Meta PDD, indicador {{ x.indicador.codigo }}" data-meta-pdd="{{ x.meta_pdd }}"{% if not editable %} disabled{% endif %}>
-                <option value=""{% if not x.meta_pdd %} selected{% endif %}>—</option>
-                {% if x.metas_pdd_mismo %}<optgroup label="Mismo indicador MGA">{% for pk, texto in x.metas_pdd_mismo %}<option value="{{ pk }}"{% if pk == x.meta_pdd %} selected{% endif %}>{{ texto }}</option>{% endfor %}</optgroup>{% endif %}
-                <optgroup label="{% if x.metas_pdd_mismo %}Las demás{% else %}Metas del PDD{% endif %}" data-demas>{% if x.meta_pdd_otra %}<option value="{{ x.meta_pdd_otra.0 }}" selected>{{ x.meta_pdd_otra.1 }}</option>{% endif %}</optgroup>
-              </select>
+            {# La meta del plan a la que aporta (7/12/2026): la elige el equipo en la ventana de elegir, sin sugerencias #}
+            <td class="fuente" style="min-width:16rem">
+              <input type="hidden" name="{{ x.nombre_meta_pdd }}" value="{{ x.meta_pdd }}">
+              {% if x.meta_pdd %}
+              {% if editable %}<button type="button" class="quitar" title="Quitar la meta PDD del indicador {{ x.indicador.codigo }}"
+                aria-label="Quitar la meta PDD del indicador {{ x.indicador.codigo }}"
+                hx-get="{{ u_matriz }}" hx-vals='{"{{ x.nombre_meta_pdd }}": ""}' hx-include="#pf-matriz"
+                hx-target="#pf-matriz" hx-swap="outerHTML">×</button>{% endif %}
+              {% if x.etiqueta_meta_pdd %}<b>{{ x.etiqueta_meta_pdd.0 }}</b>{{ x.etiqueta_meta_pdd.1 }}{% else %}Meta {{ x.meta_pdd }}{% endif %}
+              {% elif not editable %}—{% endif %}
+              {% if editable %}<button type="button" class="boton gris" style="margin-top:.25rem"
+                hx-get="{{ u_elegir }}?tipo=meta_pdd&indicador={{ x.indicador.pk }}&panel=fisica" hx-include="#pf-matriz"
+                hx-target="#pf-elegir" hx-swap="innerHTML"
+                aria-label="{% if x.meta_pdd %}Cambiar{% else %}Elegir{% endif %} la meta PDD del indicador {{ x.indicador.codigo }}">{% if x.meta_pdd %}Cambiar{% else %}Elegir{% endif %}</button>{% endif %}
             </td>
           </tr>
           {% if x.error_acumula or x.error_meta or x.error_meta_pdd %}
@@ -142,23 +147,4 @@ siifweb/programacion_admin.py. La de SIIFWEB es siifweb/_programacion_fisica.htm
     {% endif %}
   </section>
   {% endfor %}
-  {% if m.metas_pdd %}
-  {# Las metas del PDD van una sola vez: con las 436 en cada lista, la pestana pesaba ~75 KB por indicador (7/12/2026) #}
-  <template id="pf-metas-pdd">{% for pk, texto in m.metas_pdd %}<option value="{{ pk }}">{{ texto }}</option>{% endfor %}</template>
-  <script>
-    (function () {
-      var plantilla = document.getElementById("pf-metas-pdd");
-      document.querySelectorAll("#pf-matriz select[data-meta-pdd]").forEach(function (lista) {
-        var grupo = lista.querySelector("optgroup[data-demas]");
-        var mismas = {};
-        lista.querySelectorAll("optgroup:not([data-demas]) option").forEach(function (o) { mismas[o.value] = true; });
-        grupo.innerHTML = "";
-        plantilla.content.querySelectorAll("option").forEach(function (o) {
-          if (!mismas[o.value]) { grupo.appendChild(o.cloneNode(true)); }
-        });
-        lista.value = lista.dataset.metaPdd || "";
-      });
-    })();
-  </script>
-  {% endif %}
 </form>

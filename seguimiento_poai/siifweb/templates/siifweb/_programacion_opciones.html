@@ -13,11 +13,11 @@
 {% if paginas > 1 %}
 <div class="paginas">
   <button type="button" class="boton gris"{% if pagina <= 1 %} disabled{% endif %}
-          hx-get="{{ u_elegir }}?tipo={{ tipo }}&en={{ en }}&entidad={{ entidad }}&asignar={{ asignar }}&solo=resultados&pagina={{ pagina|add:-1 }}&q={{ texto|urlencode }}"
+          hx-get="{{ u_elegir }}?tipo={{ tipo }}&en={{ en }}&entidad={{ entidad }}&asignar={{ asignar }}{% if indicador %}&indicador={{ indicador }}{% endif %}&solo=resultados&pagina={{ pagina|add:-1 }}&q={{ texto|urlencode }}"
           hx-include="#pf-matriz" hx-target="#pf-resultados">Anterior</button>
   <span class="nota">{{ desde }}–{{ hasta }} de {{ total }}</span>
   <button type="button" class="boton gris"{% if pagina >= paginas %} disabled{% endif %}
-          hx-get="{{ u_elegir }}?tipo={{ tipo }}&en={{ en }}&entidad={{ entidad }}&asignar={{ asignar }}&solo=resultados&pagina={{ pagina|add:1 }}&q={{ texto|urlencode }}"
+          hx-get="{{ u_elegir }}?tipo={{ tipo }}&en={{ en }}&entidad={{ entidad }}&asignar={{ asignar }}{% if indicador %}&indicador={{ indicador }}{% endif %}&solo=resultados&pagina={{ pagina|add:1 }}&q={{ texto|urlencode }}"
           hx-include="#pf-matriz" hx-target="#pf-resultados">Siguiente</button>
 </div>
 {% endif %}
