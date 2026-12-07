@@ -231,7 +231,11 @@ class MetaTotalYAcumulacion(Base):
         """Pedido del usuario (7/12/2026): se programa con lo que se tiene; Verificar avisa, sin guardar."""
         respuesta = self.verificar(self.km, {2025: "4", 2026: "6"}, "1", "6")
         self.assertContains(respuesta, "Acumula: la suma de las vigencias (10) tiene que ser la meta total (6).")
-        self.assertContains(respuesta, "1 indicador no cuadra con su meta total (en rojo). Se puede guardar igual.")
+        self.assertContains(respuesta, "1 indicador no cuadra con su meta total (casilla con borde negro). Se puede "
+                                       "guardar igual.")
+        self.assertContains(respuesta, 'class="aviso descuadre"')
+        self.assertRegex(respuesta.content.decode(),                       # la meta total, con borde negro
+                         rf'class="entrada[a-z ]* descuadre"\s+name="meta-{self.km.pk}"')
         self.assertTrue(respuesta.context["m"]["pendiente"])
         self.assertFalse(ProgramacionIndicadorRegalias.objects.exists())      # Verificar no guarda
         respuesta = self.guardar_varias(self.km, {2025: "4", 2026: "6"}, "1", "6")
@@ -249,7 +253,7 @@ class MetaTotalYAcumulacion(Base):
         self.assertContains(self.verificar(self.km, {2025: ""}, "1", "10"), "Las vigencias cuadran")
         pestana = self.client.get(self.url("programacion"), {"panel": "fisica"})
         self.assertContains(pestana, "fact_check</span>Verificar</button>")
-        self.assertNotContains(pestana, "con su meta total (en rojo)")       # sin Verificar, no se revisa
+        self.assertNotContains(pestana, "con su meta total (casilla con borde negro)")   # sin Verificar, no se revisa
         self.assertNotContains(pestana, "Las vigencias cuadran")
 
     def test_el_mismo_centro_fortalecido_tres_anos_no_acumula(self):

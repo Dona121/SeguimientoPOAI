@@ -31,6 +31,10 @@ y las pantallas del proyecto de convocatorias (30/11/2026).{% endcomment %}
   .dark .pf .aviso.ok { background:rgba(22,163,74,.15); color:var(--color-base-100); }
   .dark .pf .aviso.mal { background:rgba(180,35,24,.2); color:#fca5a5; }
   .dark .pf .aviso.pendiente { background:rgba(183,110,0,.2); color:var(--color-base-100); }
+  /* Lo que no cuadra al Verificar la fisica de regalias: fondo rojo claro, texto en negro y en negrilla, y la
+     meta total con borde negro mas grueso (pedido del usuario, 7/12/2026) */
+  .pf .aviso.descuadre { background:#fdecea; color:var(--color-base-900); font-weight:600 !important; }
+  .dark .pf .aviso.descuadre { background:rgba(180,35,24,.2); color:var(--color-base-100); }
   .pf .vacio { padding:1.25rem; font-size:.875rem; color:var(--color-base-500); }
   .pf .tabla { overflow-x:auto; }
   .pf table { width:100%; border-collapse:collapse; font-size:.82rem; }
@@ -62,6 +66,8 @@ y las pantallas del proyecto de convocatorias (30/11/2026).{% endcomment %}
   /* Cambio sin guardar y casilla con error */
   .pf .entrada.mal { border-color:#b42318; background:#fdecea; color:#b42318; }
   .dark .pf .entrada.mal { background:rgba(180,35,24,.2); color:#fca5a5; }
+  .pf .entrada.descuadre { border:2px solid var(--color-base-900); padding:calc(.3rem - 1px) calc(.5rem - 1px); }
+  .dark .pf .entrada.descuadre { border-color:var(--color-base-100); }
   /* Por que no cuadra un indicador de regalias con su meta total (4/12/2026) */
   .pf td.nota-error { color:#b42318; font-size:.8rem; white-space:normal; padding-top:0; }
   .pf .quitar { color:var(--color-base-400); cursor:pointer; font-size:1rem; line-height:1; padding:0 .2rem;

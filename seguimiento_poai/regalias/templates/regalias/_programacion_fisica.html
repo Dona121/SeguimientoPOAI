@@ -29,7 +29,7 @@ siifweb/programacion_admin.py. La de SIIFWEB es siifweb/_programacion_fisica.htm
       {% endif %}
     </div>
     {% if mensaje %}<p class="aviso ok" role="status">{{ mensaje }}</p>{% endif %}
-    {% if m.verificado %}{% if m.descuadrados %}<p class="aviso mal" role="alert">{{ m.descuadrados }} indicador{{ m.descuadrados|pluralize:"es" }} no cuadra{{ m.descuadrados|pluralize:"n" }} con su meta total (en rojo). Se puede guardar igual.</p>{% else %}<p class="aviso ok" role="status">Las vigencias cuadran con la meta total de cada indicador.</p>{% endif %}{% endif %}
+    {% if m.verificado %}{% if m.descuadrados %}<p class="aviso descuadre" role="alert">{{ m.descuadrados }} indicador{{ m.descuadrados|pluralize:"es" }} no cuadra{{ m.descuadrados|pluralize:"n" }} con su meta total (casilla con borde negro). Se puede guardar igual.</p>{% else %}<p class="aviso ok" role="status">Las vigencias cuadran con la meta total de cada indicador.</p>{% endif %}{% endif %}
     {% if m.errores %}<p class="aviso mal" role="alert">{{ m.errores }} casilla{{ m.errores|pluralize }} con error (en rojo). No se guardó nada.</p>{% endif %}
     {% if m.no_se_quitan %}<p class="aviso mal" role="alert">No se guardó nada: {{ m.no_se_quitan|join:", " }} tiene{{ m.no_se_quitan|length|pluralize:"n" }} avances en el seguimiento físico y no se puede{{ m.no_se_quitan|length|pluralize:"n" }} quitar. Volvió a la tabla: guarde de nuevo. Para quitarlo, primero se borran sus avances en el seguimiento físico (pasado el plazo, lo hace el administrador).</p>{% endif %}
     {% if m.errores_pdd %}<p class="aviso mal" role="alert">No se guardó nada: elija de nuevo la meta PDD de {{ m.errores_pdd }} indicador{{ m.errores_pdd|pluralize:"es" }}.</p>{% endif %}
@@ -68,7 +68,7 @@ siifweb/programacion_admin.py. La de SIIFWEB es siifweb/_programacion_fisica.htm
               </select>
             </td>
             <td class="num" style="width:11rem">
-              <input class="entrada{% if x.texto_meta %} con{% endif %}{% if x.cambio_meta and editable %} cambio{% endif %}{% if x.error_meta or x.descuadre %} mal{% endif %}"
+              <input class="entrada{% if x.texto_meta %} con{% endif %}{% if x.cambio_meta and editable %} cambio{% endif %}{% if x.error_meta %} mal{% elif x.descuadre %} descuadre{% endif %}"
                      name="{{ x.nombre_meta }}" id="pf-{{ x.nombre_meta }}" value="{{ x.texto_meta }}" inputmode="decimal"
                      aria-label="Meta total, indicador {{ x.indicador.codigo }}"
                      {% if x.error_meta %}aria-invalid="true"{% endif %}{% if not editable %} disabled{% endif %}>

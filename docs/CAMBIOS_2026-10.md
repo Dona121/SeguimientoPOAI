@@ -2090,3 +2090,10 @@ Pedido del usuario: en "Indicadores proyectos regalias" y "Seguimiento fisico de
 "Codigo Meta PDD" despues de "Tipo de Acumulacion": el codigo de la meta del plan que el equipo eligio para
 el indicador programado (vacio si aun no se homologa). En el de seguimiento sale tambien en las filas de
 avances sin programacion. Las vistas de Excel por ODBC no la tienen.
+
+## 84. Regalias: el aviso de Verificar en negro (7 de diciembre)
+
+Pedido del usuario, siguiendo la convencion de los avisos de guardado y de cambios sin guardar: el aviso "N
+indicadores no cuadran con su meta total" va con el texto en negro y en negrilla (fondo rojo claro), y la
+casilla de la meta total que no cuadra lleva borde negro de 2 px en lugar del rojo. El aviso dice "(casilla con
+borde negro)". Los errores de Guardar siguen en rojo.
