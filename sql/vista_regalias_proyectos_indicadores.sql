@@ -18,6 +18,12 @@
 --   es sobre lo programado en otra vigencia, la lleva entre parentesis: "240204100 - 2026 - Marzo
 --   (programada 2025): 3"; sin ella dos avances del mismo mes se confundirian.
 -- - Tiene Evidencias: true si algun seguimiento fisico del proyecto tiene una evidencia cargada.
+-- - Enlaces de las Evidencias (pedido del usuario, 7/12/2026, con el bucket "media" ya publico): una linea por
+--   evidencia, vigencia - mes del seguimiento - nombre con que se cargo: enlace publico del bucket
+--   ("2026 - Marzo - informe.pdf: https://.../object/public/media/regalias/evidencias/..."). El archivo se
+--   guarda con un nombre de letras, numeros, punto, guion y guion bajo (siifweb.almacenamiento), asi que el
+--   enlace no necesita codificarse. Si cambia el bucket o el proyecto de Supabase (config/settings.py), cambia
+--   el enlace: la prueba test_vistas_regalias.py lo compara con settings.
 -- - Los numeros van sin ceros de mas (trim_scale) y sin redondear.
 -- - Los proyectos de las tres hojas de la matriz, en todos los estados, como los reportes de regalias.
 -- - Para compararla con el aplicativo en la sqlite local hay que darle a sqlite chr y trim_scale (son de
@@ -94,6 +100,20 @@ avances as (                                 -- indicador - vigencia - mes (prog
   join regalias_programacionindicadorregalias rpa on rpa.id = rai.indicador_programado_id
   join siifweb_indicadorcatalogo sic on sic.id = rpa.indicador_id
   group by rsf.proyecto_id
+),
+evidencias as (                              -- vigencia - mes - archivo: enlace publico del bucket
+  select rse.proyecto_id,
+         string_agg(concat(rse.vigencia, ' - ',
+                           case rse.mes when 1 then 'Enero' when 2 then 'Febrero' when 3 then 'Marzo'
+                                        when 4 then 'Abril' when 5 then 'Mayo' when 6 then 'Junio'
+                                        when 7 then 'Julio' when 8 then 'Agosto' when 9 then 'Septiembre'
+                                        when 10 then 'Octubre' when 11 then 'Noviembre' when 12 then 'Diciembre' end,
+                           ' - ', rev.nombre_archivo, ': ',
+                           'https://bhfkybfkgxerzvpatdkg.supabase.co/storage/v1/object/public/media/', rev.evidencia), chr(10)
+                    order by rse.vigencia, rse.mes, rse.vigencia_programada, rev.id) as texto
+  from regalias_evidenciaseguimientoregalias rev
+  join regalias_seguimientofisicoregalias rse on rse.id = rev.seguimiento_id
+  group by rse.proyecto_id
 )
 select
   rp.bpin                                                    as "BPIN",
@@ -115,7 +135,8 @@ select
   exists (select 1
           from regalias_evidenciaseguimientoregalias rev
           join regalias_seguimientofisicoregalias rse on rse.id = rev.seguimiento_id
-          where rse.proyecto_id = rp.id)                     as "Tiene Evidencias"
+          where rse.proyecto_id = rp.id)                     as "Tiene Evidencias",
+  evi.texto                                                  as "Enlaces de las Evidencias"
 from regalias_proyectoregalias rp
 join regalias_clasificacionregalias rcl on rcl.id = rp.clasificacion_id
 left join regalias_estadoproyectoregalias re on re.id = rp.estado_id
@@ -125,5 +146,6 @@ left join productos pro on pro.proyecto_id = rp.id
 left join indicadores ind on ind.proyecto_id = rp.id
 left join programacion prg on prg.proyecto_id = rp.id
 left join avances ava on ava.proyecto_id = rp.id
+left join evidencias evi on evi.proyecto_id = rp.id
 where rcl.codigo in ('departamento', 'descentralizada', 'municipio')
 order by rp.bpin

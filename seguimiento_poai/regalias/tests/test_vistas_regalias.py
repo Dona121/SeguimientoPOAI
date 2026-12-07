@@ -9,6 +9,7 @@ produccion, en solo lectura, al crearlas.
 """
 import re
 from pathlib import Path
+from urllib.parse import urlparse
 
 from django.conf import settings
 from django.test import SimpleTestCase
@@ -122,7 +123,7 @@ class LaVistaDeProyectosEIndicadores(SimpleTestCase):
             "Estado del Proyecto", "Avance Físico", "Avance Financiero", "Productos", "Indicadores",
             "Cuántos Coinciden MGA - PDD", "Cuáles Coinciden MGA - PDD", "Cuántos No Coinciden MGA - PDD",
             "Cuáles No Coinciden MGA - PDD", "Programación de los Indicadores", "Avance de los Indicadores",
-            "Tiene Evidencias"])
+            "Tiene Evidencias", "Enlaces de las Evidencias"])
         clasificaciones = (ClasificacionRegalias.DEPARTAMENTO, ClasificacionRegalias.DESCENTRALIZADA,
                            ClasificacionRegalias.MUNICIPIO)
         self.assertIn("rcl.codigo in (%s)" % ", ".join(f"'{c}'" for c in clasificaciones), texto)
@@ -130,3 +131,10 @@ class LaVistaDeProyectosEIndicadores(SimpleTestCase):
             self.assertIn(f"'{texto_fijo}'", texto)
         for numero, mes in enumerate((m.label for m in Mes), start=1):
             self.assertIn(f"when {numero} then '{mes}'", texto)
+
+    def test_el_enlace_de_las_evidencias_es_el_del_bucket(self):
+        """El enlace publico se arma con el proyecto de Supabase y el bucket de settings (sin prefijo: location "")."""
+        texto, _ = leer("regalias_proyectos_indicadores")
+        proyecto = urlparse(settings.AWS_S3_ENDPOINT_URL).netloc.split(".")[0]
+        self.assertIn(f"'https://{proyecto}.supabase.co/storage/v1/object/public/{settings.AWS_STORAGE_BUCKET_NAME}/', "
+                      "rev.evidencia", texto)

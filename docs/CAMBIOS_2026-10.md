@@ -2167,3 +2167,11 @@ cambio por cuatro: "Cuántos Coinciden MGA - PDD", "Cuáles Coinciden MGA - PDD"
 "Cuáles No Coinciden MGA - PDD". Comparan el codigo del indicador del proyecto con el del indicador MGA de su meta
 PDD; solo cuentan los indicadores con meta. Los que no coinciden llevan el indicador de la meta entre parentesis.
 En la sqlite local sigue dando lo mismo que los modelos.
+
+## 91. Regalias: enlaces de las evidencias en la vista de proyectos (7 de diciembre)
+
+Pedido del usuario, con el bucket `media` de Supabase ya publico: `reportes.regalias_proyectos_indicadores` lleva al final
+"Enlaces de las Evidencias", una linea por evidencia del proyecto con vigencia, mes del seguimiento, nombre con que se
+cargo y el enlace publico (`/storage/v1/object/public/media/<ruta>`). Se probo que un enlace de una evidencia cargada abre.
+`test_vistas_regalias.py` compara el enlace con el proyecto y el bucket de settings. El aplicativo sigue con enlaces
+firmados.

@@ -244,6 +244,10 @@ ejecutora, clasificación, estado, avance físico y financiero, y lo físico en 
   indicadores con meta PDD; los demás salen con "Sin meta PDD" en Indicadores.
 - "(programada ...)" solo cuando el avance es sobre lo programado en otra vigencia.
 - "Tiene Evidencias" es verdadero o falso: si algún seguimiento físico del proyecto tiene una evidencia.
+- "Enlaces de las Evidencias" (7/12/2026, con el bucket `media` ya público): una línea por evidencia,
+  `2026 - Marzo - informe.pdf: https://<proyecto>.supabase.co/storage/v1/object/public/media/regalias/evidencias/...`.
+  El enlace sale del proyecto de Supabase y del bucket de `config/settings.py`; si cambian, hay que cambiar la
+  vista (la prueba lo avisa). Excel no vuelve vínculos varios enlaces en una celda: se copian.
 - Los números van sin ceros de más (`trim_scale`) y sin redondear.
 - Usa `chr(10)` y `trim_scale`, que son de Postgres: para correrla en la sqlite local hay que dárselas a
   sqlite. Así se comparó con los modelos al crearla: 226 proyectos, iguales y en el mismo orden.
