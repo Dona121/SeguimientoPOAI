@@ -13,8 +13,8 @@ from pathlib import Path
 from django.conf import settings
 from django.test import SimpleTestCase
 
-from regalias import excel
-from regalias.models import ClasificacionRegalias, EstadoProyectoRegalias
+from regalias import excel, reporte_indicadores, reporte_seguimiento
+from regalias.models import ClasificacionRegalias, EstadoProyectoRegalias, Mes
 
 CARPETA = Path(settings.BASE_DIR).parent / "sql"
 # Con el nombre de la matriz pasa de 63 bytes y Postgres lo corta
@@ -74,3 +74,32 @@ class LasVistasSiguenLaMatriz(SimpleTestCase):
         for vista in ("regalias_departamento", "regalias_descentralizadas", "regalias_municipios"):
             with self.subTest(vista=vista):
                 self.assertIn(f"not like '{excel.NOTA_DE_IMPORTACION}%'", leer(vista)[0])
+
+
+class LasVistasSiguenLosReportes(SimpleTestCase):
+    """reportes.regalias_indicadores y reportes.regalias_seguimiento_fisico (pedido del usuario, 7/12/2026): los
+    reportes "Indicadores proyectos regalias" y "Seguimiento fisico de regalias" como vistas, con sus columnas en
+    el mismo orden y "Clasificación" al final. Que den las mismas filas se comprobo en la sqlite local al crearlas
+    (el SQL corre igual en sqlite y en Postgres)."""
+
+    def setUp(self):
+        if not CARPETA.exists():
+            self.skipTest("No esta la carpeta sql/")
+
+    def revisar(self, vista, columnas):
+        texto, nombres = leer(vista)
+        self.assertEqual(nombres, [c[1] for c in columnas] + ["Clasificación"])
+        clasificaciones = (ClasificacionRegalias.DEPARTAMENTO, ClasificacionRegalias.DESCENTRALIZADA,
+                           ClasificacionRegalias.MUNICIPIO)
+        self.assertIn("rcl.codigo in (%s)" % ", ".join(f"'{c}'" for c in clasificaciones), texto)
+        for texto_fijo in reporte_seguimiento.ACUMULACION.values():
+            self.assertIn(f"'{texto_fijo}'", texto)
+        return texto
+
+    def test_indicadores(self):
+        self.revisar("regalias_indicadores", reporte_indicadores.COLUMNAS)
+
+    def test_seguimiento_fisico(self):
+        texto = self.revisar("regalias_seguimiento_fisico", reporte_seguimiento.COLUMNAS)
+        for numero, mes in enumerate((m.label for m in Mes), start=1):
+            self.assertIn(f"when {numero} then '{mes}'", texto)

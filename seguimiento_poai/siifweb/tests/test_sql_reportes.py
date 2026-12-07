@@ -64,11 +64,12 @@ class ScriptsSql(SimpleTestCase):
 
     def test_las_vistas_no_repiten_nombres_ni_pasan_de_63_bytes(self):
         vistas = sorted(CARPETA.glob("vista_*.sql"))
-        self.assertGreaterEqual(len(vistas), 4)           # seguimiento_proyectos y las tres de regalias
+        # seguimiento_proyectos, las tres de regalias y, desde el 7/12/2026, indicadores y seguimiento fisico
+        self.assertGreaterEqual(len(vistas), 6)
         self.assertGreater(len(nombres_de_columna(CARPETA / "vista_seguimiento_proyectos.sql")), 50)
         for script in vistas:
             nombres = nombres_de_columna(script)
             with self.subTest(script=script.name):
-                self.assertGreater(len(nombres), 20)
+                self.assertGreaterEqual(len(nombres), 10)     # la de indicadores de regalias tiene 13
                 self.assertEqual(len(nombres), len(set(nombres)), "columnas repetidas")
                 self.assertEqual([n for n in nombres if len(n.encode("utf-8")) > 63], [])

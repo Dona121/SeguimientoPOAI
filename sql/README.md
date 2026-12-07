@@ -9,6 +9,9 @@ modelos:
 - `reportes.regalias_departamento`, `reportes.regalias_descentralizadas` y
   `reportes.regalias_municipios`: las tres hojas de la matriz de regalías (sección
   "Vistas de regalías").
+- `reportes.regalias_indicadores` y `reportes.regalias_seguimiento_fisico`: los reportes
+  "Indicadores proyectos regalías" y "Seguimiento físico de regalías" de la página Reportes (sección
+  "Vistas de los reportes de regalías").
 
 ## Archivos
 
@@ -16,13 +19,14 @@ modelos:
 |---|---|
 | `vista_seguimiento_proyectos.sql` | **La que se usa.** La consulta de la vista `reportes.seguimiento_proyectos`: una fila por proyecto con los nombres de columna del reporte. Su encabezado resume cómo crearla. |
 | `vista_regalias_departamento.sql`, `vista_regalias_descentralizadas.sql`, `vista_regalias_municipios.sql` | Las consultas de las tres vistas de regalías. |
+| `vista_regalias_indicadores.sql`, `vista_regalias_seguimiento_fisico.sql` | Las consultas de las vistas de los dos reportes de regalías. |
 | `auditoria_consulta_original.sql` | La consulta que escribió el equipo en el SQL editor de Supabase, con correcciones menores y una nota de lo que se cambió y lo que no. Es de referencia (auditoría): no se usa para la vista. |
 | `README.md` | Este documento. |
 
 La prueba `seguimiento_poai/siifweb/tests/test_sql_reportes.py` lee los scripts y falla si
 nombran una tabla o una columna que ya no existe en los modelos, o si una vista repite un nombre
 de columna o tiene uno de más de 63 bytes. `seguimiento_poai/regalias/tests/test_vistas_regalias.py`
-falla si la matriz de regalías cambia sus columnas y las vistas de regalías no.
+falla si la matriz de regalías o los dos reportes de regalías cambian sus columnas y las vistas no.
 
 ## Por qué una vista
 
@@ -203,6 +207,23 @@ Se crean y se actualizan como `seguimiento_proyectos` (secciones anteriores), ca
 nombre y su `grant select ... to reporte_excel`. En Excel se usa la misma conexión ODBC: las
 vistas aparecen bajo `reportes`.
 
+## Vistas de los reportes de regalías
+
+Desde el 7/12/2026 (pedido del usuario) los dos reportes de regalías de la página Reportes también
+están como vistas, con las mismas columnas en el mismo orden:
+
+| vista | reporte | una fila por |
+|---|---|---|
+| `reportes.regalias_indicadores` | Indicadores proyectos regalías (`regalias/reporte_indicadores.py`) | indicador programado de cada proyecto; el proyecto sin indicadores, en una fila |
+| `reportes.regalias_seguimiento_fisico` | Seguimiento físico de regalías (`regalias/reporte_seguimiento.py`) | indicador programado en cada vigencia y cada avance reportado sobre ella; el avance sobre una vigencia que ya no está programada sale con la meta vacía |
+
+- Traen los proyectos de las tres hojas, en todos los estados, como los reportes. Al final llevan
+  "Clasificación", que en el reporte es un filtro, para separar las hojas en Excel.
+- El SQL no usa funciones propias de Postgres (el mes va con `case`), así que corre también en la
+  sqlite local: al crearlas se compararon con los reportes del aplicativo, fila por fila y en el
+  mismo orden (266 y 121 filas, iguales).
+- Se crean como las demás, cada una con su `grant select ... to reporte_excel`.
+
 ## Cuidado con las migraciones del aplicativo
 
 Las vistas dependen de columnas de las tablas del aplicativo. Si una migración de Django cambia o
@@ -247,3 +268,5 @@ Agregar tablas o columnas nuevas no afecta la vista.
 - **7/12/2026:** columna CÓDIGO META PDD en las tres vistas de regalías, después de AVANCE META. Como
   es una columna en medio, se crean con el segundo bloque de "Actualizar la vista" (borrar y crear,
   con el grant). Ninguna migración cambia.
+- **7/12/2026:** vistas nuevas `reportes.regalias_indicadores` y `reportes.regalias_seguimiento_fisico`,
+  los dos reportes de regalías de la página Reportes.
