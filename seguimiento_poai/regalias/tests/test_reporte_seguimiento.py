@@ -8,15 +8,16 @@ from django.contrib.auth.models import Permission
 from django.urls import reverse
 from openpyxl import load_workbook
 
-from regalias.models import ProgramacionIndicadorRegalias
+from regalias.models import EntidadEjecutora, ProgramacionIndicadorRegalias
 from regalias.reporte_seguimiento import COLUMNAS
-from siifweb.models import MedidoATravesDe
+from siifweb.models import DependenciaResponsable, MedidoATravesDe
 
 from .fabricas import MUNICIPIO, proyecto
 from .test_seguimiento_fisico import ConElRol, programar, seguimiento
 
 URL = reverse("admin:siifweb_proyecto_reporte_regalias_fisico")
-ENCABEZADOS = ["BPIN", "Entidad o Secretaría", "Nombre del Proyecto", "Código Producto", "Producto", "UMP",
+ENCABEZADOS = ["BPIN", "Entidad o Secretaría", "Entidad Ejecutora", "Nombre del Proyecto", "Código Producto",
+               "Producto", "UMP",
                "Código Indicador", "Indicador", "UMI", "Tipo de Indicador", "Tipo de Acumulación",
                "Vigencia Programada",
                "Meta Vigencia", "Vigencia Reportada", "Mes Reportado", "Número Mes Reportado", "Avance Ejecutado"]
@@ -66,6 +67,20 @@ class ElReporte(ConElRol):
         self.assertEqual(fila["Tipo de Indicador"], "Principal")
         self.assertEqual(next(f for f in self.filas() if f["Código Indicador"] == "2402041")["Tipo de Indicador"],
                          "Secundario")
+
+    def test_la_entidad_y_la_entidad_ejecutora_cada_una_en_su_columna(self):
+        """Pedido del usuario (6/12/2026): antes la ejecutora iba en Entidad o Secretaría cuando esta faltaba."""
+        corozal = EntidadEjecutora.objects.create(nombre="Municipio de Corozal")
+        municipal = proyecto("2025000050009", MUNICIPIO, entidad_ejecutora=corozal)
+        programar(municipal, 2026, self.via, "5")
+        secretaria = DependenciaResponsable.objects.get_or_create(nombre="Secretaría de Infraestructura")[0]
+        type(self.proyecto).objects.filter(pk=self.proyecto.pk).update(dependencia=secretaria, entidad_ejecutora=corozal)
+        filas = {f["BPIN"]: f for f in self.filas()}
+        self.assertEqual((filas[municipal.bpin]["Entidad o Secretaría"], filas[municipal.bpin]["Entidad Ejecutora"]),
+                         (None, "Municipio de Corozal"))
+        self.assertEqual((filas[self.proyecto.bpin]["Entidad o Secretaría"],
+                          filas[self.proyecto.bpin]["Entidad Ejecutora"]),
+                         ("Secretaría de Infraestructura", "Municipio de Corozal"))
 
     def test_un_avance_sin_programacion_no_se_pierde(self):
         seguimiento(self.proyecto, 2026, 5, {self.puente: "1"}, programada=2025)   # puente no esta en 2025

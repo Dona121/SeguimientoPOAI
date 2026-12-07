@@ -206,7 +206,9 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
     columna_entidad = "dependencia"
     fieldsets = (
         ("Identificación", {"fields": (
-            "clasificacion", "bpin", "nombre", "alcance", "sector", ("dependencia", "entidad_ejecutora"),
+            "clasificacion", "bpin", "nombre", "alcance", "sector",
+            # Cada una en su linea: lado a lado, la lista de una tapaba la otra (6/12/2026)
+            "dependencia", "entidad_ejecutora",
             "municipios", "responsables_cargue")}),
         ("Estado y contrato", {"fields": ("estado", ("estado_contrato", "tipo_contrato"))}),
         ("Valores", {"fields": (

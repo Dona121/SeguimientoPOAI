@@ -19,8 +19,8 @@ from .fabricas import MUNICIPIO, proyecto
 from .test_seguimiento_fisico import ConElRol, programar
 
 URL = reverse("admin:siifweb_proyecto_reporte_regalias_indicadores")
-ENCABEZADOS = ["BPIN", "Nombre del Proyecto", "Responsable", "Código Producto", "Producto", "Código Indicador",
-               "Indicador", "Indicador Principal", "Tipo de Acumulación", "Meta Total del Indicador"]
+ENCABEZADOS = ["BPIN", "Nombre del Proyecto", "Entidad o Secretaría", "Entidad Ejecutora", "Código Producto",
+               "Producto", "Código Indicador", "Indicador", "Indicador Principal", "Tipo de Acumulación", "Meta Total del Indicador"]
 
 
 class ElReporte(ConElRol):
@@ -70,21 +70,21 @@ class ElReporte(ConElRol):
     def test_los_datos_del_proyecto_y_del_indicador(self):
         fila = next(f for f in self.filas() if f["Código Indicador"] == "2402114" and f["BPIN"] == self.proyecto.bpin)
         self.assertEqual(fila["Nombre del Proyecto"], self.proyecto.nombre)
-        self.assertEqual(fila["Responsable"], "Secretaría de Infraestructura")
+        self.assertEqual(fila["Entidad o Secretaría"], "Secretaría de Infraestructura")
         self.assertEqual(fila["Producto"], self.via.producto.nombre)
         self.assertEqual(fila["Indicador"], "Vía urbana mejorada")
-        self.assertIsNone(next(f for f in self.filas() if f["BPIN"] == self.otro.bpin)["Responsable"])
+        self.assertIsNone(next(f for f in self.filas() if f["BPIN"] == self.otro.bpin)["Entidad o Secretaría"])
 
     def test_el_proyecto_sin_indicadores_sale_en_una_fila_sin_indicador(self):
         """Pedido del usuario (6/12/2026): para revisar que proyectos no tienen indicadores programados."""
         sin = proyecto("2025000050003", nombre="Sin indicadores", dependencia=self.secretaria)
         filas = [f for f in self.filas() if f["BPIN"] == sin.bpin]
         self.assertEqual(len(filas), 1)
-        self.assertEqual((filas[0]["Nombre del Proyecto"], filas[0]["Responsable"]),
+        self.assertEqual((filas[0]["Nombre del Proyecto"], filas[0]["Entidad o Secretaría"]),
                          ("Sin indicadores", "Secretaría de Infraestructura"))
         self.assertEqual({k: v for k, v in filas[0].items() if v is not None},
                          {"BPIN": sin.bpin, "Nombre del Proyecto": "Sin indicadores",
-                          "Responsable": "Secretaría de Infraestructura"})
+                          "Entidad o Secretaría": "Secretaría de Infraestructura"})
         # Va en su lugar por BPIN, despues de los dos proyectos con indicadores
         self.assertEqual([f["BPIN"] for f in self.filas()][-1], sin.bpin)
 
@@ -101,12 +101,19 @@ class ElReporte(ConElRol):
             filas = construir(["departamento"])
         self.assertEqual(len(filas), 8)
 
-    def test_en_municipios_el_responsable_es_la_entidad_ejecutora(self):
-        municipal = proyecto("2025000050009", MUNICIPIO,
-                             entidad_ejecutora=EntidadEjecutora.objects.create(nombre="Municipio de Corozal"))
+    def test_la_entidad_y_la_entidad_ejecutora_cada_una_en_su_columna(self):
+        """Pedido del usuario (6/12/2026): antes iban juntas en Responsable, con la ejecutora cuando faltaba
+        la secretaria."""
+        corozal = EntidadEjecutora.objects.create(nombre="Municipio de Corozal")
+        municipal = proyecto("2025000050009", MUNICIPIO, entidad_ejecutora=corozal)
         programar(municipal, 2026, self.via, "5")
-        fila = next(f for f in self.filas() if f["BPIN"] == municipal.bpin)
-        self.assertEqual(fila["Responsable"], "Municipio de Corozal")
+        con_las_dos = proyecto("2025000050008", dependencia=self.secretaria, entidad_ejecutora=corozal)
+        filas = {f["BPIN"]: f for f in self.filas()}
+        self.assertEqual((filas[municipal.bpin]["Entidad o Secretaría"], filas[municipal.bpin]["Entidad Ejecutora"]),
+                         (None, "Municipio de Corozal"))
+        self.assertEqual((filas[con_las_dos.bpin]["Entidad o Secretaría"],
+                          filas[con_las_dos.bpin]["Entidad Ejecutora"]),
+                         ("Secretaría de Infraestructura", "Municipio de Corozal"))
 
     def test_los_filtros(self):
         self.assertEqual({f["BPIN"] for f in self.filas(bpin=self.otro.bpin)}, {self.otro.bpin})
@@ -118,7 +125,7 @@ class ElReporte(ConElRol):
         respuesta = self.client.get(URL)
         self.assertContains(respuesta, "Indicadores proyectos regalías")
         self.assertEqual([f["etiqueta"] for f in respuesta.context["filtros"]],
-                         ["Clasificación", "Responsable", "BPIN", "Nombre del proyecto"])
+                         ["Clasificación", "Entidad o secretaría", "BPIN", "Nombre del proyecto"])
 
 
 class SoloLoQueElUsuarioVe(ConElRol):

@@ -21,6 +21,9 @@ G = "Seguimiento físico"
 COLUMNAS = [
     ("bpin",                "BPIN",                  "texto",  G),
     ("entidad",             "Entidad o Secretaría",  "texto",  G),
+    # Cada una en su columna (pedido del usuario, 6/12/2026): antes la ejecutora iba en la de la
+    # secretaria cuando esta faltaba
+    ("entidad_ejecutora",   "Entidad Ejecutora",     "texto",  G),
     ("nombre_proyecto",     "Nombre del Proyecto",   "texto",  G),
     ("codigo_producto",     "Código Producto",       "texto",  G),
     ("producto",            "Producto",              "texto",  G),
@@ -55,11 +58,12 @@ def clasificaciones_visibles(usuario):
     return visibles
 
 
-def _datos_del_proyecto(proyecto):
-    # Departamento: la secretaria; descentralizadas y municipios pueden tener solo la entidad ejecutora
-    entidad = proyecto.dependencia or proyecto.entidad_ejecutora
-    return {"bpin": proyecto.bpin, "entidad": str(entidad) if entidad else None,
-            "nombre_proyecto": proyecto.nombre}
+def datos_del_proyecto(proyecto):
+    """El BPIN, el nombre, la entidad o secretaria y la entidad ejecutora, cada una en su columna (tambien para el
+    reporte de indicadores). Con select_related de dependencia y entidad_ejecutora."""
+    return {"bpin": proyecto.bpin, "nombre_proyecto": proyecto.nombre,
+            "entidad": str(proyecto.dependencia) if proyecto.dependencia else None,
+            "entidad_ejecutora": str(proyecto.entidad_ejecutora) if proyecto.entidad_ejecutora else None}
 
 
 def _datos_del_indicador(indicador):
@@ -124,7 +128,7 @@ def construir(clasificaciones, vigencias=None, bpines=None, nombre=None, entidad
 
     filas = []
     for p in programadas:
-        base = {**_datos_del_proyecto(p.proyecto), **_datos_del_indicador(p.indicador),
+        base = {**datos_del_proyecto(p.proyecto), **_datos_del_indicador(p.indicador),
                 "tipo_acumulacion": ACUMULACION[p.indicador_programado.acumula],
                 "vigencia_programada": p.vigencia, "meta_vigencia": p.valor}
         llave = (p.indicador_programado.proyecto_id, p.vigencia, p.indicador_programado.indicador_id)
@@ -138,7 +142,7 @@ def construir(clasificaciones, vigencias=None, bpines=None, nombre=None, entidad
     for lista in por_programacion.values():
         for a in lista:
             s = a.seguimiento
-            filas.append({**_datos_del_proyecto(s.proyecto), **_datos_del_indicador(a.indicador),
+            filas.append({**datos_del_proyecto(s.proyecto), **_datos_del_indicador(a.indicador),
                           "tipo_acumulacion": ACUMULACION.get(acumula.get((s.proyecto_id, a.indicador_id))),
                           "vigencia_programada": s.vigencia_programada, "meta_vigencia": None,
                           **_datos_del_avance(a)})

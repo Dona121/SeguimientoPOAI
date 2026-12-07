@@ -1977,3 +1977,17 @@ todos sus decimales:
 
 Una meta de 3,0976 salia como 3,098. El unico numero que sigue con hasta tres decimales es el porcentaje de
 avance del seguimiento fisico.
+
+## 78. Regalias: entidad o secretaria y entidad ejecutora por separado (6 de diciembre)
+
+Pedidos del usuario:
+
+- En el formulario del proyecto, "Entidad o secretaría" y "Entidad ejecutora" iban lado a lado y la lista
+  desplegable de una tapaba la otra. Ahora cada una va en su linea.
+- Los reportes "Indicadores proyectos regalías" y "Seguimiento físico de regalías" traen las dos columnas,
+  "Entidad o Secretaría" y "Entidad Ejecutora". Antes habia una sola ("Responsable" en el de indicadores,
+  "Entidad o Secretaría" en el de seguimiento) que mostraba la entidad ejecutora cuando faltaba la secretaria.
+  El filtro del de indicadores se llama ahora "Entidad o secretaría", como en el otro.
+
+Ademas, el commit de §77 habia cambiado el fin de linea de cuatro archivos completos (`regalias/admin.py`,
+`siifweb/lista_propia.py` y las dos pruebas de las listas). Quedaron como estaban antes.

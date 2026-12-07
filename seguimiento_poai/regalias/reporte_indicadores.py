@@ -1,8 +1,8 @@
 """Reporte Indicadores proyectos regalias (pedido del usuario, 5/12/2026), en la pagina Reportes.
 
-Una fila por indicador programado de cada proyecto de regalias: el proyecto, su responsable (la entidad o
-secretaria; en municipios, la entidad ejecutora), el producto, el indicador, el tipo de acumulacion y la
-meta total. Desde el 5/12/2026 (pedido del usuario) dice si el indicador es el principal del producto (Si) o
+Una fila por indicador programado de cada proyecto de regalias: el proyecto, su entidad o secretaria y su
+entidad ejecutora (en columnas aparte desde el 6/12/2026, pedido del usuario; antes una sola, Responsable, con
+la ejecutora cuando faltaba la secretaria), el producto, el indicador, el tipo de acumulacion y la meta total. Desde el 5/12/2026 (pedido del usuario) dice si el indicador es el principal del producto (Si) o
 uno secundario (No).
 
 Desde el 6/12/2026 salen todos los proyectos (pedido del usuario: le sirve para revisar cuales no tienen
@@ -18,13 +18,15 @@ from django.utils.functional import cached_property
 from siifweb import registro_reportes
 
 from .models import ProgramacionIndicadorRegalias, ProyectoRegalias
-from .reporte_seguimiento import ACUMULACION, clasificaciones_visibles, opciones_de_clasificacion, responsables
+from .reporte_seguimiento import (ACUMULACION, clasificaciones_visibles, datos_del_proyecto,
+                                  opciones_de_clasificacion, responsables)
 
 G = "Indicadores"
 COLUMNAS = [
     ("bpin",             "BPIN",                     "texto",  G),
     ("nombre_proyecto",  "Nombre del Proyecto",      "texto",  G),
-    ("responsable",      "Responsable",              "texto",  G),
+    ("entidad",          "Entidad o Secretaría",     "texto",  G),
+    ("entidad_ejecutora", "Entidad Ejecutora",       "texto",  G),
     ("codigo_producto",  "Código Producto",          "texto",  G),
     ("producto",         "Producto",                 "texto",  G),
     ("codigo_indicador", "Código Indicador",         "texto",  G),
@@ -58,9 +60,7 @@ def construir(clasificaciones, bpines=None, nombre=None, entidad=None, clasifica
 
     filas = []
     for proyecto in qs.order_by("bpin"):
-        responsable = proyecto.dependencia or proyecto.entidad_ejecutora
-        del_proyecto = {**dict.fromkeys(c[0] for c in COLUMNAS), "bpin": proyecto.bpin,
-                        "nombre_proyecto": proyecto.nombre, "responsable": str(responsable) if responsable else None}
+        del_proyecto = {**dict.fromkeys(c[0] for c in COLUMNAS), **datos_del_proyecto(proyecto)}
         programados = proyecto.indicadores_programados.all()
         if not programados:
             filas.append(del_proyecto)
@@ -94,7 +94,7 @@ class Reporte(registro_reportes.Reporte):
     def filtros(self):
         return [
             self.opciones("clasificacion", "Clasificación", opciones_de_clasificacion(self.hojas)),
-            self.opciones("entidad", "Responsable", responsables()),
+            self.opciones("entidad", "Entidad o secretaría", responsables()),
             *self.bpin_y_nombre(),
         ]
 

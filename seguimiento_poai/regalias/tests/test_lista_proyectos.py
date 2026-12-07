@@ -235,3 +235,15 @@ class LaMatrizEnReportes(TestCase):
         self.entrar_como("Seguimiento")
         self.assertNotContains(self.client.get(self.REPORTES), "Matriz de seguimiento de regalías")
         self.assertEqual(self.client.get(self.DESCARGA).status_code, 403)
+
+
+class ElFormularioDelProyecto(TestCase):
+    def test_la_entidad_y_la_entidad_ejecutora_van_en_lineas_distintas(self):
+        """Lado a lado, la lista de una tapaba la otra (pedido del usuario, 6/12/2026)."""
+        self.client.force_login(usuario_de("Regalías", "regalias"))
+        via = proyecto("2025000050003", DEPARTAMENTO)
+        respuesta = self.client.get(reverse("admin:regalias_proyectodepartamento_change", args=[via.pk]))
+        lineas = [list(linea.fields) for conjunto in respuesta.context["adminform"]
+                  for linea in conjunto]
+        self.assertIn(["dependencia"], lineas)
+        self.assertIn(["entidad_ejecutora"], lineas)
