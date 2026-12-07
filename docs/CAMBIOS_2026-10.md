@@ -2133,3 +2133,19 @@ Pedido del usuario:
 - Las listas de proyectos de las tres hojas tienen el filtro "Meta PDD", de varias opciones a la vez
   (`MetaPDDFilter`). Ofrece solo las metas que el equipo eligio en algun indicador de los proyectos de la hoja,
   con su codigo, sector e indicador MGA; sale el proyecto que tiene alguna de las elegidas, una sola vez.
+
+## 87. Regalias: vistas de Excel de los dos reportes (7 de diciembre)
+
+Pedido del usuario: dos vistas mas en Supabase, `reportes.regalias_indicadores` (el reporte "Indicadores
+proyectos regalias") y `reportes.regalias_seguimiento_fisico` (el reporte "Seguimiento fisico de regalias",
+el avance de ejecucion), en `sql/vista_regalias_indicadores.sql` y `sql/vista_regalias_seguimiento_fisico.sql`.
+Las mismas columnas de los reportes, en el mismo orden, con "Clasificación" al final; los proyectos de las tres
+hojas en todos los estados. El SQL corre igual en sqlite y en Postgres: en la sqlite local dio las mismas filas
+que los reportes, en el mismo orden (266 y 121). `test_vistas_regalias.py` amarra sus columnas a las de los
+reportes. Las crea el usuario en el editor SQL de Supabase.
+
+## 88. Regalias: la meta PDD antes del indicador en la lista (7 de diciembre)
+
+Pedido del usuario: en las columnas "Indicadores y programación" y "Último avance reportado" de las listas de
+las tres hojas, el codigo de la meta PDD va antes del codigo del indicador: "MT047 - 2402114 - Vía urbana
+mejorada". Sin meta, como antes. La lista de SIIFWEB no cambia (`regalias.seguimiento.codigo_con_meta_pdd`).

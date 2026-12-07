@@ -26,7 +26,7 @@ from regalias.models import AvanceIndicadorRegalias as Avance
 from regalias.models import EvidenciaSeguimientoRegalias as Evidencia
 from regalias.models import PlazoModificacion, ProgramacionFisicaRegalias, ProgramacionIndicadorRegalias
 from regalias.models import SeguimientoFisicoRegalias as Seguimiento
-from siifweb.models import IndicadorCatalogo, ProductoCatalogo, UnidadMedida
+from siifweb.models import IndicadorCatalogo, MetaIndicador, ProductoCatalogo, UnidadMedida
 
 from .fabricas import DEPARTAMENTO, MUNICIPIO, proyecto, usuario_de
 
@@ -616,6 +616,16 @@ class UltimoAvanceEnLaLista(ConElRol):
                          [("2402041", "Puente construido", self.puente.unidad_medida, [(2025, "1")]),
                           ("2402114", "Vía urbana mejorada", self.via.unidad_medida, [(2025, "20"), (2026, "3")])])
         self.assertContains(respuesta, "<div>2025 - 20 Kilómetros</div><div>2026 - 3 Kilómetros</div>")
+
+    def test_el_codigo_de_la_meta_pdd_va_antes_del_indicador(self):
+        """Pedido del usuario (7/12/2026): "MT047 - 2402114"; el puente, sin meta, como antes."""
+        meta = MetaIndicador.objects.exclude(codigo=None).order_by("pk").first()
+        ProgramacionIndicadorRegalias.objects.filter(proyecto=self.proyecto, indicador=self.via).update(meta_pdd=meta)
+        seguimiento(self.proyecto, 2026, 10, {self.via: "5", self.puente: "1"})
+        respuesta = self.client.get(self.LISTA)
+        self.assertEqual([codigo for codigo, *_ in self.fila(respuesta).ultimo_avance],
+                         ["2402041", f"{meta.codigo} - 2402114"])
+        self.assertContains(respuesta, f"{meta.codigo} - 2402114 - Vía urbana mejorada</div>")
 
     def test_el_mismo_mes_sobre_dos_vigencias_programadas(self):
         seguimiento(self.proyecto, 2026, 10, {self.via: "5"}, programada=2025)

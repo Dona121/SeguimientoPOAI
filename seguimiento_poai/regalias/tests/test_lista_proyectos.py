@@ -99,6 +99,14 @@ class LaTabla(TestCase):
         self.assertContains(respuesta, "<div>2025 - 1 Kilómetros</div><div>2026 - 3,0976 Kilómetros</div>"
                                        "<div>2027 - 0 Kilómetros</div>")
 
+    def test_el_codigo_de_la_meta_pdd_va_antes_del_indicador(self):
+        """Pedido del usuario (7/12/2026): "MT047 - 999990100 - Vía urbana mejorada"; sin meta, como antes."""
+        meta = MetaIndicador.objects.exclude(codigo=None).order_by("pk").first()
+        self.via.indicadores_programados.update(meta_pdd=meta)
+        respuesta = self.client.get(LISTA)
+        self.assertContains(respuesta, f'title="{meta.codigo} - 999990100 - Vía urbana mejorada"')
+        self.assertContains(respuesta, f"{meta.codigo} - 999990100 - Vía urbana mejorada</div>")
+
     def test_sin_ver_la_programacion_fisica_no_hay_indicadores(self):
         consulta = get_user_model().objects.create_user("consulta", "consulta@sucre.gov.co", "clave", is_staff=True)
         consulta.user_permissions.add(Permission.objects.get(content_type__app_label="regalias",

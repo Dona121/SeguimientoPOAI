@@ -32,7 +32,7 @@ from .models import (CambioProyectoRegalias, CargaRegalias, ClasificacionRegalia
                      ProyectoDepartamento,
                      PlazoModificacion, ProyectoDescentralizada, ProyectoMunicipio, ProyectoRegalias,
                      ResponsableGesproy, SeguimientoFisicoRegalias)
-from .seguimiento import SeguimientoFisicoMixin, ultimo_avance_por_vigencia
+from .seguimiento import SeguimientoFisicoMixin, codigo_con_meta_pdd, ultimo_avance_por_vigencia
 
 # El admin de cada clasificacion, para enlazar un proyecto desde el historial
 PROXY_DE = {
@@ -302,9 +302,11 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
         programado = {}
         if ver_indicadores:
             for f in (ProgramacionFisicaRegalias.objects.filter(indicador_programado__proyecto_id__in=ids)
-                      .select_related("indicador_programado__indicador__unidad_medida")
+                      .select_related("indicador_programado__indicador__unidad_medida",
+                                      "indicador_programado__meta_pdd")
                       .order_by("indicador_programado__indicador__codigo", "vigencia")):
-                programado.setdefault(f.indicador_programado.proyecto_id, {}).setdefault(f.indicador, []).append(
+                programado.setdefault(f.indicador_programado.proyecto_id, {}).setdefault(
+                    f.indicador_programado, []).append(
                     (f.vigencia, cantidad(f.valor, decimales=None)))   # sin redondear (6/12/2026)
         if self.columna_entidad == "entidad_ejecutora":
             prefetch_related_objects(proyectos, "municipios")
@@ -328,8 +330,9 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
             p.vencido = bool(p.horizonte and p.horizonte < hoy
                              and (p.estado is None or p.estado.codigo in self.SIN_TERMINAR))
             p.fechas = fechas_en_columnas(p, self.FECHAS_DE_LA_LISTA)
-            p.programacion = [(i.codigo, i.nombre, i.unidad_medida, valores)
-                              for i, valores in programado.get(p.pk, {}).items()]
+            # El codigo del indicador con el de su meta PDD adelante (pedido del usuario, 7/12/2026)
+            p.programacion = [(codigo_con_meta_pdd(ip), ip.indicador.nombre, ip.indicador.unidad_medida, valores)
+                              for ip, valores in programado.get(p.pk, {}).items()]
             p.ultimo_avance = reportado.get(p.pk, [])
         return {"ver_indicadores": ver_indicadores, "ver_seguimiento": ver_seguimiento}
 

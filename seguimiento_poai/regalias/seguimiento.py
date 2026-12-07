@@ -55,33 +55,44 @@ def permiso(modelo, accion):
     return f"regalias.{accion}_{modelo._meta.model_name}"
 
 
+def codigo_con_meta_pdd(programado):
+    """ "MT047 - 2402114": el codigo del indicador con el de su meta PDD adelante, en las columnas Indicadores y
+    programacion y Último avance reportado de la lista (pedido del usuario, 7/12/2026). Sin meta, solo el del
+    indicador. Con select_related de indicador y meta_pdd."""
+    meta = programado.meta_pdd.codigo if programado.meta_pdd_id else ""
+    return f"{meta} - {programado.indicador.codigo}" if meta else programado.indicador.codigo
+
+
 def ultimo_avance_por_vigencia(proyectos):
     """La columna Último avance reportado de la lista de proyectos (pedido del usuario, 1/12/2026): por
     proyecto, cada indicador con una linea por vigencia del reporte y el avance del ultimo mes reportado
     en ella. Si ese mes tiene avances sobre varias vigencias programadas, una linea por cada una, con la
     programada. {proyecto_id: [(codigo, nombre, unidad, [(vigencia, avance ya escrito)])]}, en el formato
     de siifweb/lista/_programacion.html, por codigo del indicador y de la vigencia mas antigua a la mas
-    reciente."""
-    ultimos = {}   # {(proyecto, indicador): {vigencia: (mes, [(programada, avance)])}}
+    reciente. El codigo lleva adelante el de la meta PDD (7/12/2026)."""
+    ultimos = {}   # {(proyecto, indicador programado): {vigencia: (mes, [(programada, avance)])}}
     for a in (AvanceIndicadorRegalias.objects.filter(seguimiento__proyecto_id__in=proyectos)
-              .select_related("indicador_programado__indicador__unidad_medida", "seguimiento")
+              .select_related("indicador_programado__indicador__unidad_medida", "indicador_programado__meta_pdd",
+                              "seguimiento")
               .order_by("indicador_programado__indicador__codigo", "seguimiento__vigencia", "seguimiento__mes",
                         "seguimiento__vigencia_programada")):
         s = a.seguimiento
-        por_vigencia = ultimos.setdefault((s.proyecto_id, a.indicador), {})
+        por_vigencia = ultimos.setdefault((s.proyecto_id, a.indicador_programado), {})
         mes, avances = por_vigencia.get(s.vigencia, (0, []))
         if s.mes > mes:
             por_vigencia[s.vigencia] = (s.mes, [(s.vigencia_programada, a.avance_fisico)])
         elif s.mes == mes:   # el mismo mes, sobre otra vigencia programada
             avances.append((s.vigencia_programada, a.avance_fisico))
     lista = {}
-    for (proyecto, indicador), por_vigencia in ultimos.items():
+    for (proyecto, programado), por_vigencia in ultimos.items():
         lineas = []
         for vigencia, (_mes, avances) in por_vigencia.items():
             for programada, avance in avances:
                 etiqueta = f"{vigencia} (programada {programada})" if len(avances) > 1 else vigencia
                 lineas.append((etiqueta, cantidad(avance, decimales=None)))   # sin redondear (6/12/2026)
-        lista.setdefault(proyecto, []).append((indicador.codigo, indicador.nombre, indicador.unidad_medida, lineas))
+        indicador = programado.indicador
+        lista.setdefault(proyecto, []).append((codigo_con_meta_pdd(programado), indicador.nombre,
+                                               indicador.unidad_medida, lineas))
     return lista
 
 
