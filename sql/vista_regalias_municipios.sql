@@ -10,6 +10,9 @@
 --   vigencia del reporte - mes - vigencia programada sobre la que se reporto - indicador - avance.
 --   La vigencia programada va porque la mayoria de los reportes son sobre lo programado en otra
 --   vigencia.
+-- - CÓDIGO META PDD (pedido del usuario, 7/12/2026), despues de AVANCE META: los codigos de las metas
+--   del plan de desarrollo que el equipo eligio para los indicadores del proyecto (pestana Fisica), uno
+--   por linea y sin repetir. Vacia si ningun indicador tiene meta PDD.
 -- - Proyectos: todos los de municipios, como la matriz.
 -- - En COMENTARIOS va el ultimo comentario, sin la nota 'Datos de la matriz anterior' de la
 --   importacion, como en la matriz.
@@ -46,6 +49,12 @@ avance_meta as (                             -- vigencia del reporte - mes - pro
   join siifweb_indicadorcatalogo sic on sic.id = rpa.indicador_id
   group by rsf.proyecto_id
 ),
+metas_pdd as (                               -- los codigos de las metas PDD elegidas, uno por linea
+  select rpi.proyecto_id, string_agg(distinct smi.codigo, E'\n' order by smi.codigo) as texto
+  from regalias_programacionindicadorregalias rpi
+  join siifweb_metaindicador smi on smi.id = rpi.meta_pdd_id
+  group by rpi.proyecto_id
+),
 ultimo_comentario as (                       -- el mas reciente, sin la nota de la importacion
   select distinct on (rcp.proyecto_id) rcp.proyecto_id, nullif(rcp.texto, '') as texto
   from regalias_comentarioproyectoregalias rcp
@@ -67,6 +76,7 @@ select
                                                              as "SECTOR",
   mp.texto                                                   as "META PROGRAMADA",
   am.texto                                                   as "AVANCE META",
+  mpd.texto                                                  as "CÓDIGO META PDD",
   nullif(rp.fuentes, '')                                     as "FUENTE",
   re.nombre                                                  as "ESTADO PROYECTO",
   nullif(rp.estado_contrato, '')                             as "ESTADO CONTRATO",
@@ -89,6 +99,7 @@ left join regalias_entidadejecutora ee on ee.id = rp.entidad_ejecutora_id
 left join siifweb_sectormga sm on sm.id = rp.sector_id
 left join meta_programada mp on mp.proyecto_id = rp.id
 left join avance_meta am on am.proyecto_id = rp.id
+left join metas_pdd mpd on mpd.proyecto_id = rp.id
 left join ultimo_comentario uc on uc.proyecto_id = rp.id
 left join municipios mu on mu.proyecto_id = rp.id
 where rcl.codigo = 'municipio'

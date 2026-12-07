@@ -1,7 +1,7 @@
 """Las vistas de regalias para Excel (sql/vista_regalias_*.sql, pedido del usuario, 2/12/2026) siguen las hojas
 de la matriz (regalias/excel.py): las mismas columnas en el mismo orden, sin las de formula (el equipo las pone
-en Excel), con META PROGRAMADA y AVANCE META despues de SECTOR (en el departamento, en lugar del INDICADOR DE
-PRODUCTO MGA). Si la matriz cambia una columna y la vista no, esta prueba falla: hay que actualizar el script y
+en Excel), con META PROGRAMADA, AVANCE META y CÓDIGO META PDD (7/12/2026) despues de SECTOR (en el
+departamento, en lugar del INDICADOR DE PRODUCTO MGA). Si la matriz cambia una columna y la vista no, esta prueba falla: hay que actualizar el script y
 volver a crear la vista en Supabase (sql/README.md, "Vistas de regalias").
 
 No corren el SQL (es de Postgres): leen los nombres. Que la consulta de lo mismo que la matriz se comprobo en
@@ -29,7 +29,7 @@ def columnas_esperadas(columnas, departamento, con_formulas=True):
             continue
         salida.append(DIAS_CORTO if columna == excel.DIAS[2] else columna)
         if columna == "SECTOR":
-            salida += ["META PROGRAMADA", "AVANCE META"]
+            salida += ["META PROGRAMADA", "AVANCE META", "CÓDIGO META PDD"]
     return salida
 
 

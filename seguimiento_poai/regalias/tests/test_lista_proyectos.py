@@ -13,8 +13,9 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from regalias.admin import MetaPDDFilter
 from regalias.models import ContratoRegalias, EstadoProyectoRegalias, ProyectoRegalias
-from siifweb.models import IndicadorCatalogo, ProductoCatalogo, UnidadMedida
+from siifweb.models import IndicadorCatalogo, MetaIndicador, ProductoCatalogo, UnidadMedida
 
 from .fabricas import DEPARTAMENTO, MUNICIPIO, catalogos, estado, proyecto, usuario_de
 
@@ -247,3 +248,43 @@ class ElFormularioDelProyecto(TestCase):
                   for linea in conjunto]
         self.assertIn(["dependencia"], lineas)
         self.assertIn(["entidad_ejecutora"], lineas)
+
+
+class FiltroDeMetaPDD(TestCase):
+    """Pedido del usuario (7/12/2026): un filtro de varias metas PDD a la vez, que ofrece solo las que el equipo
+    eligio en algun indicador de los proyectos de la hoja."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = usuario_de("Regalías", "regalias")
+        cls.metas = list(MetaIndicador.objects.exclude(codigo=None).order_by("pk")[:3])
+        producto = ProductoCatalogo.objects.create(codigo="9999901", nombre="Producto de prueba")
+        via = IndicadorCatalogo.objects.create(codigo="999990100", producto=producto, nombre="Vía mejorada")
+        puente = IndicadorCatalogo.objects.create(codigo="999990200", producto=producto, nombre="Puente construido")
+        en_ejecucion = estado(EstadoProyectoRegalias.CONTRATADO_EN_EJECUCION)
+        cls.a, cls.b, cls.c = (proyecto(f"202500005000{n}", DEPARTAMENTO, estado=en_ejecucion) for n in (1, 2, 3))
+        cls.m = proyecto("2025000050009", MUNICIPIO, estado=en_ejecucion)
+        for p, indicador, meta in ((cls.a, via, cls.metas[0]), (cls.a, puente, cls.metas[1]),
+                                   (cls.b, via, cls.metas[1]), (cls.c, via, None), (cls.m, via, cls.metas[2])):
+            p.indicadores_programados.create(indicador=indicador, acumula=True, meta_total=Decimal(1), meta_pdd=meta)
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+
+    def filtro(self, respuesta):
+        return next(f for f in respuesta.context["cl"].filter_specs if isinstance(f, MetaPDDFilter))
+
+    def test_ofrece_solo_las_metas_elegidas_en_la_hoja(self):
+        filtro = self.filtro(self.client.get(LISTA))
+        elegidas = sorted(self.metas[:2], key=lambda m: (m.codigo, m.pk))
+        self.assertEqual([pk for pk, _etiqueta in filtro.lookup_choices], [m.pk for m in elegidas])
+        self.assertTrue(all(etiqueta.startswith(f"{m.codigo} - ")
+                            for m, (_pk, etiqueta) in zip(elegidas, filtro.lookup_choices)))
+        self.assertEqual([pk for pk, _e in self.filtro(self.client.get(MUNICIPIOS)).lookup_choices], [self.metas[2].pk])
+
+    def test_varias_a_la_vez_y_sin_repetir_el_proyecto(self):
+        filtro = self.filtro(self.client.get(LISTA))
+        respuesta = self.client.get(LISTA, {filtro.lookup_kwarg: [self.metas[0].pk, self.metas[1].pk]})
+        self.assertEqual(sorted(p.bpin for p in respuesta.context["cl"].result_list), [self.a.bpin, self.b.bpin])
+        respuesta = self.client.get(LISTA, {filtro.lookup_kwarg: [self.metas[0].pk]})
+        self.assertEqual([p.bpin for p in respuesta.context["cl"].result_list], [self.a.bpin])

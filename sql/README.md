@@ -184,14 +184,17 @@ diferencias:
   columna apoyo 2, brecha físico - financiera, calificación de ejecución y, en el departamento,
   calificación información a tiempo (en descentralizadas esa se digita y sí va). El equipo las
   pone en Excel con las fórmulas de la matriz.
-- **META PROGRAMADA y AVANCE META** van después de SECTOR. En el departamento reemplazan al
-  INDICADOR DE PRODUCTO MGA.
+- **META PROGRAMADA, AVANCE META y CÓDIGO META PDD** van después de SECTOR. En el departamento
+  reemplazan al INDICADOR DE PRODUCTO MGA.
   - META PROGRAMADA: la programación física, una línea por vigencia e indicador, por ejemplo
     `2022 - 240204100 - Vía terciaria mejorada - 39.96`.
   - AVANCE META: el seguimiento físico, una línea por reporte e indicador, por ejemplo
     `2024 - Junio - programada 2022 - 240204100 - Vía terciaria mejorada - 39.96`. Lleva la
     vigencia programada porque la mayoría de los reportes son sobre lo programado en otra
     vigencia.
+  - CÓDIGO META PDD (desde el 7/12/2026): los códigos de las metas del plan de desarrollo que el
+    equipo eligió para los indicadores del proyecto, uno por línea y sin repetir, por ejemplo
+    `MT047`. Vacía si ningún indicador tiene meta PDD.
 - "DIAS DESDE LA FECHA DE SUSCRIPCIÓN HASTA LA FECHA DEL ACTA DE INICIO" se llama
   "DIAS DESDE LA SUSCRIPCIÓN HASTA LA FECHA DEL ACTA DE INICIO": el nombre de la matriz pasa de
   63 bytes.
@@ -241,3 +244,6 @@ Agregar tablas o columnas nuevas no afecta la vista.
   migración 0032). AVANCE META llega al catálogo por `regalias_programacionindicadorregalias`; el
   texto no cambia. Hay que borrar las tres vistas de regalías antes de desplegar y volver a crearlas
   después.
+- **7/12/2026:** columna CÓDIGO META PDD en las tres vistas de regalías, después de AVANCE META. Como
+  es una columna en medio, se crean con el segundo bloque de "Actualizar la vista" (borrar y crear,
+  con el grant). Ninguna migración cambia.

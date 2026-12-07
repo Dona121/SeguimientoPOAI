@@ -13,6 +13,9 @@
 --   vigencia del reporte - mes - vigencia programada sobre la que se reporto - indicador - avance.
 --   La vigencia programada va porque la mayoria de los reportes son sobre lo programado en otra
 --   vigencia.
+-- - CÓDIGO META PDD (pedido del usuario, 7/12/2026), despues de AVANCE META: los codigos de las metas
+--   del plan de desarrollo que el equipo eligio para los indicadores del proyecto (pestana Fisica), uno
+--   por linea y sin repetir. Vacia si ningun indicador tiene meta PDD.
 -- - "DIAS DESDE LA SUSCRIPCIÓN HASTA LA FECHA DEL ACTA DE INICIO" se acorto (sin "FECHA DE" antes
 --   de SUSCRIPCIÓN): con el nombre de la matriz pasa de 63 bytes y Postgres lo corta.
 -- - Proyectos: sin CERRADO ni DESAPROBADO, como la matriz.
@@ -51,6 +54,12 @@ avance_meta as (                             -- vigencia del reporte - mes - pro
   join siifweb_indicadorcatalogo sic on sic.id = rpa.indicador_id
   group by rsf.proyecto_id
 ),
+metas_pdd as (                               -- los codigos de las metas PDD elegidas, uno por linea
+  select rpi.proyecto_id, string_agg(distinct smi.codigo, E'\n' order by smi.codigo) as texto
+  from regalias_programacionindicadorregalias rpi
+  join siifweb_metaindicador smi on smi.id = rpi.meta_pdd_id
+  group by rpi.proyecto_id
+),
 ultimo_comentario as (                       -- el mas reciente, sin la nota de la importacion
   select distinct on (rcp.proyecto_id) rcp.proyecto_id, nullif(rcp.texto, '') as texto
   from regalias_comentarioproyectoregalias rcp
@@ -78,6 +87,7 @@ select
                                                              as "SECTOR",
   mp.texto                                                   as "META PROGRAMADA",
   am.texto                                                   as "AVANCE META",
+  mpd.texto                                                  as "CÓDIGO META PDD",
   re.nombre                                                  as "ESTADO PROYECTO",
   nullif(rp.estado_contrato, '')                             as "ESTADO CONTRATO",
   nullif(rp.tipo_contrato, '')                               as "TIPO CONTRATO",
@@ -125,6 +135,7 @@ left join siifweb_dependenciaresponsable sd on sd.id = rp.dependencia_id
 left join siifweb_sectormga sm on sm.id = rp.sector_id
 left join meta_programada mp on mp.proyecto_id = rp.id
 left join avance_meta am on am.proyecto_id = rp.id
+left join metas_pdd mpd on mpd.proyecto_id = rp.id
 left join ultimo_comentario uc on uc.proyecto_id = rp.id
 left join responsables rg on rg.proyecto_id = rp.id
 left join municipios mu on mu.proyecto_id = rp.id

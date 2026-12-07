@@ -161,6 +161,16 @@ def _metas_pdd():
             .order_by("codigo", "pk"))      # MT001, MT002...; MT085MS va junto a MT085
 
 
+def etiqueta_meta_pdd(meta):
+    """ "MT047 - sector - 450203400: Personas capacitadas", en una sola linea (el filtro de las listas)."""
+    return " - ".join(p for p in _etiqueta_meta_pdd(meta) if p)
+
+
+def metas_pdd_de(proyectos):
+    """Las metas PDD elegidas en algun indicador de esos proyectos, en el orden del plan."""
+    return _metas_pdd().filter(indicadores_regalias__proyecto__in=proyectos).distinct()
+
+
 def etiquetas_meta_pdd(ids):
     """{id en texto: (codigo, resto)} de las metas del plan con esos ids."""
     ids = {_id(t) for t in ids} - {None}

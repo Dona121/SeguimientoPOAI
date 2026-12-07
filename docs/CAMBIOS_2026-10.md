@@ -2121,3 +2121,15 @@ Pedido del usuario, para que sea transparente y evitar confusiones al reportar:
 - Cambiar la vigencia programada de un seguimiento ya no borra los avances de los indicadores que no estan en la
   nueva: dan el mensaje y se vacian a mano.
 - Las casillas se llaman `avance_<id del indicador>` (antes `avance_<vigencia>_<id>`).
+
+## 86. Regalias: Codigo Meta PDD en las vistas y filtro de metas PDD en las listas (7 de diciembre)
+
+Pedido del usuario:
+
+- Las tres vistas de Excel por ODBC (`sql/vista_regalias_*.sql`) traen "CÓDIGO META PDD" despues de AVANCE
+  META: los codigos de las metas del plan elegidas para los indicadores del proyecto, uno por linea y sin
+  repetir. Como la columna va en medio, en Supabase se borran y se crean de nuevo, con su grant (sql/README.md,
+  segundo bloque de "Actualizar la vista"). Ninguna migracion cambia.
+- Las listas de proyectos de las tres hojas tienen el filtro "Meta PDD", de varias opciones a la vez
+  (`MetaPDDFilter`). Ofrece solo las metas que el equipo eligio en algun indicador de los proyectos de la hoja,
+  con su codigo, sector e indicador MGA; sale el proyecto que tiene alguna de las elegidas, una sola vez.

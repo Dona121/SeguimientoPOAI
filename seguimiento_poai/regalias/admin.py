@@ -96,6 +96,16 @@ class EstadoFilter(MultipleDropdownFilter):
             data={self.parameter_name: self.valores() or [self.POR_DEFECTO]}, multiple=True)}
 
 
+class MetaPDDFilter(VariosFilter):
+    """La meta del plan de desarrollo de los indicadores del proyecto, varias a la vez (pedido del usuario,
+    7/12/2026). Ofrece solo las que el equipo eligio en algun indicador de los proyectos de la hoja (pestana
+    Fisica); sale el proyecto que tiene alguna de las elegidas."""
+
+    def field_choices(self, field, request, model_admin):
+        proyectos = ProyectoRegalias.objects.filter(clasificacion__codigo=model_admin.model.CLASIFICACION)
+        return [(m.pk, programacion.etiqueta_meta_pdd(m)) for m in programacion.metas_pdd_de(proyectos)]
+
+
 class FechaDeCorteForm(forms.Form):
     fecha_corte = forms.DateField(label="Fecha de corte")
 
@@ -338,7 +348,7 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
 
     def get_list_filter(self, request):
         return (EstadoFilter, ("sector", VariosFilter), (self.columna_entidad, VariosFilter),
-                "fecha_corte", "ejecucion_revisar")
+                ("indicadores_programados__meta_pdd", MetaPDDFilter), "fecha_corte", "ejecucion_revisar")
 
     @display(description="Nombre del proyecto")
     def nombre_corto(self, obj):
