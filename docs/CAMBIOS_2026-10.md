@@ -2149,3 +2149,13 @@ reportes. Las crea el usuario en el editor SQL de Supabase.
 Pedido del usuario: en las columnas "Indicadores y programación" y "Último avance reportado" de las listas de
 las tres hojas, el codigo de la meta PDD va antes del codigo del indicador: "MT047 - 2402114 - Vía urbana
 mejorada". Sin meta, como antes. La lista de SIIFWEB no cambia (`regalias.seguimiento.codigo_con_meta_pdd`).
+
+## 89. Regalias: vista de Excel de proyectos con sus indicadores (7 de diciembre)
+
+Pedido del usuario: `reportes.regalias_proyectos_indicadores` (`sql/vista_regalias_proyectos_indicadores.sql`), una
+fila por proyecto de las tres hojas, en todos los estados: BPIN, nombre, entidad o secretaria, entidad ejecutora,
+clasificacion, estado, avance fisico y financiero; productos, indicadores (con la meta PDD y su indicador MGA, principal,
+acumulacion y meta total), programacion y avances, uno por linea; "Coincidencia indicadores MGA - PDD" (Sí, No o Sin meta
+PDD) y "Tiene Evidencias" (verdadero o falso). El avance sobre lo programado en otra vigencia lleva "(programada
+...)". En la sqlite local, con chr y trim_scale dados a sqlite, dio lo mismo que los modelos en los 226 proyectos.
+La crea el usuario en el editor SQL de Supabase.

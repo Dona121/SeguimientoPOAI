@@ -103,3 +103,29 @@ class LasVistasSiguenLosReportes(SimpleTestCase):
         texto = self.revisar("regalias_seguimiento_fisico", reporte_seguimiento.COLUMNAS)
         for numero, mes in enumerate((m.label for m in Mes), start=1):
             self.assertIn(f"when {numero} then '{mes}'", texto)
+
+
+class LaVistaDeProyectosEIndicadores(SimpleTestCase):
+    """reportes.regalias_proyectos_indicadores (pedido del usuario, 7/12/2026): una fila por proyecto, con sus
+    productos, indicadores, programacion y avances en lineas, si los codigos MGA y PDD coinciden y si tiene
+    evidencias. Que de lo mismo que los modelos se comprobo en la sqlite local al crearla (dandole a sqlite chr y
+    trim_scale, que son de Postgres)."""
+
+    def setUp(self):
+        if not CARPETA.exists():
+            self.skipTest("No esta la carpeta sql/")
+
+    def test_columnas_y_textos(self):
+        texto, nombres = leer("regalias_proyectos_indicadores")
+        self.assertEqual(nombres, [
+            "BPIN", "Nombre del Proyecto", "Entidad o Secretaría", "Entidad Ejecutora", "Clasificación",
+            "Estado del Proyecto", "Avance Físico", "Avance Financiero", "Productos", "Indicadores",
+            "Coincidencia indicadores MGA - PDD", "Programación de los Indicadores", "Avance de los Indicadores",
+            "Tiene Evidencias"])
+        clasificaciones = (ClasificacionRegalias.DEPARTAMENTO, ClasificacionRegalias.DESCENTRALIZADA,
+                           ClasificacionRegalias.MUNICIPIO)
+        self.assertIn("rcl.codigo in (%s)" % ", ".join(f"'{c}'" for c in clasificaciones), texto)
+        for texto_fijo in [*reporte_seguimiento.ACUMULACION.values(), "Principal", "Secundario"]:
+            self.assertIn(f"'{texto_fijo}'", texto)
+        for numero, mes in enumerate((m.label for m in Mes), start=1):
+            self.assertIn(f"when {numero} then '{mes}'", texto)

@@ -10,7 +10,8 @@ modelos:
   `reportes.regalias_municipios`: las tres hojas de la matriz de regalías (sección
   "Vistas de regalías").
 - `reportes.regalias_indicadores` y `reportes.regalias_seguimiento_fisico`: los reportes
-  "Indicadores proyectos regalías" y "Seguimiento físico de regalías" de la página Reportes (sección
+  "Indicadores proyectos regalías" y "Seguimiento físico de regalías" de la página Reportes, y
+  `reportes.regalias_proyectos_indicadores`, una fila por proyecto con sus indicadores (sección
   "Vistas de los reportes de regalías").
 
 ## Archivos
@@ -20,6 +21,7 @@ modelos:
 | `vista_seguimiento_proyectos.sql` | **La que se usa.** La consulta de la vista `reportes.seguimiento_proyectos`: una fila por proyecto con los nombres de columna del reporte. Su encabezado resume cómo crearla. |
 | `vista_regalias_departamento.sql`, `vista_regalias_descentralizadas.sql`, `vista_regalias_municipios.sql` | Las consultas de las tres vistas de regalías. |
 | `vista_regalias_indicadores.sql`, `vista_regalias_seguimiento_fisico.sql` | Las consultas de las vistas de los dos reportes de regalías. |
+| `vista_regalias_proyectos_indicadores.sql` | La consulta de la vista de proyectos con sus indicadores, una fila por proyecto. |
 | `auditoria_consulta_original.sql` | La consulta que escribió el equipo en el SQL editor de Supabase, con correcciones menores y una nota de lo que se cambió y lo que no. Es de referencia (auditoría): no se usa para la vista. |
 | `README.md` | Este documento. |
 
@@ -224,6 +226,25 @@ están como vistas, con las mismas columnas en el mismo orden:
   mismo orden (266 y 121 filas, iguales).
 - Se crean como las demás, cada una con su `grant select ... to reporte_excel`.
 
+`reportes.regalias_proyectos_indicadores` (pedido del usuario, 7/12/2026) no sigue un reporte: es una fila
+por proyecto (las tres hojas, todos los estados) con BPIN, nombre, entidad o secretaría, entidad
+ejecutora, clasificación, estado, avance físico y financiero, y lo físico en columnas de varias líneas:
+
+| columna | una línea por | ejemplo |
+|---|---|---|
+| Productos | producto, sin repetir | `2402041: Vía terciaria mejorada` |
+| Indicadores | indicador del listado | `240204100: Vía terciaria mejorada - Meta PDD: MT047 (240204100: Vía terciaria mejorada) - Principal - Acumulativo - Meta total: 20` |
+| Programación de los Indicadores | indicador y vigencia | `240204100 - 2025: 8` |
+| Avance de los Indicadores | avance reportado | `240204100 - 2026 - Marzo (programada 2025): 3` |
+
+- "Coincidencia indicadores MGA - PDD": "No" si algún indicador tiene una meta PDD cuyo indicador MGA
+  tiene otro código; "Sí" si todos los que tienen meta coinciden; "Sin meta PDD" si ninguno tiene.
+- "(programada ...)" solo cuando el avance es sobre lo programado en otra vigencia.
+- "Tiene Evidencias" es verdadero o falso: si algún seguimiento físico del proyecto tiene una evidencia.
+- Los números van sin ceros de más (`trim_scale`) y sin redondear.
+- Usa `chr(10)` y `trim_scale`, que son de Postgres: para correrla en la sqlite local hay que dárselas a
+  sqlite. Así se comparó con los modelos al crearla: 226 proyectos, iguales y en el mismo orden.
+
 ## Cuidado con las migraciones del aplicativo
 
 Las vistas dependen de columnas de las tablas del aplicativo. Si una migración de Django cambia o
@@ -269,4 +290,5 @@ Agregar tablas o columnas nuevas no afecta la vista.
   es una columna en medio, se crean con el segundo bloque de "Actualizar la vista" (borrar y crear,
   con el grant). Ninguna migración cambia.
 - **7/12/2026:** vistas nuevas `reportes.regalias_indicadores` y `reportes.regalias_seguimiento_fisico`,
-  los dos reportes de regalías de la página Reportes.
+  los dos reportes de regalías de la página Reportes, y `reportes.regalias_proyectos_indicadores`, una
+  fila por proyecto con sus indicadores.
