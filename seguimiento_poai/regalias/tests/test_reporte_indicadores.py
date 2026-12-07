@@ -13,14 +13,15 @@ from openpyxl import load_workbook
 
 from regalias.models import EntidadEjecutora, ProgramacionIndicadorRegalias
 from regalias.reporte_indicadores import COLUMNAS
-from siifweb.models import DependenciaResponsable
+from siifweb.models import DependenciaResponsable, MetaIndicador
 
 from .fabricas import MUNICIPIO, proyecto
 from .test_seguimiento_fisico import ConElRol, programar
 
 URL = reverse("admin:siifweb_proyecto_reporte_regalias_indicadores")
 ENCABEZADOS = ["BPIN", "Nombre del Proyecto", "Entidad o Secretaría", "Entidad Ejecutora", "Código Producto",
-               "Producto", "Código Indicador", "Indicador", "Indicador Principal", "Tipo de Acumulación", "Meta Total del Indicador"]
+               "Producto", "Código Indicador", "Indicador", "Indicador Principal", "Tipo de Acumulación", "Código Meta PDD",
+               "Meta Total del Indicador"]
 
 
 class ElReporte(ConElRol):
@@ -55,6 +56,14 @@ class ElReporte(ConElRol):
             ("2025000050001", "2402114", "2402114", "Sí", "Acumulativo", 28),
             ("2025000050002", "2402114", "2402114", "Sí", "Acumulativo", 10),
         ])
+
+    def test_el_codigo_de_la_meta_pdd_del_indicador(self):
+        """Pedido del usuario (7/12/2026): la meta del plan que el equipo eligio; vacio si aun no se homologa."""
+        meta = MetaIndicador.objects.exclude(codigo=None).order_by("pk").first()
+        ProgramacionIndicadorRegalias.objects.filter(proyecto=self.proyecto, indicador=self.via).update(meta_pdd=meta)
+        codigos = {(f["BPIN"], f["Código Indicador"]): f["Código Meta PDD"] for f in self.filas()}
+        self.assertEqual(codigos, {("2025000050001", "2402041"): None, ("2025000050001", "2402114"): meta.codigo,
+                                   ("2025000050002", "2402114"): None})
 
     def test_el_archivo_lleva_la_fecha_y_la_hora_de_la_descarga(self):
         ahora = datetime(2026, 12, 5, 14, 18, 0, tzinfo=ZoneInfo("America/Bogota"))

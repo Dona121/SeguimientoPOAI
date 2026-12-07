@@ -33,6 +33,8 @@ COLUMNAS = [
     ("umi",                 "UMI",                   "texto",  G),
     ("tipo_indicador",      "Tipo de Indicador",     "texto",  G),
     ("tipo_acumulacion",    "Tipo de Acumulación",   "texto",  G),
+    # La meta del plan de desarrollo que el equipo eligio para el indicador (pedido del usuario, 7/12/2026)
+    ("codigo_meta_pdd",     "Código Meta PDD",       "texto",  G),
     ("vigencia_programada", "Vigencia Programada",   "entero", G),
     ("meta_vigencia",       "Meta Vigencia",         "numero", G),
     ("vigencia_reportada",  "Vigencia Reportada",    "entero", G),
@@ -64,6 +66,11 @@ def datos_del_proyecto(proyecto):
     return {"bpin": proyecto.bpin, "nombre_proyecto": proyecto.nombre,
             "entidad": str(proyecto.dependencia) if proyecto.dependencia else None,
             "entidad_ejecutora": str(proyecto.entidad_ejecutora) if proyecto.entidad_ejecutora else None}
+
+
+def codigo_meta_pdd(programado):
+    """El codigo de la meta PDD del indicador programado (vacio si aun no se homologa)."""
+    return programado.meta_pdd.codigo if programado.meta_pdd_id else None
 
 
 def _datos_del_indicador(indicador):
@@ -107,7 +114,7 @@ def construir(clasificaciones, vigencias=None, bpines=None, nombre=None, entidad
             qs = qs.filter(**{f"{prefijo}dependencia_id": entidad})
         return qs
 
-    relacionados = ("indicador__producto__medido_a_traves_de", "indicador__unidad_medida")
+    relacionados = ("indicador__producto__medido_a_traves_de", "indicador__unidad_medida", "meta_pdd")
     # El proyecto y el indicador de la programacion fisica estan en su indicador programado (4/12/2026). Las
     # vigencias en cero salen con meta 0: tambien se les reporta avance (5/12/2026)
     programadas = filtrar(
@@ -131,6 +138,7 @@ def construir(clasificaciones, vigencias=None, bpines=None, nombre=None, entidad
     for p in programadas:
         base = {**datos_del_proyecto(p.proyecto), **_datos_del_indicador(p.indicador),
                 "tipo_acumulacion": ACUMULACION[p.indicador_programado.acumula],
+                "codigo_meta_pdd": codigo_meta_pdd(p.indicador_programado),
                 "vigencia_programada": p.vigencia, "meta_vigencia": p.valor}
         for avance in por_programacion.pop((p.indicador_programado_id, p.vigencia), [None]):
             filas.append({**base, **_datos_del_avance(avance)})
@@ -140,6 +148,7 @@ def construir(clasificaciones, vigencias=None, bpines=None, nombre=None, entidad
             s = a.seguimiento
             filas.append({**datos_del_proyecto(s.proyecto), **_datos_del_indicador(a.indicador),
                           "tipo_acumulacion": ACUMULACION[a.indicador_programado.acumula],
+                          "codigo_meta_pdd": codigo_meta_pdd(a.indicador_programado),
                           "vigencia_programada": s.vigencia_programada, "meta_vigencia": None,
                           **_datos_del_avance(a)})
 

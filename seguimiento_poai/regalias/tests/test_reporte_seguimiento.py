@@ -10,7 +10,7 @@ from openpyxl import load_workbook
 
 from regalias.models import EntidadEjecutora, ProgramacionIndicadorRegalias
 from regalias.reporte_seguimiento import COLUMNAS
-from siifweb.models import DependenciaResponsable, MedidoATravesDe
+from siifweb.models import DependenciaResponsable, MedidoATravesDe, MetaIndicador
 
 from .fabricas import MUNICIPIO, proyecto
 from .test_seguimiento_fisico import ConElRol, programar, seguimiento
@@ -18,7 +18,7 @@ from .test_seguimiento_fisico import ConElRol, programar, seguimiento
 URL = reverse("admin:siifweb_proyecto_reporte_regalias_fisico")
 ENCABEZADOS = ["BPIN", "Entidad o Secretaría", "Entidad Ejecutora", "Nombre del Proyecto", "Código Producto",
                "Producto", "UMP",
-               "Código Indicador", "Indicador", "UMI", "Tipo de Indicador", "Tipo de Acumulación",
+               "Código Indicador", "Indicador", "UMI", "Tipo de Indicador", "Tipo de Acumulación", "Código Meta PDD",
                "Vigencia Programada",
                "Meta Vigencia", "Vigencia Reportada", "Mes Reportado", "Número Mes Reportado", "Avance Ejecutado"]
 
@@ -81,6 +81,16 @@ class ElReporte(ConElRol):
         self.assertEqual((filas[self.proyecto.bpin]["Entidad o Secretaría"],
                           filas[self.proyecto.bpin]["Entidad Ejecutora"]),
                          ("Secretaría de Infraestructura", "Municipio de Corozal"))
+
+    def test_el_codigo_de_la_meta_pdd_del_indicador(self):
+        """Pedido del usuario (7/12/2026): en las filas programadas y en las de avances sin programacion."""
+        meta = MetaIndicador.objects.exclude(codigo=None).order_by("pk").first()
+        ProgramacionIndicadorRegalias.objects.filter(proyecto=self.proyecto, indicador=self.puente).update(meta_pdd=meta)
+        seguimiento(self.proyecto, 2026, 5, {self.puente: "1"}, programada=2025)   # puente no esta en 2025
+        filas = [f for f in self.filas() if f["BPIN"] == self.proyecto.bpin]
+        self.assertEqual({f["Código Meta PDD"] for f in filas if f["Código Indicador"] == "2402041"}, {meta.codigo})
+        self.assertTrue(any(f["Vigencia Programada"] == 2025 and f["Código Indicador"] == "2402041" for f in filas))
+        self.assertEqual({f["Código Meta PDD"] for f in filas if f["Código Indicador"] == "2402114"}, {None})
 
     def test_un_avance_sin_programacion_no_se_pierde(self):
         seguimiento(self.proyecto, 2026, 5, {self.puente: "1"}, programada=2025)   # puente no esta en 2025

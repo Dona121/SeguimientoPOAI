@@ -18,7 +18,7 @@ from django.utils.functional import cached_property
 from siifweb import registro_reportes
 
 from .models import ProgramacionIndicadorRegalias, ProyectoRegalias
-from .reporte_seguimiento import (ACUMULACION, clasificaciones_visibles, datos_del_proyecto,
+from .reporte_seguimiento import (ACUMULACION, clasificaciones_visibles, codigo_meta_pdd, datos_del_proyecto,
                                   opciones_de_clasificacion, responsables)
 
 G = "Indicadores"
@@ -33,6 +33,8 @@ COLUMNAS = [
     ("indicador",        "Indicador",                "texto",  G),
     ("principal",        "Indicador Principal",      "texto",  G),
     ("tipo_acumulacion", "Tipo de Acumulación",      "texto",  G),
+    # La meta del plan de desarrollo que el equipo eligio para el indicador (pedido del usuario, 7/12/2026)
+    ("codigo_meta_pdd",  "Código Meta PDD",          "texto",  G),
     ("meta_total",       "Meta Total del Indicador", "numero", G),
 ]
 ANCHOS = {"nombre_proyecto": 60, "producto": 50, "indicador": 50}
@@ -47,7 +49,7 @@ def construir(clasificaciones, bpines=None, nombre=None, entidad=None, clasifica
           .select_related("dependencia", "entidad_ejecutora")
           .prefetch_related(Prefetch(
               "indicadores_programados",
-              queryset=ProgramacionIndicadorRegalias.objects.select_related("indicador__producto")
+              queryset=ProgramacionIndicadorRegalias.objects.select_related("indicador__producto", "meta_pdd")
                                                     .order_by("indicador__producto__codigo", "indicador__codigo"))))
     if clasificacion:
         qs = qs.filter(clasificacion_id=clasificacion)
@@ -71,7 +73,8 @@ def construir(clasificaciones, bpines=None, nombre=None, entidad=None, clasifica
                 "codigo_producto": indicador.producto.codigo, "producto": indicador.producto.nombre,
                 "codigo_indicador": indicador.codigo, "indicador": indicador.nombre,
                 "principal": "Sí" if indicador.principal else "No",
-                "tipo_acumulacion": ACUMULACION[p.acumula], "meta_total": p.meta_total,
+                "tipo_acumulacion": ACUMULACION[p.acumula], "codigo_meta_pdd": codigo_meta_pdd(p),
+                "meta_total": p.meta_total,
             })
     return filas
 
