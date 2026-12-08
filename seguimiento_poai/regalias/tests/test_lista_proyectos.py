@@ -13,7 +13,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from regalias.admin import MetaPDDFilter
+from regalias.admin import IndicadorFilter, MetaPDDFilter
 from regalias.models import ContratoRegalias, EstadoProyectoRegalias, ProyectoRegalias
 from siifweb.models import IndicadorCatalogo, MetaIndicador, ProductoCatalogo, UnidadMedida
 
@@ -256,6 +256,62 @@ class ElFormularioDelProyecto(TestCase):
                   for linea in conjunto]
         self.assertIn(["dependencia"], lineas)
         self.assertIn(["entidad_ejecutora"], lineas)
+
+
+class FiltroDeIndicadores(TestCase):
+    """Pedido del usuario (8/12/2026): un filtro de varios indicadores a la vez, como el de metas PDD, con solo los que
+    tienen los proyectos de la hoja; y sin los de fecha de corte GESPROY y revisar ejecucion."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = usuario_de("Regalías", "regalias")
+        producto = ProductoCatalogo.objects.create(codigo="9999901", nombre="Producto de prueba")
+        cls.via = IndicadorCatalogo.objects.create(codigo="999990100", producto=producto, nombre="Vía mejorada")
+        cls.puente = IndicadorCatalogo.objects.create(codigo="999990200", producto=producto, nombre="Puente construido")
+        cls.placa = IndicadorCatalogo.objects.create(codigo="999990300", producto=producto, nombre="Placa huella")
+        IndicadorCatalogo.objects.create(codigo="999990400", producto=producto, nombre="En ningun proyecto")
+        en_ejecucion = estado(EstadoProyectoRegalias.CONTRATADO_EN_EJECUCION)
+        cls.a, cls.b, cls.c = (proyecto(f"202500005000{n}", DEPARTAMENTO, estado=en_ejecucion) for n in (1, 2, 3))
+        cls.m = proyecto("2025000050009", MUNICIPIO, estado=en_ejecucion)
+        for p, indicador in ((cls.a, cls.via), (cls.a, cls.puente), (cls.b, cls.puente), (cls.m, cls.placa)):
+            p.indicadores_programados.create(indicador=indicador, acumula=True, meta_total=Decimal(1))
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+
+    def filtro(self, respuesta):
+        return next(f for f in respuesta.context["cl"].filter_specs if isinstance(f, IndicadorFilter))
+
+    def test_ofrece_solo_los_indicadores_de_la_hoja(self):
+        filtro = self.filtro(self.client.get(LISTA))
+        self.assertEqual(filtro.lookup_choices, [(self.via.pk, "999990100 - Vía mejorada"),
+                                                 (self.puente.pk, "999990200 - Puente construido")])
+        self.assertEqual(self.filtro(self.client.get(MUNICIPIOS)).lookup_choices, [(self.placa.pk, "999990300 - Placa huella")])
+
+    def test_varios_a_la_vez_y_sin_repetir_el_proyecto(self):
+        filtro = self.filtro(self.client.get(LISTA))
+        respuesta = self.client.get(LISTA, {filtro.lookup_kwarg: [self.via.pk, self.puente.pk]})
+        self.assertEqual(sorted(p.bpin for p in respuesta.context["cl"].result_list), [self.a.bpin, self.b.bpin])
+        respuesta = self.client.get(LISTA, {filtro.lookup_kwarg: [self.via.pk]})
+        self.assertEqual([p.bpin for p in respuesta.context["cl"].result_list], [self.a.bpin])
+
+    def test_sin_fecha_de_corte_ni_revisar_ejecucion(self):
+        respuesta = self.client.get(LISTA)
+        filtros = [f[0] if isinstance(f, tuple) else f
+                   for f in respuesta.context["cl"].model_admin.get_list_filter(respuesta.wsgi_request)]
+        self.assertNotIn("fecha_corte", filtros)
+        self.assertNotIn("ejecucion_revisar", filtros)
+        self.assertEqual(filtros[-2:], ["indicadores_programados__indicador", "indicadores_programados__meta_pdd"])
+
+    def test_sin_ver_la_programacion_fisica_no_hay_filtros_de_indicadores_ni_metas(self):
+        """Como la columna Indicadores y programacion: los nombres de los indicadores no se ven sin ese permiso."""
+        consulta = get_user_model().objects.create_user("consulta", "consulta@sucre.gov.co", "clave", is_staff=True)
+        consulta.user_permissions.add(Permission.objects.get(content_type__app_label="regalias",
+                                                             codename="view_proyectodepartamento"))
+        self.client.force_login(consulta)
+        respuesta = self.client.get(LISTA)
+        self.assertFalse([f for f in respuesta.context["cl"].filter_specs if isinstance(f, (IndicadorFilter, MetaPDDFilter))])
+        self.assertNotContains(respuesta, "Puente construido")
 
 
 class FiltroDeMetaPDD(TestCase):

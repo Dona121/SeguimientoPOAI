@@ -19,6 +19,7 @@ from unfold.contrib.filters.admin import ChoicesDropdownFilter, MultipleDropdown
 from unfold.decorators import action, display
 
 from siifweb.comun import SoloLectura, VariosFilter, hash_archivo
+from siifweb.models import IndicadorCatalogo
 from siifweb.lista_propia import ListaPropiaMixin, cantidad, fechas_en_columnas, nombres_cortos
 from siifweb.comentarios_admin import ComentariosDelProyectoMixin
 from siifweb.programacion_admin import ProgramacionDelProyectoMixin
@@ -104,6 +105,23 @@ class MetaPDDFilter(VariosFilter):
     def field_choices(self, field, request, model_admin):
         proyectos = ProyectoRegalias.objects.filter(clasificacion__codigo=model_admin.model.CLASIFICACION)
         return [(m.pk, programacion.etiqueta_meta_pdd(m)) for m in programacion.metas_pdd_de(proyectos)]
+
+
+class IndicadorFilter(VariosFilter):
+    """Los indicadores programados del proyecto, varios a la vez (pedido del usuario, 8/12/2026), como el de metas
+    PDD: ofrece solo los que tienen los proyectos de la hoja, por codigo ("240204100 - Vía terciaria mejorada"); sale
+    el proyecto que tiene alguno de los elegidos."""
+
+    def field_choices(self, field, request, model_admin):
+        indicadores = (IndicadorCatalogo.objects
+                       .filter(programados_regalias__proyecto__clasificacion__codigo=model_admin.model.CLASIFICACION)
+                       .distinct().order_by("codigo"))
+        return [(i.pk, f"{i.codigo} - {i.nombre}") for i in indicadores]
+
+    def has_output(self):
+        """Tambien con un solo indicador: no todos los proyectos lo tienen (Django lo oculta, como si fuera un campo
+        del proyecto que todos llenan)."""
+        return bool(self.lookup_choices)
 
 
 class FechaDeCorteForm(forms.Form):
@@ -350,8 +368,13 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
                            '<i class="material-symbols-outlined">folder_open</i></a>', url)
 
     def get_list_filter(self, request):
-        return (EstadoFilter, ("sector", VariosFilter), (self.columna_entidad, VariosFilter),
-                ("indicadores_programados__meta_pdd", MetaPDDFilter), "fecha_corte", "ejecucion_revisar")
+        # Sin fecha de corte GESPROY ni revisar ejecucion desde el 8/12/2026 (pedido del usuario); en su lugar, los
+        # indicadores. Los de indicadores y metas PDD, a quien ve la programacion fisica, como la columna de la tabla
+        filtros = (EstadoFilter, ("sector", VariosFilter), (self.columna_entidad, VariosFilter))
+        if request.user.has_perm("regalias.view_programacionfisicaregalias"):
+            filtros += (("indicadores_programados__indicador", IndicadorFilter),
+                        ("indicadores_programados__meta_pdd", MetaPDDFilter))
+        return filtros
 
     @display(description="Nombre del proyecto")
     def nombre_corto(self, obj):

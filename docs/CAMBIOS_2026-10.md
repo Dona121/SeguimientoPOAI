@@ -2194,3 +2194,12 @@ la formulacion (decision del usuario): la migracion los deja en Si.
   reportes y la de proyectos dieron lo mismo que el aplicativo.
 - Admin de indicadores programados: la columna y su filtro.
 - Al desplegar: la migracion solo agrega la columna; las seis vistas se recrean despues.
+
+## 93. Regalias: filtro de indicadores en las listas, sin fecha de corte ni revisar ejecucion (8 de diciembre)
+
+Pedido del usuario: en las listas de las tres hojas se quitaron los filtros "Por Fecha de corte GESPROY" y "Por Revisar
+ejecución", y se agrego uno de indicadores, como el de metas PDD (`regalias.admin.IndicadorFilter`): varios a la vez,
+con solo los indicadores que tienen los proyectos de la hoja ("240204100 - Vía terciaria mejorada"), y sale el proyecto
+que tiene alguno. Se ve tambien con un solo indicador (Django lo ocultaba). Los filtros de indicadores y de metas PDD
+solo salen a quien ve la programacion fisica, como la columna "Indicadores y programación": sin ese permiso el filtro
+de indicadores mostraba sus nombres.
