@@ -2175,3 +2175,22 @@ Pedido del usuario, con el bucket `media` de Supabase ya publico: `reportes.rega
 cargo y el enlace publico (`/storage/v1/object/public/media/<ruta>`). Se probo que un enlace de una evidencia cargada abre.
 `test_vistas_regalias.py` compara el enlace con el proyecto y el bucket de settings. El aplicativo sigue con enlaces
 firmados.
+
+## 92. Regalias: si el proyecto se formulo con cada indicador (8 de diciembre)
+
+Pedido del usuario: `ProgramacionIndicadorRegalias.formulado` ("El proyecto se formuló con este indicador",
+migracion regalias 0034). A veces se ve que el proyecto cumple otros indicadores que no quedaron en su formulacion
+oficial: se agregan con No, para que quede claro que no son parte oficial del proyecto. Los que ya estaban son los de
+la formulacion (decision del usuario): la migracion los deja en Si.
+
+- Pestana Fisica: columna "Formulado" (Sí / No) junto a Acumula, sin valor al agregar un indicador; obligatoria al
+  guardar ("Indique si el proyecto se formuló con este indicador."). Una pestana abierta desde antes, sin la casilla,
+  conserva lo guardado. Los errores de cada fila salen en una lista (`notas`).
+- Reportes de indicadores y de seguimiento fisico: "Indicador de la Formulación" (Sí / No), despues de Indicador
+  Principal y de Tipo de Indicador.
+- Vistas: la misma columna en las de los dos reportes; INDICADORES NO FORMULADOS (codigo - nombre, uno por linea)
+  despues de CÓDIGO META PDD en las tres de la matriz; "Formulado" o "No formulado" en cada linea de Indicadores de
+  `reportes.regalias_proyectos_indicadores`. En la sqlite local, con un indicador marcado No, las vistas de los
+  reportes y la de proyectos dieron lo mismo que el aplicativo.
+- Admin de indicadores programados: la columna y su filtro.
+- Al desplegar: la migracion solo agrega la columna; las seis vistas se recrean despues.

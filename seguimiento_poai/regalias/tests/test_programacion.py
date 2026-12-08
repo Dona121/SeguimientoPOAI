@@ -68,12 +68,12 @@ class Base(TestCase):
 
     def guardar_fisica(self, valores, vigencia=2026, metas=None):
         """valores: {indicador: texto} de la vigencia. metas: {indicador: (acumula, meta total)}; si no se
-        dicen, cada indicador acumula y su meta es su valor (una sola vigencia: cuadra)."""
+        dicen, cada indicador acumula y su meta es su valor (una sola vigencia: cuadra). Todos de la formulacion."""
         metas = metas if metas is not None else {i: ("1", texto) for i, texto in valores.items()}
         datos = {"panel": "fisica", "vigencias": [vigencia], "indicadores": [i.pk for i in valores]}
         datos.update({f"v-{vigencia}-{i.pk}": texto for i, texto in valores.items()})
         for i, (acumula, meta) in metas.items():
-            datos.update({f"acumula-{i.pk}": acumula, f"meta-{i.pk}": meta})
+            datos.update({f"acumula-{i.pk}": acumula, f"formulado-{i.pk}": "1", f"meta-{i.pk}": meta})
         return self.client.post(self.url("pf_guardar"), datos)
 
 
@@ -199,18 +199,22 @@ class MetaTotalYAcumulacion(Base):
     usuario, 4/12/2026): la suma si acumula; si no, el maximo o el promedio. Desde el 7/12/2026 no se exige al
     guardar: lo revisa el boton Verificar, sin guardar (proyectos viejos sin el dato exacto de vigencias pasadas)."""
 
-    def datos(self, indicador, valores, acumula, meta, meta_pdd=None):
+    def datos(self, indicador, valores, acumula, meta, meta_pdd=None, formulado="1"):
+        """formulado: "1", "0", "" o None (sin la casilla, como una pestana abierta desde antes de la columna)."""
         datos = {"panel": "fisica", "indicadores": [indicador.pk], "vigencias": list(valores),
                  f"acumula-{indicador.pk}": acumula, f"meta-{indicador.pk}": meta}
+        if formulado is not None:
+            datos[f"formulado-{indicador.pk}"] = formulado
         if meta_pdd is not None:
             datos[f"meta_pdd-{indicador.pk}"] = meta_pdd
         for v, texto in valores.items():
             datos[f"v-{v}-{indicador.pk}"] = texto
         return datos
 
-    def guardar_varias(self, indicador, valores, acumula, meta, meta_pdd=None):
+    def guardar_varias(self, indicador, valores, acumula, meta, meta_pdd=None, formulado="1"):
         """valores: {vigencia: texto} del indicador. meta_pdd: el id de la meta del plan elegida."""
-        return self.client.post(self.url("pf_guardar"), self.datos(indicador, valores, acumula, meta, meta_pdd))
+        return self.client.post(self.url("pf_guardar"),
+                                self.datos(indicador, valores, acumula, meta, meta_pdd, formulado))
 
     def verificar(self, indicador, valores, acumula, meta):
         """El boton Verificar: la pestana otra vez con lo digitado y el cuadre revisado, sin guardar."""
@@ -284,6 +288,43 @@ class MetaTotalYAcumulacion(Base):
                             "Escriba la meta total del indicador.")
         self.assertContains(self.guardar_varias(self.km, {2026: "5"}, "1", "abc"), "tiene que ser un número")
         self.assertFalse(ProgramacionIndicadorRegalias.objects.exists())
+
+    def test_al_agregar_un_indicador_se_dice_si_el_proyecto_se_formulo_con_el(self):
+        """Pedido del usuario (8/12/2026): No para los que se agregan porque el proyecto tambien los cumple sin estar
+        en su formulacion oficial. Obligatorio al guardar, como Acumula, y sin valor por omision en la pestana."""
+        matriz = self.client.get(self.url("pf_matriz"), {"panel": "fisica", "indicadores": [self.km.pk],
+                                                         "vigencias": [2026]})
+        self.assertContains(matriz, '<th title="El proyecto se formuló con este indicador">Formulado</th>')
+        self.assertContains(matriz, f'name="formulado-{self.km.pk}"')
+        self.assertEqual(matriz.context["m"]["metas"][0]["formulado"], "")       # nada elegido
+        respuesta = self.guardar_varias(self.km, {2026: "5"}, "1", "5", formulado="")
+        self.assertContains(respuesta, "Indique si el proyecto se formuló con este indicador.")
+        self.assertContains(respuesta, "1 casilla con error (en rojo). No se guardó nada.")
+        self.assertFalse(ProgramacionIndicadorRegalias.objects.exists())
+        # Agregado aparte: No; queda y la pestana lo muestra
+        self.assertContains(self.guardar_varias(self.km, {2026: "5"}, "1", "5", formulado="0"), "Guardado:")
+        self.assertFalse(self.programado(self.km).formulado)
+        pestana = self.client.get(self.url("programacion"), {"panel": "fisica"})
+        self.assertEqual(pestana.context["m"]["metas"][0]["formulado"], "0")
+        self.assertFalse(pestana.context["m"]["pendiente"])
+        # Se puede corregir
+        self.assertContains(self.guardar_varias(self.km, {2026: "5"}, "1", "5", formulado="1"), "1 cambiados")
+        self.assertTrue(self.programado(self.km).formulado)
+
+    def test_sin_la_casilla_de_formulado_se_conserva_lo_guardado(self):
+        """Una pestana abierta desde antes de la columna no trae la casilla: no cambia lo guardado; pero un
+        indicador nuevo sin ella no se guarda."""
+        self.guardar_varias(self.km, {2026: "5"}, "1", "5", formulado="0")
+        self.assertContains(self.guardar_varias(self.km, {2026: "6"}, "1", "6", formulado=None), "Guardado:")
+        self.assertEqual((self.programado(self.km).meta_total, self.programado(self.km).formulado), (Decimal(6), False))
+        respuesta = self.guardar_varias(self.puentes, {2026: "1"}, "1", "1", formulado=None)
+        self.assertContains(respuesta, "Indique si el proyecto se formuló con este indicador.")
+
+    def test_los_indicadores_que_ya_estaban_quedan_como_de_la_formulacion(self):
+        """Decision del usuario (8/12/2026): los programados en produccion son los de la formulacion oficial; la
+        migracion los deja en True (el valor por omision del campo)."""
+        programado = self.proy.indicadores_programados.create(indicador=self.km, acumula=True, meta_total=5)
+        self.assertTrue(programado.formulado)
 
     def test_primero_el_indicador_y_su_meta_y_despues_las_vigencias(self):
         """Como en las plataformas del gobierno (4/12/2026): el indicador con su meta se guarda sin vigencias
@@ -441,8 +482,10 @@ class MetaTotalYAcumulacion(Base):
         """Revision de codigo (7/12/2026): ya con el proyecto bloqueado se revisa otra vez; si un seguimiento
         guardo un avance sobre el indicador que se quito, no se guarda nada y vuelve a la tabla."""
         datos = {"panel": "fisica", "indicadores": [self.km.pk, self.puentes.pk], "vigencias": [2026],
-                 f"acumula-{self.km.pk}": "1", f"meta-{self.km.pk}": "6", f"v-2026-{self.km.pk}": "6",
-                 f"acumula-{self.puentes.pk}": "1", f"meta-{self.puentes.pk}": "2", f"v-2026-{self.puentes.pk}": "2"}
+                 f"acumula-{self.km.pk}": "1", f"formulado-{self.km.pk}": "1",
+                 f"meta-{self.km.pk}": "6", f"v-2026-{self.km.pk}": "6",
+                 f"acumula-{self.puentes.pk}": "1", f"formulado-{self.puentes.pk}": "1",
+                 f"meta-{self.puentes.pk}": "2", f"v-2026-{self.puentes.pk}": "2"}
         self.client.post(self.url("pf_guardar"), datos)
         real = programacion._quitados_con_avances
 
@@ -469,8 +512,10 @@ class MetaTotalYAcumulacion(Base):
     def test_un_indicador_con_avances_no_se_quita(self):
         """Decision del usuario (7/12/2026): el avance va contra el indicador programado del proyecto."""
         datos = {"panel": "fisica", "indicadores": [self.km.pk, self.puentes.pk], "vigencias": [2026],
-                 f"acumula-{self.km.pk}": "1", f"meta-{self.km.pk}": "6", f"v-2026-{self.km.pk}": "6",
-                 f"acumula-{self.puentes.pk}": "1", f"meta-{self.puentes.pk}": "2", f"v-2026-{self.puentes.pk}": "2"}
+                 f"acumula-{self.km.pk}": "1", f"formulado-{self.km.pk}": "1",
+                 f"meta-{self.km.pk}": "6", f"v-2026-{self.km.pk}": "6",
+                 f"acumula-{self.puentes.pk}": "1", f"formulado-{self.puentes.pk}": "1",
+                 f"meta-{self.puentes.pk}": "2", f"v-2026-{self.puentes.pk}": "2"}
         self.client.post(self.url("pf_guardar"), datos)
         self.avance_en(self.km, 2026)
         respuesta = self.client.get(self.url("programacion"), {"panel": "fisica"})

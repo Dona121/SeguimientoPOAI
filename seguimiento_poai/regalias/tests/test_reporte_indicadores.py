@@ -20,7 +20,8 @@ from .test_seguimiento_fisico import ConElRol, programar
 
 URL = reverse("admin:siifweb_proyecto_reporte_regalias_indicadores")
 ENCABEZADOS = ["BPIN", "Nombre del Proyecto", "Entidad o Secretaría", "Entidad Ejecutora", "Código Producto",
-               "Producto", "Código Indicador", "Indicador", "Indicador Principal", "Tipo de Acumulación", "Código Meta PDD",
+               "Producto", "Código Indicador", "Indicador", "Indicador Principal", "Indicador de la Formulación",
+               "Tipo de Acumulación", "Código Meta PDD",
                "Meta Total del Indicador"]
 
 
@@ -56,6 +57,13 @@ class ElReporte(ConElRol):
             ("2025000050001", "2402114", "2402114", "Sí", "Acumulativo", 28),
             ("2025000050002", "2402114", "2402114", "Sí", "Acumulativo", 10),
         ])
+
+    def test_si_el_proyecto_se_formulo_con_el_indicador(self):
+        """Pedido del usuario (8/12/2026): Sí para los de la formulacion; No para los que se agregaron aparte."""
+        ProgramacionIndicadorRegalias.objects.filter(proyecto=self.proyecto, indicador=self.puente).update(formulado=False)
+        formulados = {(f["BPIN"], f["Código Indicador"]): f["Indicador de la Formulación"] for f in self.filas()}
+        self.assertEqual(formulados, {("2025000050001", "2402041"): "No", ("2025000050001", "2402114"): "Sí",
+                                      ("2025000050002", "2402114"): "Sí"})
 
     def test_el_codigo_de_la_meta_pdd_del_indicador(self):
         """Pedido del usuario (7/12/2026): la meta del plan que el equipo eligio; vacio si aun no se homologa."""

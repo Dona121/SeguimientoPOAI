@@ -22,6 +22,10 @@ Lo propio de regalias:
 - Cada indicador lleva la meta del plan de desarrollo a la que aporta (pedido del usuario, 7/12/2026): la elige el
   equipo, a mano, en la misma ventana con buscador de agregar un indicador (tipo=meta_pdd&indicador=<id>). Es
   opcional y nada la asigna ni la sugiere (tampoco por el indicador MGA).
+- Cada indicador dice si el proyecto se formulo con el (pedido del usuario, 8/12/2026): Si o No, obligatorio al
+  guardar como Acumula. No es para los que se agregan porque el proyecto tambien los cumple sin estar en su
+  formulacion oficial. Un indicador ya guardado conserva lo suyo si su casilla no llega (pestana abierta desde
+  antes de la columna); uno nuevo sin casilla no se guarda.
 - Un indicador con avances en el seguimiento fisico no se quita del listado (decision del usuario, 7/12/2026:
   el avance va contra el indicador programado). La pestana no le muestra el boton de quitar y Guardar no
   guarda si llega sin el. Sus vigencias si se cambian o se quitan libremente.
@@ -29,8 +33,8 @@ Lo propio de regalias:
 En el estado de la pestana fisica, la clave INDICADORES (0, que no es una vigencia) es el bloque de
 indicadores del proyecto; las demas claves son las vigencias. La ventana de agregar un indicador va con
 en=0. En la pagina viajan los campos ocultos "indicadores" y "vigencias", y las casillas acumula-<indicador>
-("1" o "0"), meta-<indicador> y v-<vigencia>-<indicador>; en los digitados, ("acumula", indicador),
-("meta", indicador) y (vigencia, indicador).
+y formulado-<indicador> ("1" o "0"), meta-<indicador> y v-<vigencia>-<indicador>; en los digitados,
+("acumula", indicador), ("formulado", indicador), ("meta", indicador) y (vigencia, indicador).
 """
 from django.db import transaction
 from django.db.models import Q
@@ -53,7 +57,7 @@ FUENTES_PRIMERO = Fuente.Tipo.REGALIAS
 VERIFICAR_FISICA = True     # la pestana fisica tiene el boton Verificar (siifweb.programacion_admin.pf_matriz)
 INDICADORES = 0
 QUITAR = "quitar"      # la clave del error de un indicador con avances que se quito
-ACUMULA = {"1": True, "0": False}
+ACUMULA = {"1": True, "0": False}     # tambien para formulado: Si o No
 
 
 def opciones(tipo, texto="", excluir=(), pagina=1, marcados=()):
@@ -106,11 +110,12 @@ def estado_de(datos, fisica=False):
 
 
 def digitados_de(datos):
-    """Las casillas de siempre y, en la fisica, la meta total, si acumula y la meta PDD de cada indicador."""
+    """Las casillas de siempre y, en la fisica, la meta total, si acumula, si se formulo con el y la meta PDD de
+    cada indicador."""
     digitados = _digitados_de(datos)
     for clave in datos:
         partes = clave.split("-")
-        if len(partes) == 2 and partes[0] in ("meta", "acumula", "meta_pdd") and partes[1].isdecimal():
+        if len(partes) == 2 and partes[0] in ("meta", "acumula", "formulado", "meta_pdd") and partes[1].isdecimal():
             digitados[(partes[0], int(partes[1]))] = datos.get(clave, "")
     return digitados
 
@@ -212,6 +217,10 @@ def _texto_acumula(programado):
     return "" if programado is None else ("1" if programado.acumula else "0")
 
 
+def _texto_formulado(programado):
+    return "" if programado is None else ("1" if programado.formulado else "0")
+
+
 # ---------------------------------------------------------------------------
 # La pestana fisica
 # ---------------------------------------------------------------------------
@@ -257,6 +266,7 @@ def matriz_fisica(proyecto, estado=None, digitados=None, errores=None, verificar
         guardado = programados.get(i.pk)
         texto_meta = digitados.get(("meta", i.pk), en_casilla(guardado.meta_total) if guardado else "")
         texto_acumula = digitados.get(("acumula", i.pk), _texto_acumula(guardado))
+        texto_formulado = digitados.get(("formulado", i.pk), _texto_formulado(guardado))
         texto_pdd = textos_pdd[i.pk]
         acumula, meta = ACUMULA.get(texto_acumula), leer_o_none(texto_meta)
         con_valores = any(por_indicador[i.pk])
@@ -269,7 +279,10 @@ def matriz_fisica(proyecto, estado=None, digitados=None, errores=None, verificar
             "descuadre": _descuadre(acumula, meta, cuadres, con_valores) if verificar else "",
             "cambio_meta": meta is None or meta != (guardado.meta_total if guardado else CERO),
             "cambio_acumula": texto_acumula != _texto_acumula(guardado),
+            "formulado": texto_formulado, "nombre_formulado": f"formulado-{i.pk}",
+            "cambio_formulado": texto_formulado != _texto_formulado(guardado),
             "error_meta": errores.get(("meta", i.pk), ""), "error_acumula": errores.get(("acumula", i.pk), ""),
+            "error_formulado": errores.get(("formulado", i.pk), ""),
             "con_avances": i.pk in con_avances,
             # La meta PDD viaja en un campo oculto; se elige en la ventana de elegir y se quita con la x
             "nombre_meta_pdd": f"meta_pdd-{i.pk}", "meta_pdd": texto_pdd,
@@ -277,11 +290,16 @@ def matriz_fisica(proyecto, estado=None, digitados=None, errores=None, verificar
             "cambio_meta_pdd": texto_pdd != _texto_meta_pdd(guardado),
             "error_meta_pdd": errores.get(("meta_pdd", i.pk), ""),
         })
+        fila = metas[-1]
+        # Los errores de la fila, en el orden de las columnas, debajo del indicador
+        fila["notas"] = [e for e in (fila["error_acumula"], fila["error_formulado"], fila["error_meta"],
+                                     fila["error_meta_pdd"]) if e]
 
     por_borrar = (len([c for c in guardados if c not in visibles])
                   + len([i for i in programados if i not in por_indicador]))
     pendiente = (bool(por_borrar) or any(f["cambio"] for b in bloques for f in b["filas"])
-                 or any(m["cambio_meta"] or m["cambio_acumula"] or m["cambio_meta_pdd"] for m in metas))
+                 or any(m["cambio_meta"] or m["cambio_acumula"] or m["cambio_formulado"] or m["cambio_meta_pdd"]
+                        for m in metas))
     # Los indicadores que se quitaron y tienen avances, y la meta PDD (un campo oculto): no son casillas en rojo
     # sino avisos aparte
     no_se_quitan = [texto for clave, texto in errores.items() if clave[0] == QUITAR]
@@ -307,7 +325,7 @@ def guardar_fisica(proyecto, estado, digitados):
     ({casilla: error}, mensaje). Con algun error no cambia nada:
 
     - una casilla que no es un numero valido (como en SIIFWEB);
-    - un indicador sin Acumula o sin meta total.
+    - un indicador sin Acumula, sin meta total o sin decir si el proyecto se formulo con el.
 
     Que las vigencias cuadren con la meta total ya no se exige (7/12/2026): lo revisa el boton Verificar.
 
@@ -316,10 +334,12 @@ def guardar_fisica(proyecto, estado, digitados):
     no se guarda nada y el indicador vuelve a la tabla (7/12/2026).
 
     La meta PDD: una activa o la que ya tenia. Si no llega su casilla (una pestana abierta desde antes de que
-    existiera), se conserva la guardada; solo la casilla vacia la quita."""
+    existiera), se conserva la guardada; solo la casilla vacia la quita. Lo mismo con formulado: sin su casilla se
+    conserva el guardado (un indicador nuevo sin ella no se guarda)."""
     indicadores = list(IndicadorCatalogo.objects.filter(pk__in=indicadores_de(estado)).values_list("pk", flat=True))
     errores, nuevos = {}, {}
     guardadas = dict(proyecto.indicadores_programados.values_list("indicador_id", "meta_pdd_id"))
+    formulados = dict(proyecto.indicadores_programados.values_list("indicador_id", "formulado"))
     elegidas = {i: ((digitados.get(("meta_pdd", i)) or "").strip() if ("meta_pdd", i) in digitados
                     else str(guardadas.get(i) or "")) for i in indicadores}
     activas = set(MetaIndicador.objects.filter(pk__in={_id(t) for t in elegidas.values()} - {None}, estado=True)
@@ -342,6 +362,10 @@ def guardar_fisica(proyecto, estado, digitados):
         acumula = ACUMULA.get(digitados.get(("acumula", i), ""))
         if acumula is None:
             errores[("acumula", i)] = "Indique si el indicador acumula."
+        formulado = (ACUMULA.get(digitados[("formulado", i)]) if ("formulado", i) in digitados
+                     else formulados.get(i))
+        if formulado is None:
+            errores[("formulado", i)] = "Indique si el proyecto se formuló con este indicador."
         try:
             meta = leer_valor(digitados.get(("meta", i), ""))
         except ValueError as e:
@@ -349,7 +373,7 @@ def guardar_fisica(proyecto, estado, digitados):
             continue
         if not meta:
             errores[("meta", i)] = "Escriba la meta total del indicador."
-        nuevos[i] = (acumula, meta, valores, meta_pdd)
+        nuevos[i] = (acumula, formulado, meta, valores, meta_pdd)
     errores.update(_quitados_con_avances(proyecto, indicadores))
     if errores:
         return _devolver_a_la_tabla(estado, errores), ""
@@ -367,15 +391,17 @@ def guardar_fisica(proyecto, estado, digitados):
             if i not in nuevos:
                 borrados += programado.vigencias.count() or 1
                 programado.delete()
-        for i, (acumula, meta, valores, meta_pdd) in nuevos.items():
+        for i, (acumula, formulado, meta, valores, meta_pdd) in nuevos.items():
             programado = existentes.get(i)
             if programado is None:
                 programado = proyecto.indicadores_programados.create(indicador_id=i, acumula=acumula, meta_total=meta,
-                                                                     meta_pdd_id=meta_pdd)
+                                                                     formulado=formulado, meta_pdd_id=meta_pdd)
                 creados += 0 if valores else 1     # sin vigencias, cuenta el indicador
-            elif (programado.acumula, programado.meta_total, programado.meta_pdd_id) != (acumula, meta, meta_pdd):
-                programado.acumula, programado.meta_total, programado.meta_pdd_id = acumula, meta, meta_pdd
-                programado.save(update_fields=["acumula", "meta_total", "meta_pdd", "fecha_actualizacion"])
+            elif ((programado.acumula, programado.formulado, programado.meta_total, programado.meta_pdd_id)
+                  != (acumula, formulado, meta, meta_pdd)):
+                programado.acumula, programado.formulado = acumula, formulado
+                programado.meta_total, programado.meta_pdd_id = meta, meta_pdd
+                programado.save(update_fields=["acumula", "formulado", "meta_total", "meta_pdd", "fecha_actualizacion"])
                 cambiados += 1
             c, m, b = _sincronizar_vigencias(programado, valores)
             creados, cambiados, borrados = creados + c, cambiados + m, borrados + b

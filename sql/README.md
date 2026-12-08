@@ -190,7 +190,7 @@ diferencias:
   columna apoyo 2, brecha físico - financiera, calificación de ejecución y, en el departamento,
   calificación información a tiempo (en descentralizadas esa se digita y sí va). El equipo las
   pone en Excel con las fórmulas de la matriz.
-- **META PROGRAMADA, AVANCE META y CÓDIGO META PDD** van después de SECTOR. En el departamento
+- **META PROGRAMADA, AVANCE META, CÓDIGO META PDD e INDICADORES NO FORMULADOS** van después de SECTOR. En el departamento
   reemplazan al INDICADOR DE PRODUCTO MGA.
   - META PROGRAMADA: la programación física, una línea por vigencia e indicador, por ejemplo
     `2022 - 240204100 - Vía terciaria mejorada - 39.96`.
@@ -201,6 +201,9 @@ diferencias:
   - CÓDIGO META PDD (desde el 7/12/2026): los códigos de las metas del plan de desarrollo que el
     equipo eligió para los indicadores del proyecto, uno por línea y sin repetir, por ejemplo
     `MT047`. Vacía si ningún indicador tiene meta PDD.
+  - INDICADORES NO FORMULADOS (desde el 8/12/2026): los indicadores del proyecto con los que no se
+    formuló, que se agregaron porque el proyecto también los cumple, uno por línea, por ejemplo
+    `240204400 - Placa huella construida`. Vacía si todos son de la formulación.
 - "DIAS DESDE LA FECHA DE SUSCRIPCIÓN HASTA LA FECHA DEL ACTA DE INICIO" se llama
   "DIAS DESDE LA SUSCRIPCIÓN HASTA LA FECHA DEL ACTA DE INICIO": el nombre de la matriz pasa de
   63 bytes.
@@ -233,7 +236,7 @@ ejecutora, clasificación, estado, avance físico y financiero, y lo físico en 
 | columna | una línea por | ejemplo |
 |---|---|---|
 | Productos | producto, sin repetir | `2402041: Vía terciaria mejorada` |
-| Indicadores | indicador del listado | `240204100: Vía terciaria mejorada - Meta PDD: MT047 (240204100: Vía terciaria mejorada) - Principal - Acumulativo - Meta total: 20` |
+| Indicadores | indicador del listado | `240204100: Vía terciaria mejorada - Meta PDD: MT047 (240204100: Vía terciaria mejorada) - Principal - Formulado - Acumulativo - Meta total: 20` |
 | Programación de los Indicadores | indicador y vigencia | `240204100 - 2025: 8` |
 | Avance de los Indicadores | avance reportado | `240204100 - 2026 - Marzo (programada 2025): 3` |
 
@@ -299,3 +302,9 @@ Agregar tablas o columnas nuevas no afecta la vista.
 - **7/12/2026:** vistas nuevas `reportes.regalias_indicadores` y `reportes.regalias_seguimiento_fisico`,
   los dos reportes de regalías de la página Reportes, y `reportes.regalias_proyectos_indicadores`, una
   fila por proyecto con sus indicadores.
+- **8/12/2026:** si el proyecto se formuló con cada indicador (`regalias_programacionindicadorregalias.formulado`,
+  migración 0034; los que había quedan en Sí). "Indicador de la Formulación" (Sí / No) en las vistas de
+  los dos reportes, INDICADORES NO FORMULADOS en las tres de la matriz (después de CÓDIGO META PDD) y
+  "Formulado" o "No formulado" en cada línea de Indicadores de `reportes.regalias_proyectos_indicadores`.
+  La migración solo agrega la columna: las vistas se recrean después de desplegar (las seis, borrar y
+  crear, con el grant), no antes.

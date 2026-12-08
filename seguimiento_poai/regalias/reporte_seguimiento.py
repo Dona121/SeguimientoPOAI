@@ -5,7 +5,8 @@ que se reporto sobre esa programacion: vigencia y mes del reporte y el valor rep
 (pedido del usuario) trae el tipo de acumulacion del indicador programado: Acumulativo o No acumulativo. Un indicador
 programado sin reportes sale una vez, con el reporte vacio. Un avance cuyo indicador ya no esta programado
 en su vigencia programada tambien sale, con la meta vacia, para que no se pierda. Desde el 7/12/2026 el avance
-va contra el indicador programado del proyecto: su tipo de acumulacion sale de ahi.
+va contra el indicador programado del proyecto: su tipo de acumulacion sale de ahi. Desde el 8/12/2026 (pedido del
+usuario) dice si el proyecto se formulo con el indicador (Indicador de la Formulación: Sí o No).
 
 Sale como los otros reportes: Tabla de Excel sin formato propio (siifweb.reportes.a_excel).
 """
@@ -32,6 +33,8 @@ COLUMNAS = [
     ("indicador",           "Indicador",             "texto",  G),
     ("umi",                 "UMI",                   "texto",  G),
     ("tipo_indicador",      "Tipo de Indicador",     "texto",  G),
+    # Si el proyecto se formulo con el indicador o se agrego aparte (pedido del usuario, 8/12/2026)
+    ("formulado",           "Indicador de la Formulación", "texto", G),
     ("tipo_acumulacion",    "Tipo de Acumulación",   "texto",  G),
     # La meta del plan de desarrollo que el equipo eligio para el indicador (pedido del usuario, 7/12/2026)
     ("codigo_meta_pdd",     "Código Meta PDD",       "texto",  G),
@@ -45,6 +48,7 @@ COLUMNAS = [
 ]
 ANCHOS = {"nombre_proyecto": 60, "producto": 50, "indicador": 50}
 ACUMULACION = {True: "Acumulativo", False: "No acumulativo"}
+FORMULADO = {True: "Sí", False: "No"}
 
 # Cada hoja de la matriz es un permiso aparte: el reporte trae solo las que el usuario ve
 HOJAS = (ProyectoDepartamento, ProyectoDescentralizada, ProyectoMunicipio)
@@ -137,6 +141,7 @@ def construir(clasificaciones, vigencias=None, bpines=None, nombre=None, entidad
     filas = []
     for p in programadas:
         base = {**datos_del_proyecto(p.proyecto), **_datos_del_indicador(p.indicador),
+                "formulado": FORMULADO[p.indicador_programado.formulado],
                 "tipo_acumulacion": ACUMULACION[p.indicador_programado.acumula],
                 "codigo_meta_pdd": codigo_meta_pdd(p.indicador_programado),
                 "vigencia_programada": p.vigencia, "meta_vigencia": p.valor}
@@ -147,6 +152,7 @@ def construir(clasificaciones, vigencias=None, bpines=None, nombre=None, entidad
         for a in lista:
             s = a.seguimiento
             filas.append({**datos_del_proyecto(s.proyecto), **_datos_del_indicador(a.indicador),
+                          "formulado": FORMULADO[a.indicador_programado.formulado],
                           "tipo_acumulacion": ACUMULACION[a.indicador_programado.acumula],
                           "codigo_meta_pdd": codigo_meta_pdd(a.indicador_programado),
                           "vigencia_programada": s.vigencia_programada, "meta_vigencia": None,

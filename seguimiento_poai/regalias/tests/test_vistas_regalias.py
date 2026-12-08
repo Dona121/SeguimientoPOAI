@@ -30,7 +30,7 @@ def columnas_esperadas(columnas, departamento, con_formulas=True):
             continue
         salida.append(DIAS_CORTO if columna == excel.DIAS[2] else columna)
         if columna == "SECTOR":
-            salida += ["META PROGRAMADA", "AVANCE META", "CÓDIGO META PDD"]
+            salida += ["META PROGRAMADA", "AVANCE META", "CÓDIGO META PDD", "INDICADORES NO FORMULADOS"]
     return salida
 
 
@@ -127,7 +127,8 @@ class LaVistaDeProyectosEIndicadores(SimpleTestCase):
         clasificaciones = (ClasificacionRegalias.DEPARTAMENTO, ClasificacionRegalias.DESCENTRALIZADA,
                            ClasificacionRegalias.MUNICIPIO)
         self.assertIn("rcl.codigo in (%s)" % ", ".join(f"'{c}'" for c in clasificaciones), texto)
-        for texto_fijo in [*reporte_seguimiento.ACUMULACION.values(), "Principal", "Secundario"]:
+        for texto_fijo in [*reporte_seguimiento.ACUMULACION.values(), "Principal", "Secundario", "Formulado",
+                           "No formulado"]:
             self.assertIn(f"'{texto_fijo}'", texto)
         for numero, mes in enumerate((m.label for m in Mes), start=1):
             self.assertIn(f"when {numero} then '{mes}'", texto)

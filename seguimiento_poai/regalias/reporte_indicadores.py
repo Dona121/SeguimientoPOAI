@@ -3,7 +3,8 @@
 Una fila por indicador programado de cada proyecto de regalias: el proyecto, su entidad o secretaria y su
 entidad ejecutora (en columnas aparte desde el 6/12/2026, pedido del usuario; antes una sola, Responsable, con
 la ejecutora cuando faltaba la secretaria), el producto, el indicador, el tipo de acumulacion y la meta total. Desde el 5/12/2026 (pedido del usuario) dice si el indicador es el principal del producto (Si) o
-uno secundario (No).
+uno secundario (No). Desde el 8/12/2026 (pedido del usuario), si el proyecto se formulo con el indicador o se agrego
+aparte (Indicador de la Formulación: Sí o No).
 
 Desde el 6/12/2026 salen todos los proyectos (pedido del usuario: le sirve para revisar cuales no tienen
 indicadores). El que no tiene indicadores programados sale en una fila con los datos del proyecto y las
@@ -18,7 +19,7 @@ from django.utils.functional import cached_property
 from siifweb import registro_reportes
 
 from .models import ProgramacionIndicadorRegalias, ProyectoRegalias
-from .reporte_seguimiento import (ACUMULACION, clasificaciones_visibles, codigo_meta_pdd, datos_del_proyecto,
+from .reporte_seguimiento import (ACUMULACION, FORMULADO, clasificaciones_visibles, codigo_meta_pdd, datos_del_proyecto,
                                   opciones_de_clasificacion, responsables)
 
 G = "Indicadores"
@@ -32,6 +33,7 @@ COLUMNAS = [
     ("codigo_indicador", "Código Indicador",         "texto",  G),
     ("indicador",        "Indicador",                "texto",  G),
     ("principal",        "Indicador Principal",      "texto",  G),
+    ("formulado",        "Indicador de la Formulación", "texto", G),
     ("tipo_acumulacion", "Tipo de Acumulación",      "texto",  G),
     # La meta del plan de desarrollo que el equipo eligio para el indicador (pedido del usuario, 7/12/2026)
     ("codigo_meta_pdd",  "Código Meta PDD",          "texto",  G),
@@ -72,7 +74,7 @@ def construir(clasificaciones, bpines=None, nombre=None, entidad=None, clasifica
                 **del_proyecto,
                 "codigo_producto": indicador.producto.codigo, "producto": indicador.producto.nombre,
                 "codigo_indicador": indicador.codigo, "indicador": indicador.nombre,
-                "principal": "Sí" if indicador.principal else "No",
+                "principal": "Sí" if indicador.principal else "No", "formulado": FORMULADO[p.formulado],
                 "tipo_acumulacion": ACUMULACION[p.acumula], "codigo_meta_pdd": codigo_meta_pdd(p),
                 "meta_total": p.meta_total,
             })

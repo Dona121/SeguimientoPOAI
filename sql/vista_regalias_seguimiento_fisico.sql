@@ -55,6 +55,7 @@ select
   sun.nombre                                                 as "UMI",
   case when sic.principal then 'Principal' else 'Secundario' end
                                                              as "Tipo de Indicador",
+  case when rpi.formulado then 'Sí' else 'No' end            as "Indicador de la Formulación",
   case when rpi.acumula then 'Acumulativo' else 'No acumulativo' end
                                                              as "Tipo de Acumulación",
   smi.codigo                                                 as "Código Meta PDD",

@@ -13,6 +13,9 @@
 -- - CÓDIGO META PDD (pedido del usuario, 7/12/2026), despues de AVANCE META: los codigos de las metas
 --   del plan de desarrollo que el equipo eligio para los indicadores del proyecto (pestana Fisica), uno
 --   por linea y sin repetir. Vacia si ningun indicador tiene meta PDD.
+-- - INDICADORES NO FORMULADOS (pedido del usuario, 8/12/2026), despues de CÓDIGO META PDD: los indicadores del
+--   proyecto con los que no se formulo (se agregaron porque el proyecto tambien los cumple), codigo - nombre, uno
+--   por linea. Vacia si todos son de la formulacion.
 -- - Proyectos: todos los de municipios, como la matriz.
 -- - En COMENTARIOS va el ultimo comentario, sin la nota 'Datos de la matriz anterior' de la
 --   importacion, como en la matriz.
@@ -55,6 +58,13 @@ metas_pdd as (                               -- los codigos de las metas PDD ele
   join siifweb_metaindicador smi on smi.id = rpi.meta_pdd_id
   group by rpi.proyecto_id
 ),
+no_formulados as (                           -- los indicadores agregados sin ser de la formulacion
+  select rpi.proyecto_id, string_agg(concat(sic.codigo, ' - ', sic.nombre), E'\n' order by sic.codigo) as texto
+  from regalias_programacionindicadorregalias rpi
+  join siifweb_indicadorcatalogo sic on sic.id = rpi.indicador_id
+  where not rpi.formulado
+  group by rpi.proyecto_id
+),
 ultimo_comentario as (                       -- el mas reciente, sin la nota de la importacion
   select distinct on (rcp.proyecto_id) rcp.proyecto_id, nullif(rcp.texto, '') as texto
   from regalias_comentarioproyectoregalias rcp
@@ -77,6 +87,7 @@ select
   mp.texto                                                   as "META PROGRAMADA",
   am.texto                                                   as "AVANCE META",
   mpd.texto                                                  as "CÓDIGO META PDD",
+  nfo.texto                                                  as "INDICADORES NO FORMULADOS",
   nullif(rp.fuentes, '')                                     as "FUENTE",
   re.nombre                                                  as "ESTADO PROYECTO",
   nullif(rp.estado_contrato, '')                             as "ESTADO CONTRATO",
@@ -100,6 +111,7 @@ left join siifweb_sectormga sm on sm.id = rp.sector_id
 left join meta_programada mp on mp.proyecto_id = rp.id
 left join avance_meta am on am.proyecto_id = rp.id
 left join metas_pdd mpd on mpd.proyecto_id = rp.id
+left join no_formulados nfo on nfo.proyecto_id = rp.id
 left join ultimo_comentario uc on uc.proyecto_id = rp.id
 left join municipios mu on mu.proyecto_id = rp.id
 where rcl.codigo = 'municipio'

@@ -811,9 +811,10 @@ class ProgramacionFinancieraRegaliasAdmin(ProgramacionRegaliasAdmin):
 
 @admin.register(ProgramacionIndicadorRegalias)
 class ProgramacionIndicadorRegaliasAdmin(ProgramacionRegaliasAdmin):
-    """El indicador del proyecto con su meta total y si acumula (4/12/2026)."""
-    list_display = ("bpin", "indicador", "acumula", "meta_total")
-    list_filter = ("acumula",)
+    """El indicador del proyecto con su meta total y si acumula (4/12/2026), y si el proyecto se formulo con el
+    (8/12/2026)."""
+    list_display = ("bpin", "indicador", "acumula", "formulado", "meta_total")
+    list_filter = ("acumula", "formulado")
     list_select_related = ("proyecto", "indicador")
 
 

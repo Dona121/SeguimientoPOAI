@@ -18,7 +18,8 @@ from .test_seguimiento_fisico import ConElRol, programar, seguimiento
 URL = reverse("admin:siifweb_proyecto_reporte_regalias_fisico")
 ENCABEZADOS = ["BPIN", "Entidad o Secretaría", "Entidad Ejecutora", "Nombre del Proyecto", "Código Producto",
                "Producto", "UMP",
-               "Código Indicador", "Indicador", "UMI", "Tipo de Indicador", "Tipo de Acumulación", "Código Meta PDD",
+               "Código Indicador", "Indicador", "UMI", "Tipo de Indicador", "Indicador de la Formulación",
+               "Tipo de Acumulación", "Código Meta PDD",
                "Vigencia Programada",
                "Meta Vigencia", "Vigencia Reportada", "Mes Reportado", "Número Mes Reportado", "Avance Ejecutado"]
 
@@ -91,6 +92,15 @@ class ElReporte(ConElRol):
         self.assertEqual({f["Código Meta PDD"] for f in filas if f["Código Indicador"] == "2402041"}, {meta.codigo})
         self.assertTrue(any(f["Vigencia Programada"] == 2025 and f["Código Indicador"] == "2402041" for f in filas))
         self.assertEqual({f["Código Meta PDD"] for f in filas if f["Código Indicador"] == "2402114"}, {None})
+
+    def test_si_el_proyecto_se_formulo_con_el_indicador(self):
+        """Pedido del usuario (8/12/2026): tambien en las filas de avances sin programacion."""
+        ProgramacionIndicadorRegalias.objects.filter(proyecto=self.proyecto, indicador=self.puente).update(formulado=False)
+        seguimiento(self.proyecto, 2026, 5, {self.puente: "1"}, programada=2025)   # puente no esta en 2025
+        filas = [f for f in self.filas() if f["BPIN"] == self.proyecto.bpin]
+        self.assertEqual({f["Indicador de la Formulación"] for f in filas if f["Código Indicador"] == "2402041"}, {"No"})
+        self.assertTrue(any(f["Vigencia Programada"] == 2025 and f["Código Indicador"] == "2402041" for f in filas))
+        self.assertEqual({f["Indicador de la Formulación"] for f in filas if f["Código Indicador"] == "2402114"}, {"Sí"})
 
     def test_un_avance_sin_programacion_no_se_pierde(self):
         seguimiento(self.proyecto, 2026, 5, {self.puente: "1"}, programada=2025)   # puente no esta en 2025

@@ -7,7 +7,9 @@
 -- - Indicadores: uno por linea, con la meta PDD elegida en la pestana Fisica (su codigo y el indicador MGA
 --   de la meta), si es principal, si acumula y la meta total:
 --   "240204100: Vía terciaria mejorada - Meta PDD: MT047 (240204100: Vía terciaria mejorada) - Principal -
---   Acumulativo - Meta total: 20". Sin meta: "Sin meta PDD" en su lugar.
+--   Acumulativo - Meta total: 20". Sin meta: "Sin meta PDD" en su lugar. Desde el 8/12/2026 lleva despues de
+--   Principal o Secundario si el proyecto se formulo con el indicador: "Formulado" o "No formulado" (se agrego
+--   aparte).
 -- - Coincidencia de codigos entre el indicador MGA del proyecto y el indicador MGA de su meta PDD, en cuatro
 --   columnas (pedido del usuario, 7/12/2026): cuantos coinciden y cuales ("240204100: Vía terciaria mejorada -
 --   MT047"), cuantos no coinciden y cuales, con el indicador de la meta ("019905501: Archivos gestionados -
@@ -45,7 +47,7 @@ productos as (                               -- codigo: producto, sin repetir
   group by x.proyecto_id
 ),
 listado as (                                 -- cada indicador con su meta PDD; coincide: 1, 0 o nulo sin meta
-  select rpi.proyecto_id, spc.codigo as producto, sic.codigo, sic.nombre, sic.principal, rpi.acumula,
+  select rpi.proyecto_id, spc.codigo as producto, sic.codigo, sic.nombre, sic.principal, rpi.formulado, rpi.acumula,
          rpi.meta_total, coalesce(nullif(smi.codigo, ''), 'sin código') as meta,
          concat(mga.codigo, ': ', mga.descripcion) as indicador_meta,
          case when smi.id is null then null
@@ -62,6 +64,7 @@ indicadores as (                             -- los indicadores, y cuales coinci
                            case when l.coincide is null then 'Sin meta PDD'
                                 else concat('Meta PDD: ', l.meta, ' (', l.indicador_meta, ')') end,
                            ' - ', case when l.principal then 'Principal' else 'Secundario' end,
+                           ' - ', case when l.formulado then 'Formulado' else 'No formulado' end,
                            ' - ', case when l.acumula then 'Acumulativo' else 'No acumulativo' end,
                            ' - Meta total: ', trim_scale(l.meta_total)), chr(10)
                     order by l.producto, l.codigo) as texto,

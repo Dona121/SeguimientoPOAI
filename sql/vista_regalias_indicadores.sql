@@ -9,6 +9,7 @@
 --   estados, como el reporte. Al final va "Clasificación" (el reporte la tiene como filtro): sirve para
 --   separar las hojas en Excel.
 -- - Codigo Meta PDD: la meta del plan elegida para el indicador en la pestana Fisica (vacio si no tiene).
+-- - Indicador de la Formulación (8/12/2026): Sí si el proyecto se formulo con el indicador; No si se agrego aparte.
 -- - Escrita para que corra igual en Postgres y en sqlite (sin funciones propias de Postgres): asi se
 --   compara con el reporte en la base local.
 --
@@ -30,6 +31,8 @@ select
   sic.nombre                                                 as "Indicador",
   case when rpi.id is null then null when sic.principal then 'Sí' else 'No' end
                                                              as "Indicador Principal",
+  case when rpi.id is null then null when rpi.formulado then 'Sí' else 'No' end
+                                                             as "Indicador de la Formulación",
   case when rpi.id is null then null when rpi.acumula then 'Acumulativo' else 'No acumulativo' end
                                                              as "Tipo de Acumulación",
   smi.codigo                                                 as "Código Meta PDD",
