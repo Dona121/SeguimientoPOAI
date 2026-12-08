@@ -2203,3 +2203,10 @@ con solo los indicadores que tienen los proyectos de la hoja ("240204100 - Vía 
 que tiene alguno. Se ve tambien con un solo indicador (Django lo ocultaba). Los filtros de indicadores y de metas PDD
 solo salen a quien ve la programacion fisica, como la columna "Indicadores y programación": sin ese permiso el filtro
 de indicadores mostraba sus nombres.
+
+## 94. Regalias: "formulado" sin valor por omision (8 de diciembre)
+
+Pedido del usuario: el campo `ProgramacionIndicadorRegalias.formulado` ya no tiene `default=True`; no se puede suponer
+que un indicador nuevo es de la formulacion. La migracion 0034 (aun sin desplegar) sigue dejando en True los que ya
+existen, pero con `preserve_default=False`: el True es solo para esas filas. Crear un indicador programado sin decirlo
+falla en la base; la pestana Fisica ya lo pedia (obligatorio, sin valor al agregar).

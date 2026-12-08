@@ -467,8 +467,8 @@ class ProgramacionIndicadorRegalias(Fechas):
     Desde el 8/12/2026 (pedido del usuario) dice si el proyecto se formulo con el indicador. A veces se ve que el
     proyecto cumple tambien otros indicadores que no quedaron en su formulacion oficial: se agregan con No, para
     que quede claro que no son parte oficial del proyecto. Los que habia al crearse el campo son los de la
-    formulacion (decision del usuario): la migracion los deja en Si. En la pestana Fisica se elige al agregar
-    un indicador; no tiene valor por omision ahi."""
+    formulacion (decision del usuario): la migracion los deja en Si. De ahi en adelante no se supone: el campo no
+    tiene valor por omision y en la pestana Fisica se elige al agregar un indicador."""
     proyecto = models.ForeignKey(ProyectoRegalias, on_delete=models.CASCADE, related_name="indicadores_programados",
                                  verbose_name="Proyecto")
     indicador = models.ForeignKey(IndicadorCatalogo, on_delete=models.PROTECT, related_name="programados_regalias",
@@ -478,7 +478,8 @@ class ProgramacionIndicadorRegalias(Fechas):
     # Opcional mientras se homologa; PROTECT: una meta del plan con indicadores de regalias no se borra
     meta_pdd = models.ForeignKey(MetaIndicador, on_delete=models.PROTECT, null=True, blank=True,
                                  related_name="indicadores_regalias", verbose_name="Meta PDD")
-    formulado = models.BooleanField(default=True, verbose_name="El proyecto se formuló con este indicador")
+    # Sin valor por omision (pedido del usuario, 8/12/2026): de ahora en adelante el equipo dice cual si y cual no
+    formulado = models.BooleanField(verbose_name="El proyecto se formuló con este indicador")
 
     class Meta:
         verbose_name = "Indicador programado de regalías"

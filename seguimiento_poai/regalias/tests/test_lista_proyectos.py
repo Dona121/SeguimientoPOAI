@@ -48,7 +48,7 @@ class LaTabla(TestCase):
         kilometros = UnidadMedida.objects.get_or_create(nombre="Kilómetros")[0]
         via_urbana = IndicadorCatalogo.objects.create(codigo="999990100", producto=producto, nombre="Vía urbana mejorada",
                                                       unidad_medida=kilometros)
-        programado = cls.via.indicadores_programados.create(indicador=via_urbana, acumula=True,
+        programado = cls.via.indicadores_programados.create(indicador=via_urbana, acumula=True, formulado=True,
                                                             meta_total=Decimal("4.0976"))
         # 2027 en cero: sale como las demas (5/12/2026)
         for vigencia, valor in ((2026, "3.0976"), (2025, "1"), (2027, "0")):
@@ -274,7 +274,7 @@ class FiltroDeIndicadores(TestCase):
         cls.a, cls.b, cls.c = (proyecto(f"202500005000{n}", DEPARTAMENTO, estado=en_ejecucion) for n in (1, 2, 3))
         cls.m = proyecto("2025000050009", MUNICIPIO, estado=en_ejecucion)
         for p, indicador in ((cls.a, cls.via), (cls.a, cls.puente), (cls.b, cls.puente), (cls.m, cls.placa)):
-            p.indicadores_programados.create(indicador=indicador, acumula=True, meta_total=Decimal(1))
+            p.indicadores_programados.create(indicador=indicador, acumula=True, formulado=True, meta_total=Decimal(1))
 
     def setUp(self):
         self.client.force_login(self.usuario)
@@ -330,7 +330,8 @@ class FiltroDeMetaPDD(TestCase):
         cls.m = proyecto("2025000050009", MUNICIPIO, estado=en_ejecucion)
         for p, indicador, meta in ((cls.a, via, cls.metas[0]), (cls.a, puente, cls.metas[1]),
                                    (cls.b, via, cls.metas[1]), (cls.c, via, None), (cls.m, via, cls.metas[2])):
-            p.indicadores_programados.create(indicador=indicador, acumula=True, meta_total=Decimal(1), meta_pdd=meta)
+            p.indicadores_programados.create(indicador=indicador, acumula=True, formulado=True, meta_total=Decimal(1),
+                                             meta_pdd=meta)
 
     def setUp(self):
         self.client.force_login(self.usuario)

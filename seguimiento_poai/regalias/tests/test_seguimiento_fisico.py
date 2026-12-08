@@ -60,7 +60,7 @@ def programar(p, vigencia, ind, meta, acumula=True):
     """Programa el indicador en la vigencia (desde el 4/12/2026, por su indicador programado). La meta total
     queda cuadrada con las vigencias: la suma si acumula, el maximo si no."""
     programado, _ = ProgramacionIndicadorRegalias.objects.get_or_create(
-        proyecto=p, indicador=ind, defaults={"acumula": acumula, "meta_total": Decimal(meta)})
+        proyecto=p, indicador=ind, defaults={"acumula": acumula, "formulado": True, "meta_total": Decimal(meta)})
     ProgramacionFisicaRegalias.objects.update_or_create(indicador_programado=programado, vigencia=vigencia,
                                                         defaults={"valor": Decimal(meta)})
     cuadres = programado.cuadres(programado.acumula, programado.vigencias.values_list("valor", flat=True))
@@ -253,7 +253,7 @@ class Agregar(ConElRol):
         """En el listado del proyecto pero por programar: sale con "Sin vigencias programadas"."""
         andenes = indicador("2402120", "Andén construido", "Metros cuadrados")
         ProgramacionIndicadorRegalias.objects.create(proyecto=self.proyecto, indicador=andenes, acumula=True,
-                                                     meta_total=Decimal(5))
+                                                     formulado=True, meta_total=Decimal(5))
         respuesta = self.client.get(url(self.proyecto))
         self.assertIn(("2402120", "Sin vigencias programadas"),
                       [(f["indicador"].codigo, f["metas"]) for f in respuesta.context["nuevo"].indicadores()])

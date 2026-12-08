@@ -320,11 +320,16 @@ class MetaTotalYAcumulacion(Base):
         respuesta = self.guardar_varias(self.puentes, {2026: "1"}, "1", "1", formulado=None)
         self.assertContains(respuesta, "Indique si el proyecto se formuló con este indicador.")
 
-    def test_los_indicadores_que_ya_estaban_quedan_como_de_la_formulacion(self):
-        """Decision del usuario (8/12/2026): los programados en produccion son los de la formulacion oficial; la
-        migracion los deja en True (el valor por omision del campo)."""
-        programado = self.proy.indicadores_programados.create(indicador=self.km, acumula=True, meta_total=5)
-        self.assertTrue(programado.formulado)
+    def test_los_que_ya_estaban_quedan_en_si_y_de_ahi_en_adelante_no_se_supone(self):
+        """Decision del usuario (8/12/2026): los programados en produccion son los de la formulacion oficial y la
+        migracion los deja en True; pero el campo no tiene valor por omision: cada indicador nuevo dice si o no."""
+        from django.db import IntegrityError, transaction
+        migracion = import_module("regalias.migrations.0034_indicador_programado_formulado").Migration
+        agregar = migracion.operations[0]
+        self.assertEqual((agregar.name, agregar.field.default, agregar.preserve_default), ("formulado", True, False))
+        self.assertFalse(ProgramacionIndicadorRegalias._meta.get_field("formulado").has_default())
+        with transaction.atomic(), self.assertRaises(IntegrityError):
+            self.proy.indicadores_programados.create(indicador=self.km, acumula=True, meta_total=5)
 
     def test_primero_el_indicador_y_su_meta_y_despues_las_vigencias(self):
         """Como en las plataformas del gobierno (4/12/2026): el indicador con su meta se guarda sin vigencias
@@ -618,17 +623,17 @@ class EnLaBaseDeDatos(TestCase):
         """El valor de una vigencia puede ser cero desde el 5/12/2026 (0029): marca que no se programo."""
         from django.db import IntegrityError, transaction
         with transaction.atomic(), self.assertRaises(IntegrityError):
-            self.proy.indicadores_programados.create(indicador=self.km, acumula=True, meta_total=0)
-        p = self.proy.indicadores_programados.create(indicador=self.km, acumula=True, meta_total=5)
+            self.proy.indicadores_programados.create(indicador=self.km, acumula=True, formulado=True, meta_total=0)
+        p = self.proy.indicadores_programados.create(indicador=self.km, acumula=True, formulado=True, meta_total=5)
         with transaction.atomic(), self.assertRaises(IntegrityError):
             p.vigencias.create(vigencia=2026, valor=-1)
         p.vigencias.create(vigencia=2026, valor=0)
 
     def test_sin_repetir_indicador_ni_vigencia(self):
         from django.db import IntegrityError, transaction
-        p = self.proy.indicadores_programados.create(indicador=self.km, acumula=True, meta_total=5)
+        p = self.proy.indicadores_programados.create(indicador=self.km, acumula=True, formulado=True, meta_total=5)
         with transaction.atomic(), self.assertRaises(IntegrityError):
-            self.proy.indicadores_programados.create(indicador=self.km, acumula=False, meta_total=5)
+            self.proy.indicadores_programados.create(indicador=self.km, acumula=False, formulado=True, meta_total=5)
         p.vigencias.create(vigencia=2026, valor=5)
         with transaction.atomic(), self.assertRaises(IntegrityError):
             p.vigencias.create(vigencia=2026, valor=1)
