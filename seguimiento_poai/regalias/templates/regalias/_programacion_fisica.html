@@ -45,7 +45,7 @@ siifweb/programacion_admin.py. La de SIIFWEB es siifweb/_programacion_fisica.htm
         <thead>
           <tr><th>Indicador</th><th>Producto</th><th>Unidad de medida</th><th>Acumula</th>
               <th title="El proyecto se formuló con este indicador">Formulado</th>
-              <th class="num">Meta total</th><th class="num">Programado</th><th>Meta PDD</th></tr>
+              <th class="num">Meta total</th><th class="num">Programado</th><th>Metas PDD</th></tr>
         </thead>
         <tbody>
           {% for x in m.metas %}
@@ -86,20 +86,24 @@ siifweb/programacion_admin.py. La de SIIFWEB es siifweb/_programacion_fisica.htm
                      {% if x.error_meta %}aria-invalid="true"{% endif %}{% if not editable %} disabled{% endif %}>
             </td>
             <td class="num">{{ x.programado|default:"—" }}</td>
-            {# La meta del plan a la que aporta (7/12/2026): la elige el equipo en la ventana de elegir, sin sugerencias #}
+            {# Las metas del plan a las que aporta (7/12/2026; varias desde el 10/12/2026): las elige el equipo en la ventana
+               de elegir, sin sugerencias. Elegir agrega una; la x quita la suya #}
             <td class="fuente" style="min-width:16rem">
               <input type="hidden" name="{{ x.nombre_meta_pdd }}" value="{{ x.meta_pdd }}">
-              {% if x.meta_pdd %}
-              {% if editable %}<button type="button" class="quitar" title="Quitar la meta PDD del indicador {{ x.indicador.codigo }}"
-                aria-label="Quitar la meta PDD del indicador {{ x.indicador.codigo }}"
-                hx-get="{{ u_matriz }}" hx-vals='{"{{ x.nombre_meta_pdd }}": ""}' hx-include="#pf-matriz"
+              {% for id_meta, etiqueta in x.metas_pdd %}
+              <div class="meta-pdd" style="margin-bottom:.2rem">
+              {% if editable %}<button type="button" class="quitar" title="Quitar la meta PDD {{ etiqueta.0|default:id_meta }} del indicador {{ x.indicador.codigo }}"
+                aria-label="Quitar la meta PDD {{ etiqueta.0|default:id_meta }} del indicador {{ x.indicador.codigo }}"
+                hx-get="{{ u_matriz }}" hx-vals='{"{{ x.nombre_meta_pdd_menos }}": "{{ id_meta }}"}' hx-include="#pf-matriz"
                 hx-target="#pf-matriz" hx-swap="outerHTML">×</button>{% endif %}
-              {% if x.etiqueta_meta_pdd %}<b>{{ x.etiqueta_meta_pdd.0 }}</b>{{ x.etiqueta_meta_pdd.1 }}{% else %}Meta {{ x.meta_pdd }}{% endif %}
-              {% elif not editable %}—{% endif %}
+              {% if etiqueta %}<b>{{ etiqueta.0 }}</b>{{ etiqueta.1 }}{% else %}Meta {{ id_meta }}{% endif %}
+              </div>
+              {% empty %}{% if not editable %}—{% endif %}
+              {% endfor %}
               {% if editable %}<button type="button" class="boton gris" style="margin-top:.25rem"
                 hx-get="{{ u_elegir }}?tipo=meta_pdd&indicador={{ x.indicador.pk }}&panel=fisica" hx-include="#pf-matriz"
                 hx-target="#pf-elegir" hx-swap="innerHTML"
-                aria-label="{% if x.meta_pdd %}Cambiar{% else %}Elegir{% endif %} la meta PDD del indicador {{ x.indicador.codigo }}">{% if x.meta_pdd %}Cambiar{% else %}Elegir{% endif %}</button>{% endif %}
+                aria-label="{% if x.metas_pdd %}Agregar otra meta PDD{% else %}Elegir la meta PDD{% endif %} del indicador {{ x.indicador.codigo }}">{% if x.metas_pdd %}Agregar otra{% else %}Elegir{% endif %}</button>{% endif %}
             </td>
           </tr>
           {% if x.notas or x.descuadre %}

@@ -55,7 +55,8 @@ avance_meta as (                             -- vigencia del reporte - mes - pro
 metas_pdd as (                               -- los codigos de las metas PDD elegidas, uno por linea
   select rpi.proyecto_id, string_agg(distinct smi.codigo, E'\n' order by smi.codigo) as texto
   from regalias_programacionindicadorregalias rpi
-  join siifweb_metaindicador smi on smi.id = rpi.meta_pdd_id
+  join regalias_metapddindicadorregalias rmp on rmp.indicador_programado_id = rpi.id   -- varias desde el 10/12/2026
+  join siifweb_metaindicador smi on smi.id = rmp.meta_id
   group by rpi.proyecto_id
 ),
 no_formulados as (                           -- los indicadores agregados sin ser de la formulacion

@@ -320,8 +320,8 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
         programado = {}
         if ver_indicadores:
             for f in (ProgramacionFisicaRegalias.objects.filter(indicador_programado__proyecto_id__in=ids)
-                      .select_related("indicador_programado__indicador__unidad_medida",
-                                      "indicador_programado__meta_pdd")
+                      .select_related("indicador_programado__indicador__unidad_medida")
+                      .prefetch_related("indicador_programado__metas_pdd")
                       .order_by("indicador_programado__indicador__codigo", "vigencia")):
                 programado.setdefault(f.indicador_programado.proyecto_id, {}).setdefault(
                     f.indicador_programado, []).append(
@@ -373,7 +373,7 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
         filtros = (EstadoFilter, ("sector", VariosFilter), (self.columna_entidad, VariosFilter))
         if request.user.has_perm("regalias.view_programacionfisicaregalias"):
             filtros += (("indicadores_programados__indicador", IndicadorFilter),
-                        ("indicadores_programados__meta_pdd", MetaPDDFilter))
+                        ("indicadores_programados__metas_pdd", MetaPDDFilter))
         return filtros
 
     @display(description="Nombre del proyecto")

@@ -100,12 +100,18 @@ class LaTabla(TestCase):
                                        "<div>2027 - 0 Kilómetros</div>")
 
     def test_el_codigo_de_la_meta_pdd_va_antes_del_indicador(self):
-        """Pedido del usuario (7/12/2026): "MT047 - 999990100 - Vía urbana mejorada"; sin meta, como antes."""
-        meta = MetaIndicador.objects.exclude(codigo=None).order_by("pk").first()
-        self.via.indicadores_programados.update(meta_pdd=meta)
+        """Pedido del usuario (7/12/2026): "MT047 - 999990100 - Vía urbana mejorada"; sin meta, como antes. Con
+        varias (10/12/2026), "MT047, MT050 - 999990100"."""
+        meta, otra = MetaIndicador.objects.exclude(codigo=None).order_by("codigo", "pk")[:2]
+        for programado in self.via.indicadores_programados.all():
+            programado.metas_pdd.set([meta])
         respuesta = self.client.get(LISTA)
         self.assertContains(respuesta, f'title="{meta.codigo} - 999990100 - Vía urbana mejorada"')
         self.assertContains(respuesta, f"{meta.codigo} - 999990100 - Vía urbana mejorada</div>")
+        for programado in self.via.indicadores_programados.all():
+            programado.metas_pdd.set([otra, meta])
+        respuesta = self.client.get(LISTA)
+        self.assertContains(respuesta, f"{meta.codigo}, {otra.codigo} - 999990100 - Vía urbana mejorada</div>")
 
     def test_sin_ver_la_programacion_fisica_no_hay_indicadores(self):
         consulta = get_user_model().objects.create_user("consulta", "consulta@sucre.gov.co", "clave", is_staff=True)
@@ -301,7 +307,7 @@ class FiltroDeIndicadores(TestCase):
                    for f in respuesta.context["cl"].model_admin.get_list_filter(respuesta.wsgi_request)]
         self.assertNotIn("fecha_corte", filtros)
         self.assertNotIn("ejecucion_revisar", filtros)
-        self.assertEqual(filtros[-2:], ["indicadores_programados__indicador", "indicadores_programados__meta_pdd"])
+        self.assertEqual(filtros[-2:], ["indicadores_programados__indicador", "indicadores_programados__metas_pdd"])
 
     def test_sin_ver_la_programacion_fisica_no_hay_filtros_de_indicadores_ni_metas(self):
         """Como la columna Indicadores y programacion: los nombres de los indicadores no se ven sin ese permiso."""
@@ -330,8 +336,9 @@ class FiltroDeMetaPDD(TestCase):
         cls.m = proyecto("2025000050009", MUNICIPIO, estado=en_ejecucion)
         for p, indicador, meta in ((cls.a, via, cls.metas[0]), (cls.a, puente, cls.metas[1]),
                                    (cls.b, via, cls.metas[1]), (cls.c, via, None), (cls.m, via, cls.metas[2])):
-            p.indicadores_programados.create(indicador=indicador, acumula=True, formulado=True, meta_total=Decimal(1),
-                                             meta_pdd=meta)
+            programado = p.indicadores_programados.create(indicador=indicador, acumula=True, formulado=True,
+                                                          meta_total=Decimal(1))
+            programado.metas_pdd.set([meta] if meta else [])
 
     def setUp(self):
         self.client.force_login(self.usuario)

@@ -57,10 +57,11 @@ def permiso(modelo, accion):
 
 def codigo_con_meta_pdd(programado):
     """ "MT047 - 2402114": el codigo del indicador con el de su meta PDD adelante, en las columnas Indicadores y
-    programacion y Último avance reportado de la lista (pedido del usuario, 7/12/2026). Sin meta, solo el del
-    indicador. Con select_related de indicador y meta_pdd."""
-    meta = programado.meta_pdd.codigo if programado.meta_pdd_id else ""
-    return f"{meta} - {programado.indicador.codigo}" if meta else programado.indicador.codigo
+    programacion y Último avance reportado de la lista (pedido del usuario, 7/12/2026). Con varias metas
+    (10/12/2026), "MT047, MT050 - 2402114". Sin meta, solo el del indicador. Con select_related del indicador y
+    prefetch_related de metas_pdd."""
+    metas = ", ".join(c for c in programado.codigos_meta_pdd() if c)
+    return f"{metas} - {programado.indicador.codigo}" if metas else programado.indicador.codigo
 
 
 def ultimo_avance_por_vigencia(proyectos):
@@ -72,8 +73,8 @@ def ultimo_avance_por_vigencia(proyectos):
     reciente. El codigo lleva adelante el de la meta PDD (7/12/2026)."""
     ultimos = {}   # {(proyecto, indicador programado): {vigencia: (mes, [(programada, avance)])}}
     for a in (AvanceIndicadorRegalias.objects.filter(seguimiento__proyecto_id__in=proyectos)
-              .select_related("indicador_programado__indicador__unidad_medida", "indicador_programado__meta_pdd",
-                              "seguimiento")
+              .select_related("indicador_programado__indicador__unidad_medida", "seguimiento")
+              .prefetch_related("indicador_programado__metas_pdd")
               .order_by("indicador_programado__indicador__codigo", "seguimiento__vigencia", "seguimiento__mes",
                         "seguimiento__vigencia_programada")):
         s = a.seguimiento

@@ -463,6 +463,8 @@ class ProgramacionIndicadorRegalias(Fechas):
     Desde el 7/12/2026 (pedido del usuario) es tambien la base del avance del seguimiento fisico
     (AvanceIndicadorRegalias) y lleva la meta del plan de desarrollo a la que aporta: la homologacion con el
     PDD la hace el equipo a mano, en la pestana Fisica; nada la asigna solo, ni por el codigo del indicador.
+    Desde el 10/12/2026 (pedido del usuario) son una o varias metas (metas_pdd): un indicador del proyecto puede
+    aportar a mas de una meta del plan. La migracion 0035 paso la que tenia cada uno.
 
     Desde el 8/12/2026 (pedido del usuario) dice si el proyecto se formulo con el indicador. A veces se ve que el
     proyecto cumple tambien otros indicadores que no quedaron en su formulacion oficial: se agregan con No, para
@@ -475,9 +477,10 @@ class ProgramacionIndicadorRegalias(Fechas):
                                   verbose_name="Indicador")
     acumula = models.BooleanField(verbose_name="Acumula")
     meta_total = _valor_programado("Meta total")
-    # Opcional mientras se homologa; PROTECT: una meta del plan con indicadores de regalias no se borra
-    meta_pdd = models.ForeignKey(MetaIndicador, on_delete=models.PROTECT, null=True, blank=True,
-                                 related_name="indicadores_regalias", verbose_name="Meta PDD")
+    # Opcionales mientras se homologa. Por MetaPDDIndicadorRegalias, que protege la meta: una meta del plan con
+    # indicadores de regalias no se borra (una relacion varios a varios sin ella borraria el enlace sin avisar)
+    metas_pdd = models.ManyToManyField(MetaIndicador, through="MetaPDDIndicadorRegalias", blank=True,
+                                       related_name="indicadores_regalias", verbose_name="Metas PDD")
     # Sin valor por omision (pedido del usuario, 8/12/2026): de ahora en adelante el equipo dice cual si y cual no
     formulado = models.BooleanField(verbose_name="El proyecto se formuló con este indicador")
 
@@ -506,6 +509,30 @@ class ProgramacionIndicadorRegalias(Fechas):
 
     def cuadra(self, valores):
         return self.meta_total in self.cuadres(self.acumula, valores).values()
+
+    def codigos_meta_pdd(self):
+        """Los codigos de sus metas PDD, en el orden del plan (MT047, MT050). Con prefetch_related("metas_pdd")
+        no consulta la base."""
+        return [m.codigo or "" for m in sorted(self.metas_pdd.all(), key=lambda m: (m.codigo or "", m.pk))]
+
+
+class MetaPDDIndicadorRegalias(Fechas):
+    """Una meta del plan de desarrollo a la que aporta un indicador programado (10/12/2026). La elige el equipo en
+    la pestana Fisica. Se va con el indicador (CASCADE); la meta no se borra mientras la tenga (PROTECT)."""
+    indicador_programado = models.ForeignKey(ProgramacionIndicadorRegalias, on_delete=models.CASCADE,
+                                             related_name="metas_pdd_asignadas", verbose_name="Indicador programado")
+    meta = models.ForeignKey(MetaIndicador, on_delete=models.PROTECT, related_name="indicadores_regalias_asignados",
+                             verbose_name="Meta PDD")
+
+    class Meta:
+        verbose_name = "Meta PDD de un indicador programado"
+        verbose_name_plural = "Metas PDD de los indicadores programados"
+        ordering = ("indicador_programado", "meta__codigo")
+        constraints = [models.UniqueConstraint(fields=["indicador_programado", "meta"],
+                                               name="meta_pdd_indicador_regalias_unica")]
+
+    def __str__(self):
+        return f"{self.indicador_programado} - {self.meta.codigo}"
 
 
 class ProgramacionFisicaRegalias(Fechas):

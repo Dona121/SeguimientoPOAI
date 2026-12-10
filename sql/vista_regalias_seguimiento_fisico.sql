@@ -58,7 +58,11 @@ select
   case when rpi.formulado then 'Sí' else 'No' end            as "Indicador de la Formulación",
   case when rpi.acumula then 'Acumulativo' else 'No acumulativo' end
                                                              as "Tipo de Acumulación",
-  smi.codigo                                                 as "Código Meta PDD",
+  -- Las metas PDD del indicador, separadas por comas (varias desde el 10/12/2026)
+  (select string_agg(nullif(smi.codigo, ''), ', ' order by smi.codigo)
+   from regalias_metapddindicadorregalias rmp
+   join siifweb_metaindicador smi on smi.id = rmp.meta_id
+   where rmp.indicador_programado_id = rpi.id)                 as "Código Meta PDD",
   f.vigencia_programada                                      as "Vigencia Programada",
   f.meta_vigencia                                            as "Meta Vigencia",
   f.vigencia                                                 as "Vigencia Reportada",
@@ -79,7 +83,6 @@ left join siifweb_medidoatravesde smt on smt.id = spc.medido_a_traves_de_id
 left join siifweb_unidadmedida sun on sun.id = sic.unidad_medida_id
 left join siifweb_dependenciaresponsable sd on sd.id = rp.dependencia_id
 left join regalias_entidadejecutora ree on ree.id = rp.entidad_ejecutora_id
-left join siifweb_metaindicador smi on smi.id = rpi.meta_pdd_id
 where rcl.codigo in ('departamento', 'descentralizada', 'municipio')
 order by rp.bpin, coalesce(spc.codigo, ''), sic.codigo, f.vigencia_programada, coalesce(f.vigencia, 0),
          coalesce(f.mes, 0)

@@ -35,7 +35,11 @@ select
                                                              as "Indicador de la Formulación",
   case when rpi.id is null then null when rpi.acumula then 'Acumulativo' else 'No acumulativo' end
                                                              as "Tipo de Acumulación",
-  smi.codigo                                                 as "Código Meta PDD",
+  -- Las metas PDD del indicador, separadas por comas (varias desde el 10/12/2026)
+  (select string_agg(nullif(smi.codigo, ''), ', ' order by smi.codigo)
+   from regalias_metapddindicadorregalias rmp
+   join siifweb_metaindicador smi on smi.id = rmp.meta_id
+   where rmp.indicador_programado_id = rpi.id)                 as "Código Meta PDD",
   rpi.meta_total                                             as "Meta Total del Indicador",
   rcl.nombre                                                 as "Clasificación"
 from regalias_proyectoregalias rp
@@ -45,6 +49,5 @@ left join regalias_entidadejecutora ree on ree.id = rp.entidad_ejecutora_id
 left join regalias_programacionindicadorregalias rpi on rpi.proyecto_id = rp.id
 left join siifweb_indicadorcatalogo sic on sic.id = rpi.indicador_id
 left join siifweb_productocatalogo spc on spc.id = sic.producto_id
-left join siifweb_metaindicador smi on smi.id = rpi.meta_pdd_id
 where rcl.codigo in ('departamento', 'descentralizada', 'municipio')
 order by rp.bpin, spc.codigo, sic.codigo

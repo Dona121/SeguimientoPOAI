@@ -200,7 +200,8 @@ diferencias:
     vigencia.
   - CÓDIGO META PDD (desde el 7/12/2026): los códigos de las metas del plan de desarrollo que el
     equipo eligió para los indicadores del proyecto, uno por línea y sin repetir, por ejemplo
-    `MT047`. Vacía si ningún indicador tiene meta PDD.
+    `MT047`. Vacía si ningún indicador tiene meta PDD. Desde el 10/12/2026 un indicador puede tener
+    varias: salen todas.
   - INDICADORES NO FORMULADOS (desde el 8/12/2026): los indicadores del proyecto con los que no se
     formuló, que se agregaron porque el proyecto también los cumple, uno por línea, por ejemplo
     `240204400 - Placa huella construida`. Vacía si todos son de la formulación.
@@ -236,7 +237,7 @@ ejecutora, clasificación, estado, avance físico y financiero, y lo físico en 
 | columna | una línea por | ejemplo |
 |---|---|---|
 | Productos | producto, sin repetir | `2402041: Vía terciaria mejorada` |
-| Indicadores | indicador del listado | `240204100: Vía terciaria mejorada - Meta PDD: MT047 (240204100: Vía terciaria mejorada) - Principal - Formulado - Acumulativo - Meta total: 20` |
+| Indicadores | indicador del listado | `240204100: Vía terciaria mejorada - Meta PDD: MT047 (240204100: Vía terciaria mejorada) - Principal - Formulado - Acumulativo - Meta total: 20`; con varias metas, `Metas PDD: MT047 (...), MT050 (...)` |
 | Programación de los Indicadores | indicador y vigencia | `240204100 - 2025: 8` |
 | Avance de los Indicadores | avance reportado | `240204100 - 2026 - Marzo (programada 2025): 3` |
 
@@ -244,7 +245,11 @@ ejecutora, clasificación, estado, avance físico y financiero, y lo físico en 
   en cuatro columnas: "Cuántos Coinciden MGA - PDD", "Cuáles Coinciden MGA - PDD"
   (`240204100: Vía terciaria mejorada - MT047`), "Cuántos No Coinciden MGA - PDD" y "Cuáles No Coinciden
   MGA - PDD" (`019905501: Archivos gestionados - MT040 (220101200: Documentos ...)`). Solo cuentan los
-  indicadores con meta PDD; los demás salen con "Sin meta PDD" en Indicadores.
+  indicadores con meta PDD; los demás salen con "Sin meta PDD" en Indicadores. Desde el 10/12/2026 se cuenta
+  por cada par indicador - meta: un indicador con dos metas cuenta dos veces y puede coincidir con una y no
+  con la otra.
+- En las vistas de los dos reportes, "Código Meta PDD" lleva las metas del indicador separadas por comas
+  (`MT047, MT050`) desde el 10/12/2026, como los reportes.
 - "(programada ...)" solo cuando el avance es sobre lo programado en otra vigencia.
 - "Tiene Evidencias" es verdadero o falso: si algún seguimiento físico del proyecto tiene una evidencia.
 - "Enlaces de las Evidencias" (7/12/2026, con el bucket `media` ya público): una línea por evidencia,
@@ -308,3 +313,9 @@ Agregar tablas o columnas nuevas no afecta la vista.
   "Formulado" o "No formulado" en cada línea de Indicadores de `reportes.regalias_proyectos_indicadores`.
   La migración solo agrega la columna: las vistas se recrean después de desplegar (las seis, borrar y
   crear, con el grant), no antes.
+- **10/12/2026:** un indicador programado puede tener varias metas PDD (migración 0035): la columna
+  `regalias_programacionindicadorregalias.meta_pdd_id` se borra y las metas pasan a la tabla
+  `regalias_metapddindicadorregalias` (`indicador_programado_id`, `meta_id`). Las seis vistas de regalías la
+  leían: hay que borrarlas en Supabase **antes** de desplegar (si no, el `migrate` falla) y crearlas de nuevo
+  después. CÓDIGO META PDD y "Código Meta PDD" traen todas las metas; en
+  `reportes.regalias_proyectos_indicadores` la coincidencia se cuenta por par indicador - meta.

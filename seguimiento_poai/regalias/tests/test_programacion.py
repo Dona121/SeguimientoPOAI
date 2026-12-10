@@ -9,14 +9,16 @@ from decimal import Decimal
 from importlib import import_module
 from unittest import mock
 
+from django.db.models import ProtectedError
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
 from siifweb.models import EntidadAportante, Fuente, IndicadorCatalogo, MetaIndicador, ProductoCatalogo
 
 from regalias import programacion, servicios
-from regalias.models import (AvanceIndicadorRegalias, CambioProyectoRegalias, ProgramacionFinancieraRegalias,
-                             ProgramacionFisicaRegalias, ProgramacionIndicadorRegalias, SeguimientoFisicoRegalias)
+from regalias.models import (AvanceIndicadorRegalias, CambioProyectoRegalias, MetaPDDIndicadorRegalias,
+                             ProgramacionFinancieraRegalias, ProgramacionFisicaRegalias, ProgramacionIndicadorRegalias,
+                             SeguimientoFisicoRegalias)
 
 from .fabricas import DEPARTAMENTO, proyecto, usuario_de
 
@@ -224,6 +226,10 @@ class MetaTotalYAcumulacion(Base):
     def programado(self, indicador):
         return self.proy.indicadores_programados.get(indicador=indicador)
 
+    def metas(self, indicador):
+        """Las metas PDD guardadas del indicador, por pk."""
+        return list(self.programado(indicador).metas_pdd.order_by("pk"))
+
     def test_si_acumula_la_suma_es_la_meta_total(self):
         respuesta = self.guardar_varias(self.km, {2025: "4", 2026: "6"}, "1", "10")
         self.assertContains(respuesta, "Guardado: 2 nuevos.")
@@ -393,9 +399,9 @@ class MetaTotalYAcumulacion(Base):
         elegir de los indicadores; nada la asigna ni la sugiere, ni con el mismo indicador MGA."""
         indicador, meta = self.con_meta_del_plan()
         self.assertContains(self.guardar_varias(indicador, {2026: "5"}, "1", "5"), "Guardado:")
-        self.assertIsNone(self.programado(indicador).meta_pdd)
+        self.assertEqual(self.metas(indicador), [])
         respuesta = self.client.get(self.url("programacion"), {"panel": "fisica"})
-        self.assertContains(respuesta, "<th>Meta PDD</th>")
+        self.assertContains(respuesta, "<th>Metas PDD</th>")
         self.assertContains(respuesta, f"tipo=meta_pdd&indicador={indicador.pk}")
         self.assertNotContains(respuesta, "Mismo indicador MGA")
         self.assertNotContains(respuesta, "pf-metas-pdd")
@@ -407,26 +413,69 @@ class MetaTotalYAcumulacion(Base):
         self.assertEqual(ventana.context["total"], activas.count())
         primeras = list(activas.order_by("codigo", "pk").values_list("pk", flat=True)[:programacion.POR_PAGINA])
         self.assertEqual([pk for pk, *_ in ventana.context["lista"]], primeras)
-        # Buscada por su codigo; elegirla pone su id en la casilla de ese indicador
+        # Buscada por su codigo; elegirla la agrega a las de ese indicador
         buscada = self.elegir_meta_pdd(indicador, q=meta.codigo, solo="resultados")
-        self.assertContains(buscada, f'"meta_pdd-{indicador.pk}": "{meta.pk}"')
+        self.assertContains(buscada, f'"meta_pdd_mas-{indicador.pk}": "{meta.pk}"')
         self.assertContains(self.elegir_meta_pdd(indicador, q="no existe esta meta", solo="resultados"),
                             'Nada coincide con "no existe esta meta".')
         # Elegida y sin guardar: la fila la muestra
         matriz = self.client.get(self.url("pf_matriz"), {"panel": "fisica", "indicadores": [indicador.pk],
-                                                         "vigencias": [2026], f"meta_pdd-{indicador.pk}": meta.pk})
+                                                         "vigencias": [2026], f"meta_pdd-{indicador.pk}": "",
+                                                         f"meta_pdd_mas-{indicador.pk}": meta.pk})
         self.assertContains(matriz, f'<input type="hidden" name="meta_pdd-{indicador.pk}" value="{meta.pk}">')
         self.assertContains(matriz, f"<b>{meta.codigo}</b>")
         self.assertTrue(matriz.context["m"]["pendiente"])
         # Guardada, queda
         self.assertContains(self.guardar_varias(indicador, {2026: "5"}, "1", "5", meta_pdd=meta.pk), "Guardado:")
-        self.assertEqual(self.programado(indicador).meta_pdd, meta)
+        self.assertEqual(self.metas(indicador), [meta])
         respuesta = self.client.get(self.url("programacion"), {"panel": "fisica"})
         self.assertContains(respuesta, f'<input type="hidden" name="meta_pdd-{indicador.pk}" value="{meta.pk}">')
-        self.assertContains(respuesta, f"Quitar la meta PDD del indicador {indicador.codigo}")
+        self.assertContains(respuesta, f"Quitar la meta PDD {meta.codigo} del indicador {indicador.codigo}")
+        self.assertContains(respuesta, "Agregar otra")
         # Se puede quitar
         self.guardar_varias(indicador, {2026: "5"}, "1", "5", meta_pdd="")
-        self.assertIsNone(self.programado(indicador).meta_pdd)
+        self.assertEqual(self.metas(indicador), [])
+
+    def test_un_indicador_puede_aportar_a_varias_metas_pdd(self):
+        """Pedido del usuario (10/12/2026): un indicador del proyecto puede estar asociado a una o mas metas del
+        plan. Elegir agrega una a las que ya tiene; la x quita solo la suya."""
+        primera, segunda = MetaIndicador.objects.filter(estado=True).exclude(codigo=None).order_by("codigo", "pk")[:2]
+        base = {"panel": "fisica", "indicadores": [self.km.pk], "vigencias": [2026]}
+        # Con una elegida, elegir otra la agrega
+        matriz = self.client.get(self.url("pf_matriz"), {**base, f"meta_pdd-{self.km.pk}": str(segunda.pk),
+                                                         f"meta_pdd_mas-{self.km.pk}": primera.pk})
+        fila = matriz.context["m"]["metas"][0]
+        self.assertEqual([pk for pk, _ in fila["metas_pdd"]], [str(primera.pk), str(segunda.pk)])   # orden del plan
+        self.assertEqual(set(fila["meta_pdd"].split(",")), {str(primera.pk), str(segunda.pk)})
+        self.assertContains(matriz, f"Quitar la meta PDD {primera.codigo} del indicador")
+        self.assertContains(matriz, f"Quitar la meta PDD {segunda.codigo} del indicador")
+        # Elegir una que ya esta no la repite
+        matriz = self.client.get(self.url("pf_matriz"), {**base, f"meta_pdd-{self.km.pk}": f"{primera.pk},{segunda.pk}",
+                                                         f"meta_pdd_mas-{self.km.pk}": primera.pk})
+        self.assertEqual(len(matriz.context["m"]["metas"][0]["metas_pdd"]), 2)
+        # Guardadas las dos
+        self.assertContains(self.guardar_varias(self.km, {2026: "5"}, "1", "5", meta_pdd=f"{primera.pk},{segunda.pk}"),
+                            "Guardado: 1 nuevos.")
+        self.assertEqual(self.metas(self.km), sorted([primera, segunda], key=lambda m: m.pk))
+        self.assertFalse(self.client.get(self.url("programacion"), {"panel": "fisica"}).context["m"]["pendiente"])
+        # Quitar una deja la otra
+        matriz = self.client.get(self.url("pf_matriz"), {**base, f"meta_pdd-{self.km.pk}": f"{primera.pk},{segunda.pk}",
+                                                         f"meta_pdd_menos-{self.km.pk}": primera.pk})
+        self.assertEqual(matriz.context["m"]["metas"][0]["meta_pdd"], str(segunda.pk))
+        self.assertTrue(matriz.context["m"]["pendiente"])
+        self.assertContains(self.guardar_varias(self.km, {2026: "5"}, "1", "5", meta_pdd=str(segunda.pk)),
+                            "Guardado: 1 cambiados.")
+        self.assertEqual(self.metas(self.km), [segunda])
+
+    def test_una_meta_pdd_con_indicadores_no_se_borra(self):
+        """Como cuando era una sola: la meta del plan esta protegida mientras un indicador de regalias la tenga."""
+        meta = MetaIndicador.objects.order_by("pk").first()
+        self.guardar_varias(self.km, {2026: "5"}, "1", "5", meta_pdd=meta.pk)
+        with self.assertRaises(ProtectedError):
+            meta.delete()
+        # Quitar el indicador si se lleva la asignacion
+        self.client.post(self.url("pf_guardar"), {"panel": "fisica", "vigencias": [2026]})
+        self.assertFalse(MetaPDDIndicadorRegalias.objects.exists())
 
     def test_la_ventana_de_la_meta_pdd_pide_un_indicador_de_la_pestana(self):
         otro = indicador_piip("400301799", self.via, "Fuera de la pestana")
@@ -436,14 +485,19 @@ class MetaTotalYAcumulacion(Base):
 
     def test_una_meta_pdd_que_no_existe_no_se_guarda(self):
         respuesta = self.guardar_varias(self.km, {2026: "5"}, "1", "5", meta_pdd="999999")
-        self.assertContains(respuesta, "Esa meta del PDD no existe o no está activa: elíjala de nuevo.")
+        self.assertContains(respuesta, "Una meta del PDD elegida no existe o no está activa: quítela y elíjala de nuevo.")
         # No es una casilla en rojo: aviso aparte (revision de codigo, 7/12/2026)
         self.assertContains(respuesta, "No se guardó nada: elija de nuevo la meta PDD de 1 indicador.")
         self.assertNotContains(respuesta, "con error (en rojo)")
         self.assertFalse(ProgramacionIndicadorRegalias.objects.exists())
         # Un id de mas de 18 cifras tampoco (en sqlite era un error 500)
         respuesta = self.guardar_varias(self.km, {2026: "5"}, "1", "5", meta_pdd="9" * 25)
-        self.assertContains(respuesta, "Esa meta del PDD no existe o no está activa")
+        self.assertContains(respuesta, "Una meta del PDD elegida no existe o no está activa")
+        # Una buena con una mala tampoco
+        buena = MetaIndicador.objects.filter(estado=True).order_by("pk").first()
+        respuesta = self.guardar_varias(self.km, {2026: "5"}, "1", "5", meta_pdd=f"{buena.pk},999999")
+        self.assertContains(respuesta, "Una meta del PDD elegida no existe o no está activa")
+        self.assertFalse(ProgramacionIndicadorRegalias.objects.exists())
 
     def test_sin_la_casilla_de_la_meta_pdd_se_conserva(self):
         """Revision de codigo (7/12/2026): una pestana abierta desde antes de la columna Meta PDD no trae la casilla;
@@ -452,7 +506,7 @@ class MetaTotalYAcumulacion(Base):
         self.guardar_varias(self.km, {2026: "5"}, "1", "5", meta_pdd=meta.pk)
         self.assertContains(self.guardar_varias(self.km, {2026: "6"}, "1", "6"), "Guardado:")
         programado = self.programado(self.km)
-        self.assertEqual((programado.meta_total, programado.meta_pdd), (Decimal(6), meta))
+        self.assertEqual((programado.meta_total, self.metas(self.km)), (Decimal(6), [meta]))
 
     def test_una_meta_pdd_inactiva_no_se_elige_pero_la_guardada_se_conserva(self):
         """Como el selector de metas de convocatorias: la ventana solo ofrece las activas."""
@@ -465,11 +519,13 @@ class MetaTotalYAcumulacion(Base):
         # La que ya tenia sigue: se ve y se guarda
         self.assertContains(self.client.get(self.url("programacion"), {"panel": "fisica"}), f"<b>{meta.codigo}</b>")
         self.assertContains(self.guardar_varias(self.km, {2026: "6"}, "1", "6", meta_pdd=meta.pk), "Guardado:")
-        self.assertEqual(self.programado(self.km).meta_pdd, meta)
-        # Otra inactiva no
+        self.assertEqual(self.metas(self.km), [meta])
+        # Otra inactiva no, ni sola ni junto a la que ya tenia
         respuesta = self.guardar_varias(self.km, {2026: "6"}, "1", "6", meta_pdd=otra.pk)
         self.assertContains(respuesta, "no está activa")
-        self.assertEqual(self.programado(self.km).meta_pdd, meta)
+        respuesta = self.guardar_varias(self.km, {2026: "6"}, "1", "6", meta_pdd=f"{meta.pk},{otra.pk}")
+        self.assertContains(respuesta, "no está activa")
+        self.assertEqual(self.metas(self.km), [meta])
 
     def test_una_meta_pdd_sin_codigo_ni_sector_no_sale_none(self):
         meta = MetaIndicador.objects.select_related("indicador_mga").order_by("pk").first()

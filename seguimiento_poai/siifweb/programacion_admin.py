@@ -187,12 +187,14 @@ class ProgramacionDelProyectoMixin:
 
     def _elegir_del_indicador(self, request, proyecto, tipo, estado):
         """La ventana para escoger algo de un indicador de la pestana (indicador=<id>): la meta PDD en
-        regalias. Elegir pone el valor en la casilla oculta <tipo>-<indicador> y no guarda."""
+        regalias. Elegir pone el valor en la casilla oculta <tipo>-<indicador> y no guarda; si la logica tiene
+        ACCION_ELEGIR (regalias, 10/12/2026: las metas PDD son varias), va a la casilla que dice, que la agrega."""
         indicador = request.GET.get("indicador", "")
         if not indicador.isdecimal() or int(indicador) not in self.logica_pf.indicadores_de(estado):
             return HttpResponseBadRequest("Falta el indicador")
         texto = request.GET.get("q", "")
         return self._ventana_de_elegir(request, {
             "opts": self.model._meta, "proyecto": proyecto, "tipo": tipo, "texto": texto, "en": "", "entidad": "",
-            "asignar": "", "indicador": indicador, "accion": f"{tipo}-{indicador}",
+            "asignar": "", "indicador": indicador,
+            "accion": f"{getattr(self.logica_pf, 'ACCION_ELEGIR', {}).get(tipo, tipo)}-{indicador}",
             **self.logica_pf.opciones_elegir(tipo, texto, request.GET.get("pagina", 1))})

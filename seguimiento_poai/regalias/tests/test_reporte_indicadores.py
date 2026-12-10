@@ -66,11 +66,13 @@ class ElReporte(ConElRol):
                                       ("2025000050002", "2402114"): "Sí"})
 
     def test_el_codigo_de_la_meta_pdd_del_indicador(self):
-        """Pedido del usuario (7/12/2026): la meta del plan que el equipo eligio; vacio si aun no se homologa."""
-        meta = MetaIndicador.objects.exclude(codigo=None).order_by("pk").first()
-        ProgramacionIndicadorRegalias.objects.filter(proyecto=self.proyecto, indicador=self.via).update(meta_pdd=meta)
+        """Pedido del usuario (7/12/2026): la meta del plan que el equipo eligio; vacio si aun no se homologa. Con
+        varias (10/12/2026), separadas por comas en el orden del plan."""
+        meta, otra = MetaIndicador.objects.exclude(codigo=None).order_by("codigo", "pk")[:2]
+        ProgramacionIndicadorRegalias.objects.get(proyecto=self.proyecto, indicador=self.via).metas_pdd.set([otra, meta])
         codigos = {(f["BPIN"], f["Código Indicador"]): f["Código Meta PDD"] for f in self.filas()}
-        self.assertEqual(codigos, {("2025000050001", "2402041"): None, ("2025000050001", "2402114"): meta.codigo,
+        self.assertEqual(codigos, {("2025000050001", "2402041"): None,
+                                   ("2025000050001", "2402114"): f"{meta.codigo}, {otra.codigo}",
                                    ("2025000050002", "2402114"): None})
 
     def test_el_archivo_lleva_la_fecha_y_la_hora_de_la_descarga(self):
@@ -114,7 +116,7 @@ class ElReporte(ConElRol):
         for n in range(5):
             programar(proyecto(f"20250000501{n:02d}"), 2026, self.via, "3")
         from regalias.reporte_indicadores import construir
-        with self.assertNumQueries(2):
+        with self.assertNumQueries(3):      # los proyectos, sus indicadores y las metas PDD de estos
             filas = construir(["departamento"])
         self.assertEqual(len(filas), 8)
 

@@ -2210,3 +2210,32 @@ Pedido del usuario: el campo `ProgramacionIndicadorRegalias.formulado` ya no tie
 que un indicador nuevo es de la formulacion. La migracion 0034 (aun sin desplegar) sigue dejando en True los que ya
 existen, pero con `preserve_default=False`: el True es solo para esas filas. Crear un indicador programado sin decirlo
 falla en la base; la pestana Fisica ya lo pedia (obligatorio, sin valor al agregar).
+
+## 95. Regalias: un indicador del proyecto con una o varias metas PDD (10 de diciembre)
+
+Pedido del usuario: un indicador del proyecto puede estar asociado a una o mas metas del plan de desarrollo.
+`ProgramacionIndicadorRegalias.meta_pdd` (una) pasa a `metas_pdd` (varias), por la tabla nueva
+`MetaPDDIndicadorRegalias` (indicador programado, meta; unica por los dos). La tabla conserva lo que hacia el campo:
+la meta es PROTECT (una meta del plan con indicadores de regalias no se borra; una relacion varios a varios sin ella
+borraria el enlace sin avisar) y la asignacion se va con el indicador.
+
+- Migracion 0035: crea la tabla, pasa la meta de cada indicador (en produccion, 30 de 323 segun el respaldo del
+  10/12) y borra la columna `meta_pdd_id`. Al revertir, cada indicador vuelve a su meta; si alguno tiene varias, no
+  revierte (se perderian).
+- Pestana Fisica, columna "Metas PDD": cada meta en su linea, con su x para quitarla; el boton "Elegir" (o "Agregar
+  otra") abre la misma ventana con buscador y agrega la elegida. Viajan en el campo oculto `meta_pdd-<indicador>`
+  separadas por comas; elegir manda `meta_pdd_mas-<indicador>` y la x `meta_pdd_menos-<indicador>`
+  (`siifweb.programacion_admin` toma la casilla de la ventana de `ACCION_ELEGIR` de la logica). Al guardar, cada meta
+  tiene que estar activa o ya guardada en el indicador; si una no, no se guarda nada ("Una meta del PDD elegida no
+  existe o no está activa: quítela y elíjala de nuevo.").
+- Listas: "MT047, MT050 - 2402114" en Indicadores y programacion y en Último avance reportado. El filtro de metas
+  PDD sigue igual (sale el proyecto con alguna de las elegidas).
+- Reportes de indicadores y de seguimiento fisico: "Código Meta PDD" con las metas separadas por comas, en el orden
+  del plan.
+- Vistas: las seis de regalias leian `meta_pdd_id` y se cambiaron. CÓDIGO META PDD (matriz) y "Código Meta PDD"
+  (reportes) traen todas; en `reportes.regalias_proyectos_indicadores` las lineas de Indicadores dicen "Metas PDD:
+  MT047 (...), MT050 (...)" cuando son varias, y la coincidencia MGA - PDD se cuenta por par indicador - meta. En la
+  sqlite local, con dos indicadores con dos metas, las vistas de los reportes (266 y 121 filas) y la de proyectos
+  (226) dieron lo mismo que el aplicativo.
+- Al desplegar: borrar las seis vistas de regalias en Supabase ANTES de subir (la migracion borra una columna que
+  leen) y crearlas de nuevo despues.

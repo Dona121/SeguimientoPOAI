@@ -86,7 +86,7 @@ class ElReporte(ConElRol):
     def test_el_codigo_de_la_meta_pdd_del_indicador(self):
         """Pedido del usuario (7/12/2026): en las filas programadas y en las de avances sin programacion."""
         meta = MetaIndicador.objects.exclude(codigo=None).order_by("pk").first()
-        ProgramacionIndicadorRegalias.objects.filter(proyecto=self.proyecto, indicador=self.puente).update(meta_pdd=meta)
+        ProgramacionIndicadorRegalias.objects.get(proyecto=self.proyecto, indicador=self.puente).metas_pdd.set([meta])
         seguimiento(self.proyecto, 2026, 5, {self.puente: "1"}, programada=2025)   # puente no esta en 2025
         filas = [f for f in self.filas() if f["BPIN"] == self.proyecto.bpin]
         self.assertEqual({f["Código Meta PDD"] for f in filas if f["Código Indicador"] == "2402041"}, {meta.codigo})

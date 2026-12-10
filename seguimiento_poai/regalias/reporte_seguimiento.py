@@ -73,8 +73,9 @@ def datos_del_proyecto(proyecto):
 
 
 def codigo_meta_pdd(programado):
-    """El codigo de la meta PDD del indicador programado (vacio si aun no se homologa)."""
-    return programado.meta_pdd.codigo if programado.meta_pdd_id else None
+    """Los codigos de las metas PDD del indicador programado, "MT047, MT050" (vacio si aun no se homologa). Con
+    prefetch_related de metas_pdd."""
+    return ", ".join(c for c in programado.codigos_meta_pdd() if c) or None
 
 
 def _datos_del_indicador(indicador):
@@ -118,18 +119,18 @@ def construir(clasificaciones, vigencias=None, bpines=None, nombre=None, entidad
             qs = qs.filter(**{f"{prefijo}dependencia_id": entidad})
         return qs
 
-    relacionados = ("indicador__producto__medido_a_traves_de", "indicador__unidad_medida", "meta_pdd")
+    relacionados = ("indicador__producto__medido_a_traves_de", "indicador__unidad_medida")
     # El proyecto y el indicador de la programacion fisica estan en su indicador programado (4/12/2026). Las
     # vigencias en cero salen con meta 0: tambien se les reporta avance (5/12/2026)
     programadas = filtrar(
         ProgramacionFisicaRegalias.objects.select_related(
             "indicador_programado__proyecto__dependencia", "indicador_programado__proyecto__entidad_ejecutora",
-            *(f"indicador_programado__{r}" for r in relacionados)),
+            *(f"indicador_programado__{r}" for r in relacionados)).prefetch_related("indicador_programado__metas_pdd"),
         "indicador_programado__proyecto__")
     avances = filtrar(
         AvanceIndicadorRegalias.objects.select_related(
             "seguimiento__proyecto__dependencia", "seguimiento__proyecto__entidad_ejecutora",
-            *(f"indicador_programado__{r}" for r in relacionados)),
+            *(f"indicador_programado__{r}" for r in relacionados)).prefetch_related("indicador_programado__metas_pdd"),
         "seguimiento__proyecto__")
 
     # Los avances por (indicador programado, vigencia programada), del reporte mas antiguo al mas reciente

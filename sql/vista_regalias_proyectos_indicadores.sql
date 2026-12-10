@@ -15,6 +15,9 @@
 --   MT047"), cuantos no coinciden y cuales, con el indicador de la meta ("019905501: Archivos gestionados -
 --   MT040 (220101200: Documentos ...)"). Solo cuentan los indicadores con meta PDD: los demas no se pueden
 --   comparar (salen con "Sin meta PDD" en Indicadores).
+-- - Desde el 10/12/2026 un indicador puede tener varias metas PDD: en Indicadores van todas, separadas por comas
+--   ("Metas PDD: MT047 (...), MT050 (...)"), y la coincidencia se cuenta por cada par indicador - meta: un
+--   indicador con dos metas cuenta dos veces, y puede coincidir con una y no con la otra.
 -- - Programación de los Indicadores: una linea por indicador y vigencia: "240204100 - 2025: 8".
 -- - Avance de los Indicadores: una linea por avance reportado: "240204100 - 2026 - Marzo: 3". Si el avance
 --   es sobre lo programado en otra vigencia, la lleva entre parentesis: "240204100 - 2026 - Marzo
@@ -46,37 +49,57 @@ productos as (                               -- codigo: producto, sin repetir
         join siifweb_productocatalogo spc on spc.id = sic.producto_id) x
   group by x.proyecto_id
 ),
-listado as (                                 -- cada indicador con su meta PDD; coincide: 1, 0 o nulo sin meta
-  select rpi.proyecto_id, spc.codigo as producto, sic.codigo, sic.nombre, sic.principal, rpi.formulado, rpi.acumula,
-         rpi.meta_total, coalesce(nullif(smi.codigo, ''), 'sin código') as meta,
+pares as (                                   -- cada indicador con cada una de sus metas PDD; coincide: 1 o 0
+  select rpi.id as programado, rpi.proyecto_id, spc.codigo as producto, sic.codigo, sic.nombre,
+         coalesce(nullif(smi.codigo, ''), 'sin código') as meta,
          concat(mga.codigo, ': ', mga.descripcion) as indicador_meta,
-         case when smi.id is null then null
-              when trim(coalesce(mga.codigo, '')) = trim(sic.codigo) then 1 else 0 end as coincide
+         case when trim(coalesce(mga.codigo, '')) = trim(sic.codigo) then 1 else 0 end as coincide
   from regalias_programacionindicadorregalias rpi
   join siifweb_indicadorcatalogo sic on sic.id = rpi.indicador_id
   join siifweb_productocatalogo spc on spc.id = sic.producto_id
-  left join siifweb_metaindicador smi on smi.id = rpi.meta_pdd_id
+  join regalias_metapddindicadorregalias rmp on rmp.indicador_programado_id = rpi.id
+  join siifweb_metaindicador smi on smi.id = rmp.meta_id
   left join siifweb_indicadormga mga on mga.id = smi.indicador_mga_id
 ),
-indicadores as (                             -- los indicadores, y cuales coinciden con su meta PDD
+metas_del_indicador as (                     -- "MT047 (240204100: Vía terciaria mejorada), MT050 (...)"
+  select p.programado, count(*) as n,
+         string_agg(concat(p.meta, ' (', p.indicador_meta, ')'), ', ' order by p.meta) as texto
+  from pares p
+  group by p.programado
+),
+listado as (                                 -- cada indicador con sus metas PDD (nulas si no tiene)
+  select rpi.proyecto_id, spc.codigo as producto, sic.codigo, sic.nombre, sic.principal, rpi.formulado, rpi.acumula,
+         rpi.meta_total, mdi.n as metas, mdi.texto as texto_metas
+  from regalias_programacionindicadorregalias rpi
+  join siifweb_indicadorcatalogo sic on sic.id = rpi.indicador_id
+  join siifweb_productocatalogo spc on spc.id = sic.producto_id
+  left join metas_del_indicador mdi on mdi.programado = rpi.id
+),
+indicadores as (                             -- los indicadores con sus metas PDD
   select l.proyecto_id,
          string_agg(concat(l.codigo, ': ', l.nombre, ' - ',
-                           case when l.coincide is null then 'Sin meta PDD'
-                                else concat('Meta PDD: ', l.meta, ' (', l.indicador_meta, ')') end,
+                           case when l.metas is null then 'Sin meta PDD'
+                                when l.metas = 1 then concat('Meta PDD: ', l.texto_metas)
+                                else concat('Metas PDD: ', l.texto_metas) end,
                            ' - ', case when l.principal then 'Principal' else 'Secundario' end,
                            ' - ', case when l.formulado then 'Formulado' else 'No formulado' end,
                            ' - ', case when l.acumula then 'Acumulativo' else 'No acumulativo' end,
                            ' - Meta total: ', trim_scale(l.meta_total)), chr(10)
-                    order by l.producto, l.codigo) as texto,
-         sum(case when l.coincide = 1 then 1 else 0 end) as coinciden,
-         string_agg(case when l.coincide = 1 then concat(l.codigo, ': ', l.nombre, ' - ', l.meta) end, chr(10)
-                    order by l.producto, l.codigo) as cuales_coinciden,
-         sum(case when l.coincide = 0 then 1 else 0 end) as no_coinciden,
-         string_agg(case when l.coincide = 0
-                         then concat(l.codigo, ': ', l.nombre, ' - ', l.meta, ' (', l.indicador_meta, ')') end, chr(10)
-                    order by l.producto, l.codigo) as cuales_no_coinciden
+                    order by l.producto, l.codigo) as texto
   from listado l
   group by l.proyecto_id
+),
+coincidencias as (                           -- cuales pares indicador - meta coinciden y cuales no
+  select p.proyecto_id,
+         sum(case when p.coincide = 1 then 1 else 0 end) as coinciden,
+         string_agg(case when p.coincide = 1 then concat(p.codigo, ': ', p.nombre, ' - ', p.meta) end, chr(10)
+                    order by p.producto, p.codigo, p.meta) as cuales_coinciden,
+         sum(case when p.coincide = 0 then 1 else 0 end) as no_coinciden,
+         string_agg(case when p.coincide = 0
+                         then concat(p.codigo, ': ', p.nombre, ' - ', p.meta, ' (', p.indicador_meta, ')') end, chr(10)
+                    order by p.producto, p.codigo, p.meta) as cuales_no_coinciden
+  from pares p
+  group by p.proyecto_id
 ),
 programacion as (                            -- indicador - vigencia: meta de la vigencia
   select rpi.proyecto_id,
@@ -129,10 +152,10 @@ select
   rp.avance_financiero                                       as "Avance Financiero",
   pro.texto                                                  as "Productos",
   ind.texto                                                  as "Indicadores",
-  coalesce(ind.coinciden, 0)                                 as "Cuántos Coinciden MGA - PDD",
-  ind.cuales_coinciden                                       as "Cuáles Coinciden MGA - PDD",
-  coalesce(ind.no_coinciden, 0)                              as "Cuántos No Coinciden MGA - PDD",
-  ind.cuales_no_coinciden                                    as "Cuáles No Coinciden MGA - PDD",
+  coalesce(coi.coinciden, 0)                                 as "Cuántos Coinciden MGA - PDD",
+  coi.cuales_coinciden                                       as "Cuáles Coinciden MGA - PDD",
+  coalesce(coi.no_coinciden, 0)                              as "Cuántos No Coinciden MGA - PDD",
+  coi.cuales_no_coinciden                                    as "Cuáles No Coinciden MGA - PDD",
   prg.texto                                                  as "Programación de los Indicadores",
   ava.texto                                                  as "Avance de los Indicadores",
   exists (select 1
@@ -147,6 +170,7 @@ left join siifweb_dependenciaresponsable sd on sd.id = rp.dependencia_id
 left join regalias_entidadejecutora ree on ree.id = rp.entidad_ejecutora_id
 left join productos pro on pro.proyecto_id = rp.id
 left join indicadores ind on ind.proyecto_id = rp.id
+left join coincidencias coi on coi.proyecto_id = rp.id
 left join programacion prg on prg.proyecto_id = rp.id
 left join avances ava on ava.proyecto_id = rp.id
 left join evidencias evi on evi.proyecto_id = rp.id

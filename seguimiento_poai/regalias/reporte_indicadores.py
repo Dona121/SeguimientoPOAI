@@ -51,7 +51,7 @@ def construir(clasificaciones, bpines=None, nombre=None, entidad=None, clasifica
           .select_related("dependencia", "entidad_ejecutora")
           .prefetch_related(Prefetch(
               "indicadores_programados",
-              queryset=ProgramacionIndicadorRegalias.objects.select_related("indicador__producto", "meta_pdd")
+              queryset=ProgramacionIndicadorRegalias.objects.select_related("indicador__producto").prefetch_related("metas_pdd")
                                                     .order_by("indicador__producto__codigo", "indicador__codigo"))))
     if clasificacion:
         qs = qs.filter(clasificacion_id=clasificacion)

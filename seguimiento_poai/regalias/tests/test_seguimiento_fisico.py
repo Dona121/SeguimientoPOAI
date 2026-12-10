@@ -620,7 +620,7 @@ class UltimoAvanceEnLaLista(ConElRol):
     def test_el_codigo_de_la_meta_pdd_va_antes_del_indicador(self):
         """Pedido del usuario (7/12/2026): "MT047 - 2402114"; el puente, sin meta, como antes."""
         meta = MetaIndicador.objects.exclude(codigo=None).order_by("pk").first()
-        ProgramacionIndicadorRegalias.objects.filter(proyecto=self.proyecto, indicador=self.via).update(meta_pdd=meta)
+        ProgramacionIndicadorRegalias.objects.get(proyecto=self.proyecto, indicador=self.via).metas_pdd.set([meta])
         seguimiento(self.proyecto, 2026, 10, {self.via: "5", self.puente: "1"})
         respuesta = self.client.get(self.LISTA)
         self.assertEqual([codigo for codigo, *_ in self.fila(respuesta).ultimo_avance],
