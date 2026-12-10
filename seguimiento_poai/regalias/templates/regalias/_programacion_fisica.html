@@ -86,8 +86,8 @@ siifweb/programacion_admin.py. La de SIIFWEB es siifweb/_programacion_fisica.htm
                      {% if x.error_meta %}aria-invalid="true"{% endif %}{% if not editable %} disabled{% endif %}>
             </td>
             <td class="num">{{ x.programado|default:"—" }}</td>
-            {# Las metas del plan a las que aporta (7/12/2026; varias desde el 10/12/2026): las elige el equipo en la ventana
-               de elegir, sin sugerencias. Elegir agrega una; la x quita la suya #}
+            {% comment %}Las metas del plan a las que aporta (7/12/2026; varias desde el 10/12/2026): las elige el equipo en la
+               ventana de elegir, sin sugerencias. Elegir agrega una; la x quita la suya{% endcomment %}
             <td class="fuente" style="min-width:16rem">
               <input type="hidden" name="{{ x.nombre_meta_pdd }}" value="{{ x.meta_pdd }}">
               {% for id_meta, etiqueta in x.metas_pdd %}

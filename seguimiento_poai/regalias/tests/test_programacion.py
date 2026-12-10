@@ -432,6 +432,7 @@ class MetaTotalYAcumulacion(Base):
         self.assertContains(respuesta, f'<input type="hidden" name="meta_pdd-{indicador.pk}" value="{meta.pk}">')
         self.assertContains(respuesta, f"Quitar la meta PDD {meta.codigo} del indicador {indicador.codigo}")
         self.assertContains(respuesta, "Agregar otra")
+        self.assertNotContains(respuesta, "Las metas del plan a las que aporta")    # el comentario de la plantilla
         # Se puede quitar
         self.guardar_varias(indicador, {2026: "5"}, "1", "5", meta_pdd="")
         self.assertEqual(self.metas(indicador), [])
