@@ -62,17 +62,15 @@ class CargaReporte(Fechas):
 
     tipo_reporte = models.CharField(max_length=20, choices=TipoReporte.choices, verbose_name="Tipo de reporte")
     archivo = models.FileField(upload_to="reportes/", verbose_name="Archivo")
-    fecha_descarga = models.DateField(verbose_name="Fecha de descarga", default=timezone.localdate,
-                                      help_text="Los saldos del reporte son la foto de este dia")
+    fecha_descarga = models.DateField(verbose_name="Fecha de descarga", default=timezone.localdate)
     vigencia = models.IntegerField(verbose_name="Vigencia", null=True, blank=True, choices=listado_vigencias,
                                    help_text="Dejar vacia en el historial de ordenes de gasto 2, en "
                                              "el consolidado de SECOP II y en la informacion general "
-                                             "del PIIP: no se descargan por vigencia")
+                                             "del PIIP")
     filas = models.IntegerField(verbose_name="Numero de filas", default=0)
     # Unico por tipo de reporte, no en general: SECOP II y la informacion general del PIIP
     # salen del mismo libro, que se carga una vez para cada uno
-    hash = models.CharField(max_length=64, blank=True, verbose_name="Hash del archivo",
-                            help_text="Detecta recargas del mismo archivo")
+    hash = models.CharField(max_length=64, blank=True, verbose_name="Hash del archivo")
     estado = models.CharField(max_length=2, choices=Estado.choices, default=Estado.PENDIENTE, verbose_name="Estado")
     mensaje = models.TextField(blank=True, verbose_name="Resultado del proceso")
 

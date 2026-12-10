@@ -2239,3 +2239,11 @@ borraria el enlace sin avisar) y la asignacion se va con el indicador.
   (226) dieron lo mismo que el aplicativo.
 - Al desplegar: borrar las seis vistas de regalias en Supabase ANTES de subir (la migracion borra una columna que
   leen) y crearlas de nuevo despues.
+
+## 96. Cargas del reporte: sin textos de ayuda de mas (10 de diciembre)
+
+Pedido del usuario: en el formulario de cargas se quitaron "El historial de contratos se descarga por rango completo:
+dejar la vigencia vacia." (descripcion del grupo Archivo), "Los saldos del reporte son la foto de este dia" (fecha de
+descarga) y "Detecta recargas del mismo archivo" (hash). La ayuda de la vigencia queda "Dejar vacia en el historial de
+ordenes de gasto 2, en el consolidado de SECOP II y en la informacion general del PIIP", sin "no se descargan por
+vigencia". Migracion siifweb 0041: solo textos de ayuda, no cambia la base.

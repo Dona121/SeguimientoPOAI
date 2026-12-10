@@ -267,9 +267,7 @@ class CargaReporteAdmin(ModelAdmin):
             kwargs["choices"] = vigencias_hasta_hoy()
         return super().formfield_for_choice_field(db_field, request, **kwargs)
     fieldsets = (
-        ("Archivo", {"fields": ("tipo_reporte", "vigencia", "archivo", "fecha_descarga"),
-                     "description": "El historial de contratos se descarga por rango completo: "
-                                    "dejar la vigencia vacia."}),
+        ("Archivo", {"fields": ("tipo_reporte", "vigencia", "archivo", "fecha_descarga")}),
         ("Resultado del proceso", {"fields": ("estado", "filas", "mensaje", "hash"),
                                    "classes": ("collapse",)}),
     )
