@@ -2255,3 +2255,10 @@ Pedido del usuario: el reporte "Indicadores proyectos regalías" y la vista `rep
 ("Corozal, Sincelejo"), como MUNICIPIOS en las vistas de la matriz; vacio si no tiene. Van en cada fila del proyecto.
 En la sqlite local la vista y el reporte dieron lo mismo (266 filas, en el mismo orden). En Supabase la vista se
 borra y se crea de nuevo (la columna va en medio); ninguna migracion cambia.
+
+## 98. Regalias: municipios tambien en la vista de proyectos e indicadores (11 de diciembre)
+
+Pedido del usuario: `reportes.regalias_proyectos_indicadores` lleva "Municipios" despues de "Entidad Ejecutora", como
+la de indicadores (§97): separados por coma y espacio, por nombre; vacio si no tiene. En la sqlite local la vista dio
+lo mismo que los modelos (226 proyectos, en el mismo orden). En Supabase se borra y se crea de nuevo; ninguna
+migracion cambia.

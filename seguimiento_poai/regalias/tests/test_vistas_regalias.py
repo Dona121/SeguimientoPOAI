@@ -119,7 +119,7 @@ class LaVistaDeProyectosEIndicadores(SimpleTestCase):
     def test_columnas_y_textos(self):
         texto, nombres = leer("regalias_proyectos_indicadores")
         self.assertEqual(nombres, [
-            "BPIN", "Nombre del Proyecto", "Entidad o Secretaría", "Entidad Ejecutora", "Clasificación",
+            "BPIN", "Nombre del Proyecto", "Entidad o Secretaría", "Entidad Ejecutora", "Municipios", "Clasificación",
             "Estado del Proyecto", "Avance Físico", "Avance Financiero", "Productos", "Indicadores",
             "Cuántos Coinciden MGA - PDD", "Cuáles Coinciden MGA - PDD", "Cuántos No Coinciden MGA - PDD",
             "Cuáles No Coinciden MGA - PDD", "Programación de los Indicadores", "Avance de los Indicadores",

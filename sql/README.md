@@ -232,7 +232,8 @@ están como vistas, con las mismas columnas en el mismo orden:
 
 `reportes.regalias_proyectos_indicadores` (pedido del usuario, 7/12/2026) no sigue un reporte: es una fila
 por proyecto (las tres hojas, todos los estados) con BPIN, nombre, entidad o secretaría, entidad
-ejecutora, clasificación, estado, avance físico y financiero, y lo físico en columnas de varias líneas:
+ejecutora, municipios (desde el 11/12/2026, separados por coma y espacio), clasificación, estado, avance físico y
+financiero, y lo físico en columnas de varias líneas:
 
 | columna | una línea por | ejemplo |
 |---|---|---|
@@ -322,4 +323,4 @@ Agregar tablas o columnas nuevas no afecta la vista.
 - **11/12/2026:** "Municipios" en `reportes.regalias_indicadores` y en su reporte, después de "Entidad
   Ejecutora": los del proyecto, separados por coma y espacio y por nombre, como MUNICIPIOS en las de la
   matriz. Es una columna en medio: la vista se borra y se crea de nuevo, con el grant. Ninguna migración
-  cambia.
+  cambia. Ese mismo día, también en `reportes.regalias_proyectos_indicadores`, después de "Entidad Ejecutora".

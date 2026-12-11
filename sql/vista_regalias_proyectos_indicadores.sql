@@ -2,6 +2,8 @@
 -- VISTA reportes.regalias_proyectos_indicadores: cada proyecto de regalias con sus indicadores, para Excel
 -- ============================================================================================
 -- Pedido del usuario (7/12/2026): una fila por proyecto, con lo fisico del proyecto en pocas columnas:
+-- - Municipios (pedido del usuario, 11/12/2026): los del proyecto, separados por coma y espacio y por nombre,
+--   como MUNICIPIOS en las vistas de la matriz. Vacio si no tiene.
 -- - Productos: los productos de los indicadores del proyecto, uno por linea y sin repetir:
 --   "2402041: Vía terciaria mejorada".
 -- - Indicadores: uno por linea, con la meta PDD elegida en la pestana Fisica (su codigo y el indicador MGA
@@ -146,6 +148,10 @@ select
   rp.nombre                                                  as "Nombre del Proyecto",
   sd.nombre                                                  as "Entidad o Secretaría",
   ree.nombre                                                 as "Entidad Ejecutora",
+  (select string_agg(smu.nombre, ', ' order by smu.nombre)
+   from regalias_proyectoregalias_municipios rpm
+   join siifweb_municipio smu on smu.id = rpm.municipio_id
+   where rpm.proyectoregalias_id = rp.id)                    as "Municipios",
   rcl.nombre                                                 as "Clasificación",
   re.nombre                                                  as "Estado del Proyecto",
   rp.avance_fisico                                           as "Avance Físico",
