@@ -319,3 +319,7 @@ Agregar tablas o columnas nuevas no afecta la vista.
   leían: hay que borrarlas en Supabase **antes** de desplegar (si no, el `migrate` falla) y crearlas de nuevo
   después. CÓDIGO META PDD y "Código Meta PDD" traen todas las metas; en
   `reportes.regalias_proyectos_indicadores` la coincidencia se cuenta por par indicador - meta.
+- **11/12/2026:** "Municipios" en `reportes.regalias_indicadores` y en su reporte, después de "Entidad
+  Ejecutora": los del proyecto, separados por coma y espacio y por nombre, como MUNICIPIOS en las de la
+  matriz. Es una columna en medio: la vista se borra y se crea de nuevo, con el grant. Ninguna migración
+  cambia.

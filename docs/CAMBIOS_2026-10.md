@@ -2247,3 +2247,11 @@ dejar la vigencia vacia." (descripcion del grupo Archivo), "Los saldos del repor
 descarga) y "Detecta recargas del mismo archivo" (hash). La ayuda de la vigencia queda "Dejar vacia en el historial de
 ordenes de gasto 2, en el consolidado de SECOP II y en la informacion general del PIIP", sin "no se descargan por
 vigencia". Migracion siifweb 0041: solo textos de ayuda, no cambia la base.
+
+## 97. Regalias: municipios en el reporte de indicadores y en su vista (11 de diciembre)
+
+Pedido del usuario: el reporte "Indicadores proyectos regalías" y la vista `reportes.regalias_indicadores` llevan
+"Municipios" despues de "Entidad Ejecutora": los municipios del proyecto separados por coma y espacio, por nombre
+("Corozal, Sincelejo"), como MUNICIPIOS en las vistas de la matriz; vacio si no tiene. Van en cada fila del proyecto.
+En la sqlite local la vista y el reporte dieron lo mismo (266 filas, en el mismo orden). En Supabase la vista se
+borra y se crea de nuevo (la columna va en medio); ninguna migracion cambia.

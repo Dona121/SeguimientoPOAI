@@ -4,7 +4,8 @@ Una fila por indicador programado de cada proyecto de regalias: el proyecto, su 
 entidad ejecutora (en columnas aparte desde el 6/12/2026, pedido del usuario; antes una sola, Responsable, con
 la ejecutora cuando faltaba la secretaria), el producto, el indicador, el tipo de acumulacion y la meta total. Desde el 5/12/2026 (pedido del usuario) dice si el indicador es el principal del producto (Si) o
 uno secundario (No). Desde el 8/12/2026 (pedido del usuario), si el proyecto se formulo con el indicador o se agrego
-aparte (Indicador de la Formulación: Sí o No).
+aparte (Indicador de la Formulación: Sí o No). Desde el 11/12/2026 (pedido del usuario), los municipios del proyecto
+separados por coma y espacio ("Corozal, Sincelejo"), en el orden del catalogo, como la columna MUNICIPIOS de la matriz.
 
 Desde el 6/12/2026 salen todos los proyectos (pedido del usuario: le sirve para revisar cuales no tienen
 indicadores). El que no tiene indicadores programados sale en una fila con los datos del proyecto y las
@@ -28,6 +29,7 @@ COLUMNAS = [
     ("nombre_proyecto",  "Nombre del Proyecto",      "texto",  G),
     ("entidad",          "Entidad o Secretaría",     "texto",  G),
     ("entidad_ejecutora", "Entidad Ejecutora",       "texto",  G),
+    ("municipios",       "Municipios",               "texto",  G),
     ("codigo_producto",  "Código Producto",          "texto",  G),
     ("producto",         "Producto",                 "texto",  G),
     ("codigo_indicador", "Código Indicador",         "texto",  G),
@@ -49,7 +51,7 @@ def construir(clasificaciones, bpines=None, nombre=None, entidad=None, clasifica
     qs = (ProyectoRegalias.objects
           .filter(clasificacion__codigo__in=clasificaciones)
           .select_related("dependencia", "entidad_ejecutora")
-          .prefetch_related(Prefetch(
+          .prefetch_related("municipios", Prefetch(
               "indicadores_programados",
               queryset=ProgramacionIndicadorRegalias.objects.select_related("indicador__producto").prefetch_related("metas_pdd")
                                                     .order_by("indicador__producto__codigo", "indicador__codigo"))))
@@ -64,7 +66,8 @@ def construir(clasificaciones, bpines=None, nombre=None, entidad=None, clasifica
 
     filas = []
     for proyecto in qs.order_by("bpin"):
-        del_proyecto = {**dict.fromkeys(c[0] for c in COLUMNAS), **datos_del_proyecto(proyecto)}
+        del_proyecto = {**dict.fromkeys(c[0] for c in COLUMNAS), **datos_del_proyecto(proyecto),
+                        "municipios": ", ".join(m.nombre for m in proyecto.municipios.all()) or None}
         programados = proyecto.indicadores_programados.all()
         if not programados:
             filas.append(del_proyecto)

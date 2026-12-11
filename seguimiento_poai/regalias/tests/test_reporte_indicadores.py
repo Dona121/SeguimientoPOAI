@@ -13,13 +13,13 @@ from openpyxl import load_workbook
 
 from regalias.models import EntidadEjecutora, ProgramacionIndicadorRegalias
 from regalias.reporte_indicadores import COLUMNAS
-from siifweb.models import DependenciaResponsable, MetaIndicador
+from siifweb.models import DependenciaResponsable, MetaIndicador, Municipio
 
 from .fabricas import MUNICIPIO, proyecto
 from .test_seguimiento_fisico import ConElRol, programar
 
 URL = reverse("admin:siifweb_proyecto_reporte_regalias_indicadores")
-ENCABEZADOS = ["BPIN", "Nombre del Proyecto", "Entidad o Secretaría", "Entidad Ejecutora", "Código Producto",
+ENCABEZADOS = ["BPIN", "Nombre del Proyecto", "Entidad o Secretaría", "Entidad Ejecutora", "Municipios", "Código Producto",
                "Producto", "Código Indicador", "Indicador", "Indicador Principal", "Indicador de la Formulación",
                "Tipo de Acumulación", "Código Meta PDD",
                "Meta Total del Indicador"]
@@ -116,7 +116,7 @@ class ElReporte(ConElRol):
         for n in range(5):
             programar(proyecto(f"20250000501{n:02d}"), 2026, self.via, "3")
         from regalias.reporte_indicadores import construir
-        with self.assertNumQueries(3):      # los proyectos, sus indicadores y las metas PDD de estos
+        with self.assertNumQueries(4):      # los proyectos, sus municipios, sus indicadores y las metas PDD de estos
             filas = construir(["departamento"])
         self.assertEqual(len(filas), 8)
 
@@ -133,6 +133,14 @@ class ElReporte(ConElRol):
         self.assertEqual((filas[con_las_dos.bpin]["Entidad o Secretaría"],
                           filas[con_las_dos.bpin]["Entidad Ejecutora"]),
                          ("Secretaría de Infraestructura", "Municipio de Corozal"))
+
+    def test_los_municipios_separados_por_coma(self):
+        """Pedido del usuario (11/12/2026): por nombre, en cada fila del proyecto; vacio si no tiene."""
+        self.proyecto.municipios.set([Municipio.objects.get_or_create(nombre=n)[0] for n in ("Sincelejo", "Corozal")])
+        municipios = {(f["BPIN"], f["Código Indicador"]): f["Municipios"] for f in self.filas()}
+        self.assertEqual(municipios, {("2025000050001", "2402041"): "Corozal, Sincelejo",
+                                      ("2025000050001", "2402114"): "Corozal, Sincelejo",
+                                      ("2025000050002", "2402114"): None})
 
     def test_los_filtros(self):
         self.assertEqual({f["BPIN"] for f in self.filas(bpin=self.otro.bpin)}, {self.otro.bpin})

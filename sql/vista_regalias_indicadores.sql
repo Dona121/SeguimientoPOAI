@@ -10,6 +10,8 @@
 --   separar las hojas en Excel.
 -- - Codigo Meta PDD: la meta del plan elegida para el indicador en la pestana Fisica (vacio si no tiene).
 -- - Indicador de la Formulación (8/12/2026): Sí si el proyecto se formulo con el indicador; No si se agrego aparte.
+-- - Municipios (11/12/2026): los del proyecto, separados por coma y espacio y por nombre, como MUNICIPIOS en las
+--   vistas de la matriz. Vacio si no tiene.
 -- - Escrita para que corra igual en Postgres y en sqlite (sin funciones propias de Postgres): asi se
 --   compara con el reporte en la base local.
 --
@@ -25,6 +27,10 @@ select
   rp.nombre                                                  as "Nombre del Proyecto",
   sd.nombre                                                  as "Entidad o Secretaría",
   ree.nombre                                                 as "Entidad Ejecutora",
+  (select string_agg(smu.nombre, ', ' order by smu.nombre)
+   from regalias_proyectoregalias_municipios rpm
+   join siifweb_municipio smu on smu.id = rpm.municipio_id
+   where rpm.proyectoregalias_id = rp.id)                    as "Municipios",
   spc.codigo                                                 as "Código Producto",
   spc.nombre                                                 as "Producto",
   sic.codigo                                                 as "Código Indicador",
