@@ -2285,3 +2285,8 @@ clasificacion y dependencia, la vigencia vacia y los valores en cero. Con el fil
 documentos en las vigencias elegidas tambien sale, en esa fila sin vigencia. Los filtros de BPIN y nombre se aplican
 a los proyectos. En la base local: 774 filas (707 con vigencia, iguales a las de antes, y 67 sin vigencia), en 9
 consultas.
+
+Ajuste del mismo dia (decision del usuario): con vigencias elegidas en el filtro solo salen las parejas proyecto -
+vigencia con documentos de esas vigencias, como antes; los proyectos sin documentos (la fila sin vigencia) salen solo
+cuando no se filtra por vigencia. Los filtros de BPIN y nombre no cambian eso: sin vigencia, un BPIN sin documentos
+sale en su fila en cero.

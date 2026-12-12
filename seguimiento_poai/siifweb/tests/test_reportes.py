@@ -242,8 +242,9 @@ class ProyectosProgramados(Base):
 
 
 class FinancieroConTodosLosProyectos(Base):
-    """Pedido del usuario (12/12/2026): el reporte parte de los proyectos. El que no tiene documentos de la
-    cadena sale en una fila con sus datos, sin vigencia y con los valores en cero."""
+    """Pedido del usuario (12/12/2026): el reporte parte de los proyectos. Sin filtro de vigencia, el que no
+    tiene documentos de la cadena sale en una fila con sus datos, sin vigencia y con los valores en cero; con
+    vigencias elegidas solo salen los documentos de esas vigencias."""
     URL = "admin:siifweb_proyecto_reporte_financiero"
 
     def setUp(self):
@@ -272,9 +273,10 @@ class FinancieroConTodosLosProyectos(Base):
         from siifweb.models import Proyecto
         self.assertEqual({b for b, _ in self.filas()}, set(Proyecto.objects.values_list("bpin", flat=True)))
 
-    def test_con_vigencia_el_que_no_tiene_documentos_en_ella_sale_sin_vigencia(self):
-        filas = self.filas(vigencia=2024)
-        self.assertEqual(set(filas), {("202500000000001", 2024), ("202500000000002", None)})
+    def test_con_vigencia_solo_salen_los_documentos_de_esa_vigencia(self):
+        self.assertEqual(set(self.filas(vigencia=2024)), {("202500000000001", 2024)})
+        self.assertEqual(set(self.filas(vigencia=[2024, 2025])),
+                         {("202500000000001", 2024), ("202500000000001", 2025)})
 
     def test_el_filtro_de_bpin_y_de_nombre(self):
         self.assertEqual(set(self.filas(bpin="202500000000002")), {("202500000000002", None)})

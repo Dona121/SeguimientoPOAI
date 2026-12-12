@@ -4,10 +4,10 @@
 Una fila por (proyecto, vigencia) con los valores agregados de toda la cadena:
 CDP -> compromiso -> obligacion -> reserva.
 
-Desde el 12/12/2026 (pedido del usuario) parte de los proyectos, no de los documentos: salen
-todos los proyectos del aplicativo. El que no tiene documentos de la cadena (en las vigencias
-elegidas, si se filtra) sale en una fila con sus datos, la vigencia vacia y los valores en cero.
-Antes solo salian las parejas proyecto - vigencia con algun CDP, RP, obligacion o reserva.
+Desde el 12/12/2026 (pedido del usuario) parte de los proyectos, no de los documentos: sin
+filtro de vigencia salen todos los proyectos del aplicativo, y el que no tiene documentos de la
+cadena va en una fila con sus datos, la vigencia vacia y los valores en cero. Con vigencias
+elegidas solo salen las parejas proyecto - vigencia con documentos de esas vigencias, como antes.
 
 La reserva se asocia a la vigencia de su CDP de origen (cdp_origen), NO a su
 vigencia de constitucion: una reserva constituida en v+1 arrastra la ejecucion
@@ -74,7 +74,8 @@ def _indexar(qs):
 
 def construir(vigencias=None, bpines=None, nombre=None):
     """Devuelve la lista de filas (dict) ordenadas por BPIN y vigencia: una por vigencia con
-    documentos de cada proyecto, y una sin vigencia para el proyecto que no tiene.
+    documentos de cada proyecto, y, sin filtro de vigencia, una sin vigencia para el proyecto que
+    no tiene.
 
     Filtros opcionales: vigencia (aplicada a la etapa de cada tabla), BPIN
     (lista exacta) y nombre del proyecto (contiene).
@@ -168,7 +169,7 @@ def construir(vigencias=None, bpines=None, nombre=None):
 
     filas = []
     llaves = [(p, v) for p in sorted(proyectos, key=lambda p: p.bpin or "")
-              for v in (sorted(vigencias_de[p.id]) or [None])]
+              for v in (sorted(vigencias_de[p.id]) or ([] if vigencias else [None]))]
     for p, v in llaves:
         pid = p.id
         bpin, nombre = p.bpin or "", p.nombre or ""
