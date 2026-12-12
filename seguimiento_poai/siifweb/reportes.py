@@ -4,6 +4,11 @@
 Una fila por (proyecto, vigencia) con los valores agregados de toda la cadena:
 CDP -> compromiso -> obligacion -> reserva.
 
+Desde el 12/12/2026 (pedido del usuario) parte de los proyectos, no de los documentos: salen
+todos los proyectos del aplicativo. El que no tiene documentos de la cadena (en las vigencias
+elegidas, si se filtra) sale en una fila con sus datos, la vigencia vacia y los valores en cero.
+Antes solo salian las parejas proyecto - vigencia con algun CDP, RP, obligacion o reserva.
+
 La reserva se asocia a la vigencia de su CDP de origen (cdp_origen), NO a su
 vigencia de constitucion: una reserva constituida en v+1 arrastra la ejecucion
 pendiente de v, asi que se reporta bajo v (la vigencia del CDP/RP que la origino).
@@ -68,11 +73,18 @@ def _indexar(qs):
 
 
 def construir(vigencias=None, bpines=None, nombre=None):
-    """Devuelve la lista de filas (dict) ordenadas por BPIN y vigencia.
+    """Devuelve la lista de filas (dict) ordenadas por BPIN y vigencia: una por vigencia con
+    documentos de cada proyecto, y una sin vigencia para el proyecto que no tiene.
 
     Filtros opcionales: vigencia (aplicada a la etapa de cada tabla), BPIN
     (lista exacta) y nombre del proyecto (contiene).
     """
+    proyectos = Proyecto.objects.select_related("dependencia_responsable").prefetch_related("clasificaciones")
+    if bpines:
+        proyectos = proyectos.filter(bpin__in=bpines)
+    if nombre:
+        proyectos = proyectos.filter(nombre__icontains=nombre)
+
     def base(qs, campo_vigencia):
         qs = qs.filter(proyecto__isnull=False)
         if vigencias:
@@ -140,16 +152,10 @@ def construir(vigencias=None, bpines=None, nombre=None):
         if r["val"]:
             contratos[(r["proyecto"], r["v"])].add(r["val"])
 
-    llaves = set(cdp) | set(comp) | set(obli) | set(res)
-
-    # Metadatos del proyecto (nombre y clasificaciones), una sola pasada
-    ids = {pid for pid, _ in llaves}
-    meta = {}
-    for p in (Proyecto.objects.filter(id__in=ids)
-              .select_related("dependencia_responsable").prefetch_related("clasificaciones")):
-        meta[p.id] = (p.bpin or "", p.nombre or "",
-                      ", ".join(c.nombre for c in p.clasificaciones.all()),
-                      p.dependencia_responsable.nombre if p.dependencia_responsable_id else "")
+    # Las vigencias con documentos de cada proyecto
+    vigencias_de = defaultdict(set)
+    for pid, v in set(cdp) | set(comp) | set(obli) | set(res):
+        vigencias_de[pid].add(v)
 
     fuentes = (
         (cdp,  ("fecha_primer_cdp", "valor_certificado", "valor_disp_def", "saldo_certf")),
@@ -161,8 +167,13 @@ def construir(vigencias=None, bpines=None, nombre=None):
     tipos = {c[0]: c[2] for c in COLUMNAS}
 
     filas = []
-    for pid, v in sorted(llaves, key=lambda k: (meta.get(k[0], ("",))[0], k[1] or 0)):
-        bpin, nombre, clasif, dep_resp = meta.get(pid, ("", "", "", ""))
+    llaves = [(p, v) for p in sorted(proyectos, key=lambda p: p.bpin or "")
+              for v in (sorted(vigencias_de[p.id]) or [None])]
+    for p, v in llaves:
+        pid = p.id
+        bpin, nombre = p.bpin or "", p.nombre or ""
+        clasif = ", ".join(c.nombre for c in p.clasificaciones.all())
+        dep_resp = p.dependencia_responsable.nombre if p.dependencia_responsable_id else ""
         c = contr.get((pid, v), {})
         dur = c.get("duracion")
         fila = {"bpin": bpin, "nombre": nombre, "clasificaciones": clasif,

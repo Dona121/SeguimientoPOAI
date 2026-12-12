@@ -2274,3 +2274,14 @@ SECOP y la ficha al mismo proyecto; un BPIN que solo esta en el PIIP queda sin p
 procesar el lote otra vez no duplica nada. La prueba del lote revuelto de `test_admin_y_sistema.py` incluye ahora la
 ficha del PIIP, de ultima. El README decia que la ficha solo carga los BPIN con documentos en SIIFWEB: carga todos y
 el proyecto que llega despues se enlaza solo; se corrigio.
+
+## 100. Reporte Financiero: todos los proyectos (12 de diciembre)
+
+Pedido del usuario: el Reporte Financiero del proyecto parte del modelo de proyectos y no de los documentos. Antes
+armaba una fila por cada pareja proyecto - vigencia con algun CDP, RP, obligacion o reserva, y dejaba por fuera los
+proyectos sin documentos (en la base local, 67 de 706: 66 del cruce POAI y uno creado a mano). Ahora salen todos:
+los que tienen documentos, una fila por vigencia como antes; el que no tiene, una fila con BPIN, nombre,
+clasificacion y dependencia, la vigencia vacia y los valores en cero. Con el filtro de vigencia, el proyecto sin
+documentos en las vigencias elegidas tambien sale, en esa fila sin vigencia. Los filtros de BPIN y nombre se aplican
+a los proyectos. En la base local: 774 filas (707 con vigencia, iguales a las de antes, y 67 sin vigencia), en 9
+consultas.

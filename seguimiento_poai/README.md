@@ -707,7 +707,7 @@ sus filtros y el boton **Descargar Excel** (la lista de columnas se quito el 28/
 
 | Reporte | Una fila por... | Filtros |
 |---|---|---|
-| Reporte Financiero del proyecto | proyecto y vigencia: CDP, compromiso, obligacion, reserva y contratacion | vigencia, BPIN, nombre |
+| Reporte Financiero del proyecto | proyecto y vigencia: CDP, compromiso, obligacion, reserva y contratacion. Desde el 12/12/2026 salen todos los proyectos: el que no tiene documentos (en las vigencias elegidas) va en una fila sin vigencia y en cero | vigencia, BPIN, nombre |
 | Plan indicativo | meta: su lugar en el plan, la cadena MGA y la meta fisica de cada ano | MT, linea, sector PDD, dependencia responsable |
 | Proyectos programados | proyecto, meta y vigencia: la meta del plan y lo que aporta el proyecto | vigencia, MT, linea, sector PDD, dependencia, tipo de banco, BPIN, nombre |
 

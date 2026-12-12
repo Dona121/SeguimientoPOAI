@@ -239,3 +239,43 @@ class ProyectosProgramados(Base):
         with CaptureQueriesContext(connection) as consultas:
             self.excel(self.URL)
         self.assertLess(len(consultas), 30)
+
+
+class FinancieroConTodosLosProyectos(Base):
+    """Pedido del usuario (12/12/2026): el reporte parte de los proyectos. El que no tiene documentos de la
+    cadena sale en una fila con sus datos, sin vigencia y con los valores en cero."""
+    URL = "admin:siifweb_proyecto_reporte_financiero"
+
+    def setUp(self):
+        super().setUp()
+        from .fabricas import cadena, proyecto
+        self.con_cadena = proyecto("202500000000001", "Con cadena")
+        cadena(self.con_cadena, vigencia=2025)
+        cadena(self.con_cadena, vigencia=2024, nro="2")
+        self.sin_documentos = proyecto("202500000000002", "Sin documentos")
+
+    def filas(self, **filtros):
+        _, _, filas = self.excel(self.URL, **filtros)
+        return {(f["BPIN"], f["Vigencia"]): f for f in filas}
+
+    def test_el_proyecto_sin_documentos_sale_sin_vigencia_y_en_cero(self):
+        filas = self.filas()
+        self.assertEqual(sorted(filas, key=lambda k: (k[0], k[1] or 0)),
+                         [("202500000000001", 2024), ("202500000000001", 2025), ("202500000000002", None)])
+        fila = filas[("202500000000002", None)]
+        self.assertEqual(fila["Nombre del proyecto"], "Sin documentos")
+        self.assertEqual(fila["ValorCertificado"], 0)
+        self.assertIsNone(fila["FechaPrimerCDP"])
+        self.assertEqual(filas[("202500000000001", 2025)]["ValorCertificado"], 10000000)
+
+    def test_salen_todos_los_proyectos_del_aplicativo(self):
+        from siifweb.models import Proyecto
+        self.assertEqual({b for b, _ in self.filas()}, set(Proyecto.objects.values_list("bpin", flat=True)))
+
+    def test_con_vigencia_el_que_no_tiene_documentos_en_ella_sale_sin_vigencia(self):
+        filas = self.filas(vigencia=2024)
+        self.assertEqual(set(filas), {("202500000000001", 2024), ("202500000000002", None)})
+
+    def test_el_filtro_de_bpin_y_de_nombre(self):
+        self.assertEqual(set(self.filas(bpin="202500000000002")), {("202500000000002", None)})
+        self.assertEqual({b for b, _ in self.filas(nombre="con cadena")}, {"202500000000001"})
