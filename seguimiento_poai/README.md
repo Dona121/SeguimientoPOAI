@@ -692,8 +692,8 @@ edita, que pasa solo) esta en `../docs/CATALOGO_PIIP.md`. En resumen:
   si esta sin homologar) o a mano en la ficha del indicador.
 - `FormulacionProyecto` (uno a uno con el proyecto), `IndicadorProyecto` y
   `MetaVigenciaIndicador` guardan la ficha PIIP de cada proyecto. Se llenan con la carga
-  **Informacion general PIIP** (tabla `InfoGeneral`), solo para BPIN con documentos en
-  SIIFWEB; cada indicador se valida contra el catalogo por su codigo y el que falta se crea
+  **Informacion general PIIP** (tabla `InfoGeneral`), para todos los BPIN del archivo (el
+  proyecto de SIIFWEB que llega despues se enlaza solo); cada indicador se valida contra el catalogo por su codigo y el que falta se crea
   con sus metas.
 - `Departamento` nuevo, y `Municipio` apunta a el. El hash de la carga es unico por tipo de
   reporte, porque SECOP II y PIIP salen del mismo libro.
@@ -1159,7 +1159,7 @@ datos cada vez que se crea la base de pruebas, que asi trae el catalogo real.
 | `test_cargar_secop.py` | El cargador: grano, deduplicacion, procesos sin contrato, BPIN fuera del catalogo, normalizacion, idempotencia, atomicidad y el mensaje de resultado. Al final, las cifras del archivo real |
 | `test_modelos_secop.py` | Llaves unicas, la restriccion de la fila BPIN, los `PROTECT` y el tipo de reporte nuevo |
 | `test_ficha_proyecto.py` | Los dos paneles: que cada uno consulte solo lo suyo, el orden del tramite, el modal, las ayudas, las tablas con alto limitado y que ninguna suma se multiplique. El saldo y el pagado de las obligaciones, el filtro de fechas (cada tabla por su fecha, limites incluidos, tarjetas sin filtrar, fechas invalidas) y el formato de fecha |
-| `test_formulacion_piip.py` | El catalogo PIIP (solo los indicadores de los proyectos, homologados por codigo), la carga de `InfoGeneral` (solo BPIN con documentos en SIIFWEB, reemplazo por BPIN, indicador bajo dos objetivos, municipios, indicador fuera del catalogo que se crea con sus metas, homologacion por codigo sin tocar la manual), el mismo libro para SECOP y PIIP, la pestana de la ficha con el PIIP y la linea del plan, la ficha del indicador y la seccion del menu |
+| `test_formulacion_piip.py` | El catalogo PIIP (solo los indicadores de los proyectos, homologados por codigo), la carga de `InfoGeneral` (todos los BPIN, enlace al proyecto que llega despues, reemplazo por BPIN, indicador bajo dos objetivos, municipios, indicador fuera del catalogo que se crea con sus metas, homologacion por codigo sin tocar la manual), el mismo libro para SECOP y PIIP, la pestana de la ficha con el PIIP y la linea del plan, la ficha del indicador y la seccion del menu |
 | `test_pdf_ficha.py` | El PDF y el Excel de cada tabla: que traigan solo la tabla pedida y las mismas columnas (con el centro de costo), que respeten el filtro, el 404 de una tabla desconocida, los textos con `<`, `>` y `&`, las tablas de varias paginas, los permisos, el encabezado con la dependencia responsable y los enlaces junto a cada titulo |
 | `test_regresion_cargadores.py` | Que los cargadores de siempre sigan funcionando, ya que comparten `leer_filas` con el de SECOP. Los valores monetarios: separador de miles y que un valor ilegible aborte la carga |
 | `test_validar.py` | La seccion 8 del comando `validar` y que las siete anteriores sigan saliendo |
@@ -1170,6 +1170,7 @@ datos cada vez que se crea la base de pruebas, que asi trae el catalogo real.
 | `test_seguimiento.py` | El periodo de reporte (fechas, una por vigencia, vigencias abiertas en el cierre), las reglas del seguimiento (dentro y fuera del periodo, sin periodo, uno por mes, proyecto y vigencia programados en la meta, decimales), el formulario del modal (vigencias abiertas, errores con su mensaje, permisos) y las paginas del admin |
 | `test_reportes.py` | El indice y la pagina de cada reporte, los permisos (los roles solo ven el financiero), el Excel del Plan indicativo y de Proyectos programados contra la base (filas, encabezados, datos de una meta, filtros, la meta del proyecto exacta), que no haga una consulta por fila y que las vigencias del filtro no se repitan |
 | `test_admin_y_sistema.py` | Las paginas nuevas y **todas** las que ya existian, el menu lateral, `check`, que no queden migraciones sin crear, que las pruebas no toquen produccion ni `media/`, y el formulario de carga (vigencia obligatoria salvo en historial y SECOP II; el cruce POAI ya no se ofrece) |
+| `test_lote_de_cargas.py` | Desde el 12/12/2026: los ocho archivos de una rutina (CDP de dos vigencias, compromisos, obligaciones, reservas, historial, SECOP II y la ficha del PIIP) subidos al reves y procesados juntos con la accion: todos quedan Procesado, en el orden de los FK, la cadena y la ficha quedan enlazadas con el mismo proyecto y procesar el lote otra vez no duplica nada |
 
 Las cifras del archivo real (`data/secop/ReporteSIIFWEB_20260814.xlsx`) se comprueban solo
 si el archivo esta a mano; en otra maquina esas pruebas se saltan solas.

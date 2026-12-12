@@ -247,7 +247,7 @@ class OrdenDeProceso(TestCase):
         cargas_creadas = [(tipo, vigencia)
                           for vigencia in (2024, 2025)
                           for tipo in ("cdp", "compromisos", "obligaciones", "reservas")]
-        cargas_creadas += [("historial", None), ("secop", None)]
+        cargas_creadas += [("historial", None), ("secop", None), ("piip", None)]
         random.shuffle(cargas_creadas)
         for tipo, vigencia in cargas_creadas:
             self.crear(tipo, vigencia)
@@ -256,7 +256,7 @@ class OrdenDeProceso(TestCase):
         self.assertEqual(procesadas, [
             ("cdp", 2024), ("compromisos", 2024), ("obligaciones", 2024), ("reservas", 2024),
             ("cdp", 2025), ("compromisos", 2025), ("obligaciones", 2025), ("reservas", 2025),
-            ("historial", None), ("secop", None),
+            ("historial", None), ("secop", None), ("piip", None),     # la ficha del PIIP, de ultima
         ])
 
     def test_el_orden_declarado_cubre_todos_los_tipos(self):

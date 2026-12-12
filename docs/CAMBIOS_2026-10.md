@@ -2262,3 +2262,15 @@ Pedido del usuario: `reportes.regalias_proyectos_indicadores` lleva "Municipios"
 la de indicadores (§97): separados por coma y espacio, por nombre; vacio si no tiene. En la sqlite local la vista dio
 lo mismo que los modelos (226 proyectos, en el mismo orden). En Supabase se borra y se crea de nuevo; ninguna
 migracion cambia.
+
+## 99. Pruebas del lote completo de cargas (12 de diciembre)
+
+Pedido del usuario: comprobar que los consolidados, el historial, SECOP II y la ficha del PIIP se pueden procesar en
+una sola tanda. `siifweb/tests/test_lote_de_cargas.py` sube ocho archivos pequenos con el mismo BPIN (CDP de 2024 y
+2025, compromisos, obligaciones y reservas de 2025, historial, SECOP II y la ficha del PIIP), al reves del orden que
+exigen los FK, y los procesa de verdad con la accion "Procesar": todos quedan Procesado y en el orden de los FK; el
+RP apunta al CDP, la obligacion al RP, la reserva al CDP de 2024, la imputacion del contrato al RP, el proceso de
+SECOP y la ficha al mismo proyecto; un BPIN que solo esta en el PIIP queda sin proyecto y sale en el mensaje; y
+procesar el lote otra vez no duplica nada. La prueba del lote revuelto de `test_admin_y_sistema.py` incluye ahora la
+ficha del PIIP, de ultima. El README decia que la ficha solo carga los BPIN con documentos en SIIFWEB: carga todos y
+el proyecto que llega despues se enlaza solo; se corrigio.
