@@ -1,7 +1,7 @@
 from django import forms
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Exists, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404, redirect
@@ -16,7 +16,6 @@ from unfold.admin import ModelAdmin, TabularInline
 from unfold.contrib.filters.admin import ChoicesDropdownFilter, MultipleDropdownFilter, RelatedDropdownFilter
 from unfold.decorators import action, display
 
-from siifweb import cargas
 from siifweb.comun import SoloLectura, entero_o_none, hash_archivo, pesos
 from siifweb.models import vigencias_hasta_hoy
 
@@ -32,15 +31,21 @@ from .models import (CPC, ConceptoCUIPO, CorteEjecucionGastos, DetalleSectorial,
 class CorteEjecucionGastosForm(forms.ModelForm):
     class Meta:
         model = CorteEjecucionGastos
-        fields = ("vigencia", "fecha_inicio", "fecha_fin", "fecha_descarga", "archivo")
+        fields = ("vigencia", "fecha_inicio", "fecha_fin", "fecha_descarga", "archivo", "activo")
 
     def clean(self):
         datos = super().clean()
-        archivo = datos.get("archivo")
-        if archivo and hasattr(archivo, "chunks") and self.instance.pk and self.instance.distribuciones.exists():
+        # Solo el archivo que se acaba de subir: el ya guardado tambien llega en los datos
+        archivo = datos.get("archivo") if "archivo" in self.changed_data else None
+        if archivo and self.instance.pk and self.instance.distribuciones.exists():
             raise forms.ValidationError("Este corte ya tiene distribuciones del CUIPO: no se cambia su archivo. "
                                         "Para datos más recientes, cargue un corte nuevo.")
-        if archivo and hasattr(archivo, "chunks"):
+        # Las distribuciones guardan su periodo y sus productos son los programados en la vigencia del corte
+        if ({"vigencia", "fecha_inicio", "fecha_fin"} & set(self.changed_data) and self.instance.pk
+                and self.instance.distribuciones.exists()):
+            raise forms.ValidationError("Este corte ya tiene distribuciones del CUIPO: no se cambian su vigencia ni sus "
+                                        "fechas de inicio y de fin. Para otro rango, cargue un corte nuevo.")
+        if archivo:
             digest = hash_archivo(archivo)
             previo = CorteEjecucionGastos.objects.filter(hash=digest).exclude(pk=self.instance.pk).first()
             if previo:
@@ -55,12 +60,13 @@ class CorteEjecucionGastosAdmin(ModelAdmin):
     form = CorteEjecucionGastosForm
     compressed_fields = True
     list_fullwidth = True
-    list_display = ("__str__", "vigencia", "fecha_inicio", "fecha_fin", "fecha_descarga", "estado_badge", "filas",
-                    "rp", "obligacion", "pago", "ver_filas", "filas_completas", "n_distribuciones", "ver_plano")
+    list_display = ("__str__", "vigencia", "fecha_inicio", "fecha_fin", "estado_badge", "en_distribuciones",
+                    "fecha_descarga", "filas", "rp", "obligacion", "pago", "ver_filas", "filas_completas",
+                    "n_distribuciones", "ver_plano")
     list_filter_submit = True
-    list_filter = ("vigencia", ("estado", ChoicesDropdownFilter))
+    list_filter = ("vigencia", ("estado", ChoicesDropdownFilter), "activo")
     readonly_fields = ("estado", "filas", "mensaje", "hash", "fecha_creacion", "fecha_actualizacion")
-    actions = ("volver_a_procesar", "precargar_distribucion")
+    actions = ("volver_a_procesar", "precargar_distribucion", "desactivar_cortes", "activar_cortes")
 
     def formfield_for_choice_field(self, db_field, request, **kwargs):
         # Un corte de la ejecucion es de una vigencia que ya empezo: sin los años futuros (5/12/2026)
@@ -68,7 +74,7 @@ class CorteEjecucionGastosAdmin(ModelAdmin):
             kwargs["choices"] = vigencias_hasta_hoy()
         return super().formfield_for_choice_field(db_field, request, **kwargs)
     fieldsets = (
-        ("Reporte", {"fields": ("vigencia", ("fecha_inicio", "fecha_fin"), "fecha_descarga", "archivo"),
+        ("Reporte", {"fields": ("vigencia", ("fecha_inicio", "fecha_fin"), "fecha_descarga", "archivo", "activo"),
                      "description": "Ejecución presupuestal del gasto por centro de costo y fondo "
                                     "(estado_ppto_gasto_gobatl_fyccw) de una vigencia, con todas sus columnas. "
                                     "Se importa al guardar."}),
@@ -81,9 +87,17 @@ class CorteEjecucionGastosAdmin(ModelAdmin):
             t_pago=Sum("filas_ejecucion__pago"))
 
     def save_model(self, request, obj, form, change):
+        nuevo = not change or "archivo" in form.changed_data
+        if nuevo:       # si no se alcanza a leer, sus filas son las del archivo anterior: no queda como procesado
+            obj.estado = CorteEjecucionGastos.Estado.PENDIENTE
         super().save_model(request, obj, form, change)
-        if not change or "archivo" in form.changed_data:
+        if nuevo:
             self._procesar(request, obj)
+        otros = CorteEjecucionGastos.objects.filter(vigencia=obj.vigencia, fecha_inicio=obj.fecha_inicio,
+                                                    fecha_fin=obj.fecha_fin, activo=True, distribuciones__isnull=False)
+        if not change and otros.exists():
+            self.message_user(request, "Ya hay otro corte con estas fechas y sus distribuciones siguen en la lista. Si este "
+                                       "lo reemplaza, desactive el anterior.", messages.WARNING)
 
     def has_delete_permission(self, request, obj=None):
         if obj is not None and obj.distribuciones.exists():
@@ -132,14 +146,22 @@ class CorteEjecucionGastosAdmin(ModelAdmin):
         if request.method == "POST" and request.POST.get("marcar_enviadas"):
             if not request.user.has_perm("cuipo.change_distribucionbpin"):
                 raise PermissionDenied
-            n = 0
+            n, sin_enviar, derivador = 0, [], derivacion.Derivador(corte.vigencia)
             for dist in corte.distribuciones.filter(estado=DistribucionBPIN.Estado.VALIDADO):
-                validacion.cambiar_estado(dist, DistribucionBPIN.Estado.ENVIADO, request.user)
-                n += 1
-            self.message_user(request, f"Marcadas como enviadas: {n}.", messages.SUCCESS)
+                try:
+                    validacion.cambiar_estado(dist, DistribucionBPIN.Estado.ENVIADO, request.user, derivador)
+                    n += 1
+                except ValueError as error:       # ya tiene errores, u otro la devolvio a borrador mientras tanto
+                    sin_enviar.append(f"{dist.bpin}: {error}")
+            self.message_user(request, f"Marcadas como enviadas: {n}."
+                              + (f" Sin marcar: {len(sin_enviar)}." if sin_enviar else ""),
+                              messages.WARNING if sin_enviar else messages.SUCCESS)
+            for texto in sin_enviar[:20]:
+                self.message_user(request, texto, messages.ERROR)
             return volver
 
-        problemas = plano.revisar(corte)
+        avisos = []
+        problemas = plano.revisar(corte, avisos)
         vista, n_lineas = [], 0
         if not problemas:
             renglones = plano.generar(corte).splitlines()
@@ -149,7 +171,7 @@ class CorteEjecucionGastosAdmin(ModelAdmin):
             **self.admin_site.each_context(request),
             "title": f"Plano CUIPO - {corte}",
             "corte": corte, "periodo": derivacion_periodo(corte), "problemas": problemas,
-            "vista": [r.split("\t") for r in vista], "n_lineas": n_lineas,
+            "avisos": avisos, "vista": [r.split("\t") for r in vista], "n_lineas": n_lineas,
             "estados": [(DistribucionBPIN.Estado(e).label, n) for e, n in estados.items()],
             "validadas": estados.get(DistribucionBPIN.Estado.VALIDADO, 0),
             "puede_marcar": request.user.has_perm("cuipo.change_distribucionbpin"),
@@ -166,12 +188,12 @@ class CorteEjecucionGastosAdmin(ModelAdmin):
     def _procesar(self, request, corte):
         try:
             bien = ejecucion.procesar(corte)
-        except ejecucion.CorteConDistribucion as error:
+        except (ejecucion.CorteConDistribucion, ejecucion.ArchivoNoDisponible) as error:
             self.message_user(request, str(error), messages.ERROR)
             return
         self.message_user(request, f"{corte}: {corte.mensaje}", messages.SUCCESS if bien else messages.ERROR)
 
-    @action(description="Volver a procesar los cortes seleccionados", icon="play_arrow")
+    @action(description="Volver a procesar los cortes seleccionados", icon="play_arrow", permissions=["change"])
     def volver_a_procesar(self, request, queryset):
         for corte in queryset:
             self._procesar(request, corte)
@@ -184,15 +206,43 @@ class CorteEjecucionGastosAdmin(ModelAdmin):
                 self.message_user(request, f"{corte}: {distribucion.precargar(corte)}", messages.SUCCESS)
             except ValueError as error:
                 self.message_user(request, str(error), messages.ERROR)
+            except IntegrityError:       # doble clic, o dos personas a la vez
+                self.message_user(request, f"{corte}: otra precarga de este corte se hizo al mismo tiempo. Revise sus "
+                                           f"distribuciones antes de repetirla.", messages.WARNING)
 
     def has_precargar_permission(self, request):
         return request.user.has_perm("cuipo.add_distribucionbpin")
+
+    @action(description="Desactivar: ocultar en Distribuciones por BPIN", icon="visibility_off", permissions=["change"])
+    def desactivar_cortes(self, request, queryset):
+        self._activar(request, queryset, False)
+
+    @action(description="Activar: mostrar en Distribuciones por BPIN", icon="visibility", permissions=["change"])
+    def activar_cortes(self, request, queryset):
+        self._activar(request, queryset, True)
+
+    def _activar(self, request, queryset, activo):
+        # Uno por uno y con su registro en el historial, como al cambiarlo en el formulario
+        cortes = list(queryset.exclude(activo=activo))
+        for corte in cortes:
+            corte.activo = activo
+            corte.save(update_fields=["activo", "fecha_actualizacion"])
+            self.log_change(request, corte, "Activado en Distribuciones por BPIN" if activo
+                            else "Desactivado en Distribuciones por BPIN")
+        self.message_user(request, f"Cortes {'activados' if activo else 'desactivados'}: {len(cortes)}.",
+                          messages.SUCCESS if cortes else messages.INFO)
+
+    @display(description="En Distribuciones", ordering="activo", label={"Activo": "success", "Inactivo": "warning"})
+    def en_distribuciones(self, obj):
+        return "Activo" if obj.activo else "Inactivo"
 
     @display(description="Distribuciones")
     def n_distribuciones(self, obj):
         n = obj.distribuciones.count()
         if not n:
             return "—"
+        if not obj.activo:
+            return n            # sin enlace: la lista no muestra las de un corte desactivado
         url = reverse("admin:cuipo_distribucionbpin_changelist")
         return format_html('<a href="{}?corte__id__exact={}" class="text-primary-600">{}</a>', url, obj.pk, n)
 
@@ -319,8 +369,9 @@ class VersionListasForm(forms.ModelForm):
 
     def clean(self):
         datos = super().clean()
-        archivo = datos.get("archivo")
-        if archivo and hasattr(archivo, "chunks"):
+        # Solo el archivo que se acaba de subir: el ya guardado puede no estar en el almacenamiento
+        archivo = datos.get("archivo") if "archivo" in self.changed_data else None
+        if archivo:
             digest = hash_archivo(archivo)
             previa = VersionListas.objects.filter(hash=digest).exclude(pk=self.instance.pk).first()
             if previa:
@@ -368,18 +419,26 @@ class VersionListasAdmin(ModelAdmin):
     def save_model(self, request, obj, form, change):
         if not change:
             obj.cargado_por = request.user
+        nuevo = not change or "archivo" in form.changed_data
+        if nuevo:
+            obj.estado = VersionListas.Estado.PENDIENTE
         super().save_model(request, obj, form, change)
-        if not change or "archivo" in form.changed_data:
+        if nuevo:
             self._importar(request, obj)
 
     def _importar(self, request, version):
         if not version.archivo:
             self.message_user(request, f"{version}: no tiene archivo para importar.", messages.ERROR)
             return
-        bien = listas.procesar(version, cargas.stream(version.archivo))
+        try:
+            contenido = ejecucion.contenido_de(version)
+        except ejecucion.ArchivoNoDisponible as error:
+            self.message_user(request, str(error), messages.ERROR)
+            return
+        bien = listas.procesar(version, contenido)
         self.message_user(request, f"{version}: {version.mensaje}", messages.SUCCESS if bien else messages.ERROR)
 
-    @action(description="Volver a importar las versiones seleccionadas", icon="play_arrow")
+    @action(description="Volver a importar las versiones seleccionadas", icon="play_arrow", permissions=["change"])
     def volver_a_importar(self, request, queryset):
         for version in queryset.order_by("fecha_creacion"):
             self._importar(request, version)
@@ -463,11 +522,12 @@ class HomologacionFuenteInline(TabularInline):
 class FuenteCUIPOAdmin(CatalogoCHIPAdmin):
     """La fuente es de la lista (solo lectura); en ella se registran los recursos que la usan."""
     list_display = ("codigo", "descripcion_corta", "n_recursos", "activo")
+    ordering = ("codigo",)      # con el conteo de get_queryset, Django no usa el orden del modelo
     inlines = (HomologacionFuenteInline,)
 
     def get_queryset(self, request):
         from django.db.models import Count
-        return super().get_queryset(request).annotate(n=Count("homologaciones", distinct=True))
+        return super().get_queryset(request).annotate(n=Count("homologaciones__fuente_siifweb", distinct=True))
 
     def has_change_permission(self, request, obj=None):
         return ModelAdmin.has_change_permission(self, request, obj)
@@ -580,10 +640,22 @@ class ReglaSituacionFondosAdmin(ReglaAdmin):
 CUALITATIVOS = ("cpc", "detalle_sectorial", "tercero", "politica_publica")
 
 
+class LineasFormSet(TabularInline.formset):
+    """Si una linea se quito en Distribuir con el formulario abierto, su error es del id, un campo oculto: la pagina
+    pedia corregir los errores sin mostrar ninguno y volvia a fallar hasta recargarla."""
+
+    def clean(self):
+        if any("id" in f.errors for f in self.initial_forms if not self._should_delete_form(f)):
+            raise forms.ValidationError("Una de las líneas ya no está en la distribución: se quitó mientras tenía abierto "
+                                        "el formulario. No se guardó nada. Vuelva a abrirlo y repita los cambios.")
+        super().clean()
+
+
 class LineaCUIPOInline(TabularInline):
     """Las lineas de la distribucion. Mientras llega la pantalla por BPIN (fase 4), aqui se
     digitan los valores por producto y se cambia la vigencia de gasto."""
     model = LineaCUIPO
+    formset = LineasFormSet
     extra = 0
     fields = ("fila", "producto", "vigencia_gasto", "compromisos", "obligaciones", "pagos", "origen_valores",
               "cpc", "detalle_sectorial", "tercero", "politica_publica")
@@ -602,6 +674,11 @@ class LineaCUIPOInline(TabularInline):
 
     def has_delete_permission(self, request, obj=None):
         return self._borrador(obj) and super().has_delete_permission(request, obj)
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        # Con el valor que se vio al abrir: lo que cambio despues en Distribuir no se toma como cambiado aqui
+        kwargs["show_hidden_initial"] = True
+        return super().formfield_for_dbfield(db_field, request, **kwargs)
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         if db_field.name == "fila":
@@ -623,6 +700,18 @@ class ConteoFilter(MultipleDropdownFilter):
     def queryset(self, request, queryset):
         elegidos = [int(v) for v in (self.value() or []) if str(v).isdecimal()]
         return queryset.filter(**{f"{self.campo}__in": elegidos}) if elegidos else queryset
+
+
+class CorteActivoFilter(RelatedDropdownFilter):
+    """El filtro por corte, solo con los que se muestran en la lista."""
+
+    def field_choices(self, field, request, model_admin):
+        return field.get_choices(include_blank=False, limit_choices_to={"activo": True},
+                                 ordering=self.field_admin_ordering(field, request, model_admin))
+
+    def has_output(self):
+        # Django no aplica un filtro de una sola opcion: con un solo corte activo, el enlace a otro mostraria las de este
+        return bool(self.lookup_val) or super().has_output()
 
 
 class FilasFilter(ConteoFilter):
@@ -649,7 +738,7 @@ class DistribucionBPINAdmin(ListaDeDistribuciones, ModelAdmin):
     list_display = ("bpin", "nombre_proyecto", "periodo", "n_filas", "n_programados", "regla", "estado", "n_lineas",
                     "cuadra", "enlace_distribuir")
     list_filter_submit = True
-    list_filter = (("corte", RelatedDropdownFilter), "regla", "estado", FilasFilter, ProgramadosFilter)
+    list_filter = (("corte", CorteActivoFilter), "regla", "estado", FilasFilter, ProgramadosFilter)
     search_fields = ("bpin",)
     list_select_related = ("corte",)
     readonly_fields = ("corte", "periodo", "bpin", "regla", "productos_del_bpin", "observacion", "validado_por",
@@ -660,7 +749,7 @@ class DistribucionBPINAdmin(ListaDeDistribuciones, ModelAdmin):
         ("Cuadre con SIIFWEB", {"fields": ("cuadre_por_fila",)}),
     )
     inlines = (LineaCUIPOInline,)
-    actions = ("volver_a_precargar", "validar_seleccionadas")
+    actions = ("volver_a_precargar", "actualizar_tercero", "validar_seleccionadas")
 
     def has_add_permission(self, request):
         return False
@@ -684,7 +773,11 @@ class DistribucionBPINAdmin(ListaDeDistribuciones, ModelAdmin):
                        .exclude(meta=0)
                        .order_by().values("indicador_proyecto__formulacion__bpin")
                        .annotate(n=Count("indicador_proyecto__indicador__producto", distinct=True)).values("n"))
-        return super().get_queryset(request).annotate(
+        distribuciones = super().get_queryset(request)
+        # La lista, sin las de los cortes desactivados. Solo la lista: una ya abierta, o su enlace, sigue funcionando
+        if request.resolver_match and request.resolver_match.url_name == "cuipo_distribucionbpin_changelist":
+            distribuciones = distribuciones.filter(corte__activo=True)
+        return distribuciones.annotate(
             filas_n=Coalesce(Subquery(filas), 0), programados_n=Coalesce(Subquery(programados), 0))
 
     def changelist_view(self, request, extra_context=None):
@@ -693,6 +786,9 @@ class DistribucionBPINAdmin(ListaDeDistribuciones, ModelAdmin):
                                        "la distribución del CUIPO\" en Cortes de ejecución de gastos, sobre un corte "
                                        "del 1 de enero al cierre de un trimestre (31/03, 30/06, 30/09 o 31/12).",
                               messages.INFO)
+        elif request.method == "GET" and not DistribucionBPIN.objects.filter(corte__activo=True).exists():
+            self.message_user(request, "Todos los cortes con distribuciones están desactivados. Se activan en Cortes "
+                                       "de ejecución de gastos.", messages.INFO)
         return super().changelist_view(request, extra_context)
 
     def formfield_for_choice_field(self, db_field, request, **kwargs):
@@ -702,14 +798,21 @@ class DistribucionBPINAdmin(ListaDeDistribuciones, ModelAdmin):
             if actual:
                 permitidos = {actual} | validacion.TRANSICIONES[actual]
                 kwargs["choices"] = [(v, t) for v, t in DistribucionBPIN.Estado.choices if v in permitidos]
+            # Con el estado que se vio al abrir: si otro lo cambio despues, guardar no lo devuelve al de antes
+            kwargs["show_hidden_initial"] = True
         return super().formfield_for_choice_field(db_field, request, **kwargs)
 
     def save_model(self, request, obj, form, change):
         # El estado se cambia despues de guardar las lineas (save_related), para validar lo ultimo
         if "estado" in form.changed_data:
             request._estado_pedido = obj.estado
-            obj.estado = form.initial.get("estado", obj.estado)
-        super().save_model(request, obj, form, change)
+        obj.estado = form.initial.get("estado", obj.estado)
+        if request.POST.get("initial-estado", obj.estado) != obj.estado:
+            self.message_user(request, f"El estado cambió mientras tenía abierto el formulario: ahora es "
+                                       f"{obj.get_estado_display().lower()}. Revise si quedó lo que digitó en las líneas.",
+                              messages.WARNING)
+        # Nada mas se edita aqui: guardar todo pisaria la validacion que otro acabe de hacer
+        obj.save(update_fields=["fecha_actualizacion"])
 
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
@@ -721,15 +824,26 @@ class DistribucionBPINAdmin(ListaDeDistribuciones, ModelAdmin):
                 self.message_user(request, str(error), messages.ERROR)
 
     def save_formset(self, request, form, formset, change):
-        """Lo que se cambia a mano queda con origen manual."""
-        for linea in formset.save(commit=False):
+        """Lo que se cambia a mano queda con origen manual. De una linea que ya estaba se guarda solo eso."""
+        lineas = formset.save(commit=False)
+        if not (lineas or formset.deleted_objects):
+            return
+        try:
+            distribucion.editable(form.instance)
+        except ValueError as error:
+            formset.new_objects, formset.changed_objects, formset.deleted_objects = [], [], []    # para el historial
+            self.message_user(request, f"{error} Por eso no se guardaron los cambios de las líneas.", messages.ERROR)
+            return
+        for linea in lineas:
             cambios = next((f.changed_data for f in formset.forms if f.instance is linea), [])
+            origenes = [f"origen_{campo}" for campo in CUALITATIVOS if campo in cambios]
+            guardar = None if linea.pk is None else [*cambios, *origenes, "origen_valores", "fecha_actualizacion"]
             if {"compromisos", "obligaciones", "pagos"} & set(cambios) or linea.pk is None:
                 linea.origen_valores = LineaCUIPO.OrigenValores.MANUAL
             for campo in CUALITATIVOS:
                 if campo in cambios:
                     setattr(linea, f"origen_{campo}", LineaCUIPO.Origen.MANUAL)
-            linea.save()
+            linea.save(update_fields=guardar)
         for borrada in formset.deleted_objects:
             borrada.delete()
 
@@ -767,9 +881,11 @@ class DistribucionBPINAdmin(ListaDeDistribuciones, ModelAdmin):
             raise PermissionDenied
         return get_object_or_404(DistribucionBPIN.objects.select_related("corte"), pk=pk)
 
+    def _edita_lineas(self, request):
+        return all(request.user.has_perm(f"cuipo.{p}_lineacuipo") for p in ("add", "change", "delete"))
+
     def _puede_editar(self, request, dist):
-        return dist.estado == DistribucionBPIN.Estado.BORRADOR and all(
-            request.user.has_perm(f"cuipo.{p}_lineacuipo") for p in ("add", "change", "delete"))
+        return dist.estado == DistribucionBPIN.Estado.BORRADOR and self._edita_lineas(request)
 
     def _contexto(self, request, dist, **extra):
         return {"dist": dist, "editable": self._puede_editar(request, dist),
@@ -801,7 +917,7 @@ class DistribucionBPINAdmin(ListaDeDistribuciones, ModelAdmin):
         except ValueError as error:
             fila = dist.filas().filter(pk=entero_o_none(request.POST.get("fila"))).first() if fila_de_respuesta else None
             if fila is None and request.POST.get("linea"):
-                linea = dist.lineas.filter(pk=request.POST["linea"]).select_related("fila").first()
+                linea = dist.lineas.filter(pk=entero_o_none(request.POST["linea"])).select_related("fila").first()
                 fila = linea.fila if linea else None
             return self._parcial(request, dist, fila=fila, error=str(error))
         if fila_de_respuesta:
@@ -843,13 +959,15 @@ class DistribucionBPINAdmin(ListaDeDistribuciones, ModelAdmin):
         texto = (request.GET.get("codigo") or "").strip()
         opciones = modelo.objects.filter(activo=True)
         if request.GET.get("linea"):
-            linea = get_object_or_404(dist.lineas.select_related("fila", "producto", campo), pk=request.GET["linea"])
+            linea = get_object_or_404(dist.lineas.select_related("fila", "producto", campo),
+                                      pk=entero_o_none(request.GET["linea"]))
             fila, producto, actual, accion = linea.fila, linea.producto, getattr(linea, campo), "cambiar"
         elif campo == "vigencia_gasto":
             linea, actual, accion = None, None, "agregar"
             fila = get_object_or_404(dist.filas(), pk=entero_o_none(request.GET.get("fila")))
             producto = get_object_or_404(dist.productos.all(), pk=entero_o_none(request.GET.get("producto")))
-            opciones = opciones.exclude(lineas__distribucion=dist, lineas__fila=fila, lineas__producto=producto)
+            # Con una subconsulta: exclude(lineas__fila=..., lineas__producto=...) no exige que sea la misma linea
+            opciones = opciones.exclude(pk__in=dist.lineas.filter(fila=fila, producto=producto).values("vigencia_gasto"))
         else:
             return HttpResponseBadRequest("Falta la línea")
         for palabra in texto.split():
@@ -918,18 +1036,23 @@ class DistribucionBPINAdmin(ListaDeDistribuciones, ModelAdmin):
     def pantalla(self, obj):
         return self.distribuir_enlace(obj)
 
-    @action(description="Validar las distribuciones seleccionadas", icon="task_alt")
+    @action(description="Validar las distribuciones seleccionadas", icon="task_alt", permissions=["change"])
     def validar_seleccionadas(self, request, queryset):
-        validadas, con_errores = 0, []
+        validadas, con_errores, con_avisos = 0, [], []
         for dist in queryset.filter(estado=DistribucionBPIN.Estado.BORRADOR).select_related("corte"):
             try:
-                validacion.cambiar_estado(dist, DistribucionBPIN.Estado.VALIDADO, request.user)
+                avisos = validacion.cambiar_estado(dist, DistribucionBPIN.Estado.VALIDADO, request.user)
                 validadas += 1
+                if avisos:
+                    con_avisos.append(f"{dist.bpin}: quedó validada con {len(avisos)} "
+                                      f"{'aviso' if len(avisos) == 1 else 'avisos'}. El primero: {avisos[0].mensaje}")
             except ValueError as error:
                 con_errores.append(f"{dist.bpin}: {error}")
         self.message_user(request, f"Validadas: {validadas}.", messages.SUCCESS if validadas else messages.INFO)
         for texto in con_errores[:20]:
             self.message_user(request, texto, messages.ERROR)
+        for texto in con_avisos[:20]:
+            self.message_user(request, texto, messages.WARNING)
         if len(con_errores) > 20:
             self.message_user(request, f"... y {len(con_errores) - 20} más con errores.", messages.ERROR)
 
@@ -942,7 +1065,34 @@ class DistribucionBPINAdmin(ListaDeDistribuciones, ModelAdmin):
         resumen = f"{len(r.errores)} errores y {len(r.advertencias)} advertencias."
         return format_html("{}<br>{}", resumen, format_html_join(mark_safe("<br>"), "{}: {}", partes))
 
-    @action(description="Volver a precargar (solo borradores; borra lo digitado)", icon="restart_alt")
+    def has_actualizar_tercero_permission(self, request):
+        return self._edita_lineas(request)
+
+    @action(description="Actualizar el tercero según las reglas (solo borradores; no toca los elegidos a mano)",
+            icon="groups", permissions=["actualizar_tercero"])
+    def actualizar_tercero(self, request, queryset):
+        derivadores, lineas, cambiadas = {}, 0, 0
+        for dist in queryset.filter(estado=DistribucionBPIN.Estado.BORRADOR).select_related("corte"):
+            vigencia = dist.corte.vigencia
+            if vigencia not in derivadores:
+                derivadores[vigencia] = derivacion.Derivador(vigencia)
+            try:
+                n = distribucion.actualizar_tercero(dist, derivadores[vigencia])
+            except ValueError as error:      # otro la valido mientras tanto
+                self.message_user(request, f"{dist.bpin}: {error}", messages.ERROR)
+                continue
+            if n:
+                lineas, cambiadas = lineas + n, cambiadas + 1
+                self.log_change(request, dist, f"Tercero actualizado según las reglas en {n} líneas")
+        self.message_user(request, f"Tercero actualizado en {lineas} líneas de {cambiadas} distribuciones.",
+                          messages.SUCCESS if lineas else messages.INFO)
+
+    def has_volver_a_precargar_permission(self, request):
+        # Borra lo digitado y crea la distribucion: los permisos de la pantalla y el de precargar un corte
+        return self._edita_lineas(request) and request.user.has_perm("cuipo.add_distribucionbpin")
+
+    @action(description="Volver a precargar (solo borradores; borra lo digitado)", icon="restart_alt",
+            permissions=["volver_a_precargar"])
     def volver_a_precargar(self, request, queryset):
         for dist in queryset:
             try:

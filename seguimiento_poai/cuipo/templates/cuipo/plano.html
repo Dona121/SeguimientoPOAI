@@ -52,6 +52,10 @@ El plano CHIP de un corte. Vista: CorteEjecucionGastosAdmin.plano_chip; logica: 
     {% else %}
     <p class="ok">Todas las filas de inversión tienen distribución sin errores: {{ n_lineas }} líneas en el bloque.</p>
     {% endif %}
+    {% if avisos %}
+    <p class="nota">Para revisar, no impiden generar el plano:</p>
+    <ul class="problemas">{% for a in avisos|slice:":40" %}<li style="color:#8a5300">{{ a }}</li>{% endfor %}{% if avisos|length > 40 %}<li style="color:#8a5300">… y {{ avisos|length|add:"-40" }} más</li>{% endif %}</ul>
+    {% endif %}
   </section>
 
   {% if not problemas %}
@@ -84,7 +88,7 @@ El plano CHIP de un corte. Vista: CorteEjecucionGastosAdmin.plano_chip; logica: 
   {% if puede_marcar and validadas %}
   <section class="caja">
     <h2>Después de enviar a CHIP</h2>
-    <p class="nota">Marque como enviadas las {{ validadas }} distribuciones validadas del corte. Una enviada ya no cambia.</p>
+    <p class="nota">Marque como enviadas las {{ validadas }} distribuciones validadas del corte. Cada una se vuelve a validar y la que tenga errores no se marca. Una enviada ya no cambia.</p>
     <form method="post">{% csrf_token %}<button class="boton gris" name="marcar_enviadas" value="1">Marcar enviadas las validadas</button></form>
   </section>
   {% endif %}

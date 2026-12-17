@@ -9,7 +9,9 @@ y la carga no deja nada.
 from collections import defaultdict
 from decimal import Decimal
 
+from botocore.exceptions import BotoCoreError, ClientError
 from django.db import transaction
+from s3transfer.exceptions import RetriesExceededError
 
 from siifweb import cargas
 from siifweb.cargas import decimal, texto
@@ -93,9 +95,9 @@ def leer(contenido):
 
 
 @transaction.atomic
-def importar(corte):
+def importar(corte, contenido):
     """Reemplaza las filas del corte con las del archivo. Devuelve el mensaje."""
-    subtotales, detalle = leer(cargas.stream(corte.archivo))
+    subtotales, detalle = leer(contenido)
     if not detalle:
         raise ValueError("El reporte no trae filas de detalle (con recurso).")
     arbol, de_la_vigencia = _arboles(subtotales + detalle)
@@ -133,6 +135,22 @@ class CorteConDistribucion(Exception):
     """El corte ya tiene distribuciones del CUIPO: no se reprocesa ni se borra."""
 
 
+class ArchivoNoDisponible(Exception):
+    """El archivo no esta en el almacenamiento o no se pudo leer de el: el corte, o la version de las listas, queda
+    como estaba."""
+
+
+def contenido_de(registro):
+    """El archivo del corte o de la version de las listas, como stream."""
+    try:
+        return cargas.stream(registro.archivo)
+    except FileNotFoundError:
+        raise ArchivoNoDisponible(f"{registro}: su archivo no está en el almacenamiento. Súbalo de nuevo.") from None
+    except (OSError, BotoCoreError, ClientError, RetriesExceededError) as error:  # no responde, niega o corta
+        raise ArchivoNoDisponible(f"{registro}: no se pudo leer su archivo del almacenamiento ({type(error).__name__}). "
+                                  f"Vuelva a intentarlo.") from None
+
+
 def procesar(corte):
     """Importa el corte y deja el resultado en el registro. Devuelve True si salio bien.
 
@@ -142,8 +160,9 @@ def procesar(corte):
     if corte.pk and corte.distribuciones.exists():
         raise CorteConDistribucion(f"{corte} ya tiene distribuciones del CUIPO: no se reprocesa. "
                                    f"Para datos más recientes, cargue un corte nuevo.")
+    contenido = contenido_de(corte)
     try:
-        corte.filas, corte.mensaje = importar(corte)
+        corte.filas, corte.mensaje = importar(corte, contenido)
         corte.estado = CorteEjecucionGastos.Estado.PROCESADO
     except Exception as error:
         # La transaccion ya se revirtio: si el corte tenia filas de antes, siguen ahi

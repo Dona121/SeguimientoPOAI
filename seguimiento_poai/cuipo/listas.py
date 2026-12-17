@@ -159,6 +159,9 @@ def importar(version, contenido):
         leidas = [(modelo, leer_hoja(libro, nombre, columnas, modelo)) for nombre, modelo, columnas in HOJAS]
     finally:
         libro.close()
+    for (nombre, *_), (_, registros) in zip(HOJAS, leidas):
+        if not registros:       # dejaria inactiva toda la lista
+            raise ValueError(f'La hoja "{nombre}" no trae códigos.')
 
     partes, avisos = [], []
     for modelo, registros in leidas:

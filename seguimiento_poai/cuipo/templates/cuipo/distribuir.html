@@ -15,7 +15,7 @@ actualizan fuera de banda. Vistas en DistribucionBPINAdmin; logica en cuipo/dist
     <ul class="flex flex-wrap text-sm">
       <li><a href="{% url 'admin:index' %}" class="font-medium text-primary-600">Inicio</a></li>
       <li class="mx-2">/</li>
-      <li><a href="{% url 'admin:cuipo_distribucionbpin_changelist' %}?corte__id__exact={{ dist.corte_id }}" class="font-medium text-primary-600">Distribuciones por BPIN</a></li>
+      <li><a href="{% url 'admin:cuipo_distribucionbpin_changelist' %}{% if dist.corte.activo %}?corte__id__exact={{ dist.corte_id }}{% endif %}" class="font-medium text-primary-600">Distribuciones por BPIN</a></li>
       <li class="mx-2">/</li>
       <li>{{ dist.bpin }}</li>
     </ul>
@@ -64,7 +64,6 @@ actualizan fuera de banda. Vistas en DistribucionBPINAdmin; logica en cuipo/dist
   .ds .recursos .material-symbols-outlined { font-size:1.1rem; }
   .ds .origen { display:inline-block; font-size:.65rem; padding:.05rem .35rem; border-radius:9999px;
                 background:var(--color-base-100); color:var(--color-base-600); margin-left:.25rem; }
-  .ds .origen.manual { background:#e8f0fe; color:#1a56db; }
   .ds .origen.antecedente { background:#f3e8ff; color:#7e22ce; }
   /* Descripcion completa de lo elegido (CPC, detalle sectorial, tercero, politica publica), sin recortar */
   .ds .desc { display:block; margin-top:.15rem; font-size:.72rem; line-height:1.3; color:var(--color-base-600);
@@ -114,7 +113,7 @@ actualizan fuera de banda. Vistas en DistribucionBPINAdmin; logica en cuipo/dist
   <section class="caja">
     <div class="cab">
       <h2>{{ dist.bpin }} - {{ nombre|default:"(sin nombre)" }}</h2>
-      <span class="dato">Corte <b>{{ dist.corte.vigencia }} al {{ dist.corte.fecha_fin|date:"d/m/Y" }}</b></span>
+      <span class="dato">Corte <b>{{ dist.corte.vigencia }} al {{ dist.corte.fecha_fin|date:"d/m/Y" }}</b>, cargado el {{ dist.corte.fecha_creacion|date:"d/m/Y H:i" }}</span>
       <span class="dato">Periodo <b>{{ dist.periodo }}</b></span>
       <span class="dato">Regla <b>{{ dist.get_regla_display }}</b></span>
       <span class="dato">Estado <b>{{ dist.get_estado_display }}</b>{% include "siifweb/_ayuda.html" with etiqueta="Estados de la distribución" texto="Borrador: se edita. Validada: no tiene errores; queda registrado quién la validó y cuándo; ya no se edita, pero puede volver a borrador para corregirla. Enviada: es lo que quedó en CHIP; ya no cambia." %}{% if dist.validado_por %} - validada por {{ dist.validado_por }} el {{ dist.fecha_validacion|date:"d/m/Y H:i" }}{% endif %}</span>
@@ -171,5 +170,132 @@ actualizan fuera de banda. Vistas en DistribucionBPINAdmin; logica en cuipo/dist
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") { document.getElementById("elegir").innerHTML = ""; }
   });
+
+  // Digitar casillas seguidas (17/12/2026): la respuesta de una casilla reemplaza toda la fila. Si otra de la misma
+  // fila se esta guardando o esta a medio digitar, la respuesta se guarda y no reemplaza nada: se perderia lo digitado.
+  // La fila se actualiza con la ultima respuesta, y el cursor vuelve a la casilla donde estaba.
+  (function () {
+    const enCurso = {}, pendiente = {}, errores = {}, foco = {};      // por id de la fila
+    const sinFila = new WeakSet();                                    // solicitudes que respondieron otra pagina
+    const deFila = id => (id || "").startsWith("fila-");
+    const casilla = () => document.activeElement && document.activeElement.matches(".ds input.valor")
+      ? document.activeElement : null;
+    const aMedias = id => {
+      const c = casilla(), fila = document.getElementById(id);
+      return !!c && !!fila && fila.contains(c) && c.value !== (c.dataset.enviado ?? c.defaultValue);
+    };
+    // Cambiada otra vez antes de que respondiera su solicitud anterior: htmx la envia despues, si sigue en la pagina
+    const enEspera = id => !!document.querySelector("#" + id + " input.valor[data-espera]");
+    const anotarFoco = id => {
+      const c = casilla(), fila = document.getElementById(id);
+      foco[id] = c && fila && fila.contains(c) ? c.getAttribute("hx-vals") : null;
+    };
+    const anotarError = (id, texto) => (errores[id] = errores[id] || []).push(texto);
+    const descartarPendiente = id => {                 // llego otra mas nueva: de la anterior solo queda su error
+      if (pendiente[id] && pendiente[id].error) anotarError(id, pendiente[id].error);
+      delete pendiente[id];
+    };
+    const alReemplazar = id => {
+      const fila = document.getElementById(id);
+      if (!fila) return;
+      for (const texto of errores[id] || []) {          // el error de una respuesta que no se alcanzo a mostrar
+        const celda = fila.insertRow().insertCell();
+        celda.colSpan = 10; celda.className = "error"; celda.textContent = texto;
+      }
+      delete errores[id];
+      const c = foco[id] && [...fila.querySelectorAll("input.valor")].find(i => i.getAttribute("hx-vals") === foco[id]);
+      if (c) { c.focus({preventScroll: true}); c.select(); }
+      delete foco[id];
+    };
+    const ponerPendiente = id => {
+      if (!(id in pendiente) || enCurso[id] || aMedias(id) || enEspera(id)) return;
+      const html = pendiente[id].html;                  // ya trae su error
+      delete pendiente[id];
+      anotarFoco(id);
+      htmx.swap("#" + id, html, {swapStyle: "outerHTML"});
+      alReemplazar(id);
+    };
+    // No quedo guardado (sin permiso, ya no es borrador, sin conexion): se dice y la casilla vuelve a lo guardado
+    const noSeGuardo = (id, control, valor, xhr) => {
+      const esCasilla = control.matches("input.valor");
+      const motivo = sinFila.has(xhr) ? "la sesión terminó. Recargue la página."
+        : xhr.status === 403 ? "la distribución ya no está en borrador o no tiene permiso para editarla. Recargue la página."
+        : "falló la conexión o el servidor. Vuelva a intentarlo.";
+      anotarError(id, "No se guardó" + (esCasilla ? " " + (valor || "la casilla vacía") : "") + ": " + motivo);
+      if (esCasilla && control.value === valor) { control.value = control.defaultValue; delete control.dataset.enviado; }
+      if (control.type === "checkbox") control.checked = control.defaultChecked;
+    };
+    document.addEventListener("change", e => {
+      if (!e.target.matches(".ds input.valor")) return;
+      e.target.dataset.enviado = e.target.value;
+      e.target.dataset.espera = "1";                    // hasta que salga su solicitud
+    }, true);
+    document.addEventListener("change", e => {          // si se cancela la pregunta, el producto queda como estaba
+      const marca = e.target;
+      if (!marca.matches(".ds .marcar input")) return;
+      marca.dataset.espera = "1";
+      setTimeout(() => { if (marca.dataset.espera) { marca.checked = marca.defaultChecked; delete marca.dataset.espera; } }, 0);
+    }, true);
+    document.addEventListener("htmx:beforeSend", e => {
+      const id = e.detail.target.id, control = e.target, valor = control.value, xhr = e.detail.xhr;
+      if (!deFila(id)) return;
+      delete control.dataset.espera;
+      enCurso[id] = (enCurso[id] || 0) + 1;
+      // Con loadend y no con htmx:afterRequest, que no llega si se cerro la ventana de elegir y llega dos veces si se
+      // cierra al responder: la cuenta quedaba mal y la fila no se actualizaba mas
+      xhr.addEventListener("loadend", () => {
+        enCurso[id]--;
+        if (xhr.status < 200 || xhr.status >= 400 || sinFila.has(xhr)) noSeGuardo(id, control, valor, xhr);
+        if (id in pendiente) ponerPendiente(id);
+        else if (id in foco || !enCurso[id]) alReemplazar(id);
+      });
+    });
+    document.addEventListener("htmx:beforeSwap", e => {
+      const id = e.detail.target.id;
+      if (!deFila(id) || !e.detail.shouldSwap) return;
+      const html = e.detail.xhr.responseText;
+      if (!html.includes('id="' + id + '"')) {          // la pagina de ingreso, si la sesion termino
+        e.detail.shouldSwap = false;
+        sinFila.add(e.detail.xhr);
+        return;
+      }
+      descartarPendiente(id);
+      if (enCurso[id] > 1 || aMedias(id) || enEspera(id)) {
+        e.detail.shouldSwap = false;
+        const molde = document.createElement("template");
+        molde.innerHTML = html;
+        const error = molde.content.querySelector("td.error");
+        pendiente[id] = {html, error: error && error.textContent};
+      } else {
+        anotarFoco(id);
+      }
+    });
+    document.addEventListener("focusout", e => {        // salio sin cambiar nada: ya se puede actualizar la fila
+      const fila = e.target.closest && e.target.closest("tbody.fila");
+      if (fila) setTimeout(() => ponerPendiente(fila.id), 0);
+    });
+  })();
+
+  // La ventana de elegir no se abrio o no busco: se dice, en lugar de no hacer nada o de poner el ingreso en la pagina
+  (function () {
+    const deElegir = e => ["elegir", "elegir-resultados"].includes(e.detail.target && e.detail.target.id);
+    const avisar = texto => {
+      const ventana = document.getElementById("elegir");
+      ventana.innerHTML = '<div class="fondo"><div class="ventana" role="alert"><div class="cab"><span class="mal"></span>'
+        + '<button type="button" class="boton gris">Cerrar</button></div></div></div>';
+      ventana.querySelector(".mal").textContent = texto;
+      ventana.querySelector("button").addEventListener("click", () => { ventana.innerHTML = ""; });
+    };
+    document.addEventListener("htmx:beforeSwap", e => {
+      if (!deElegir(e)) return;
+      const ingreso = e.detail.shouldSwap && /<html[\s>]/i.test(e.detail.xhr.responseText);
+      if (e.detail.shouldSwap && !ingreso) return;
+      e.detail.shouldSwap = false;
+      avisar(ingreso ? "La sesión terminó. Recargue la página."
+        : e.detail.xhr.status === 404 ? "La línea ya no está en la distribución. Recargue la página."
+        : "Falló el servidor. Vuelva a intentarlo.");
+    });
+    document.addEventListener("htmx:sendError", e => { if (deElegir(e)) avisar("Falló la conexión. Vuelva a intentarlo."); });
+  })();
 </script>
 {% endblock %}

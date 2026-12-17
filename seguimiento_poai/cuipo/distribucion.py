@@ -26,8 +26,8 @@ from django.db import transaction
 from siifweb.models import IndicadorProyecto, MetaVigenciaIndicador
 
 from .derivacion import Derivador, filas_cuipo
-from .models import (CPC, AsociacionFuenteProducto, DetalleSectorial, DistribucionBPIN, LineaCUIPO,
-                     PoliticaPublica, ProductoCUIPO, VigenciaGasto, periodo_de)
+from .models import (CPC, AsociacionFuenteProducto, CorteEjecucionGastos, DetalleSectorial, DistribucionBPIN,
+                     LineaCUIPO, PoliticaPublica, ProductoCUIPO, VigenciaGasto, periodo_de)
 
 VIGENCIA_POR_DEFECTO = "1"
 PRODUCTO_SIN_BPIN = "0"
@@ -66,25 +66,35 @@ class Cualitativos:
         self.cpc = CPC.objects.filter(codigo=CPC_NO_APLICA).first()
         self.detalle = DetalleSectorial.objects.filter(codigo=DETALLE_NO_APLICA).first()
         self.politica = PoliticaPublica.objects.filter(codigo=POLITICA_NO_APLICA).first()
-        # La ultima distribucion enviada de cada BPIN en un corte anterior de la vigencia
-        self.antecedentes = {}
+        # Las lineas de la ultima distribucion enviada de cada BPIN en un corte anterior de la vigencia
+        self.antecedentes = defaultdict(list)
         enviadas = (LineaCUIPO.objects
                     .filter(distribucion__estado=DistribucionBPIN.Estado.ENVIADO, distribucion__corte__vigencia=corte.vigencia,
                             distribucion__corte__fecha_fin__lt=corte.fecha_fin)
                     .select_related("fila", "producto", "cpc", "detalle_sectorial", "politica_publica")
-                    .order_by("distribucion__corte__fecha_fin"))
-        for linea in enviadas:     # la mas reciente queda de ultima
+                    .order_by("distribucion__corte__fecha_fin", "distribucion__corte__fecha_descarga",
+                              "distribucion__corte", "pk"))
+        for linea in enviadas:     # las del corte mas reciente reemplazan a las anteriores
             f = linea.fila
-            self.antecedentes[(f.proyecto, f.rubro, f.recurso, f.centro_costo, linea.producto.codigo)] = linea
+            previas = self.antecedentes[(f.proyecto, f.rubro, f.recurso, f.centro_costo, linea.producto.codigo)]
+            if previas and previas[0].distribucion_id != linea.distribucion_id:
+                previas.clear()
+            previas.append(linea)
+
+    def antecedente(self, fila, producto, vigencia):
+        """La linea enviada de esa fila y producto: la de la misma vigencia del gasto o, si no hay, la ultima."""
+        previas = self.antecedentes.get((fila.proyecto, fila.rubro, fila.recurso, fila.centro_costo, producto.codigo), [])
+        return next((l for l in previas if l.vigencia_gasto_id == vigencia.pk), previas[-1] if previas else None)
 
     def linea(self, distribucion, fila, producto, vigencia=None, compromisos=0, obligaciones=0, pagos=0,
               origen_valores=LineaCUIPO.OrigenValores.MANUAL):
         """Una LineaCUIPO sin guardar, con sus cualitativos."""
         Origen = LineaCUIPO.Origen
         d = self.derivador.derivar(fila)
-        antes = self.antecedentes.get((fila.proyecto, fila.rubro, fila.recurso, fila.centro_costo, producto.codigo))
+        vigencia = vigencia or self.vigencia
+        antes = self.antecedente(fila, producto, vigencia)
         linea = LineaCUIPO(distribucion=distribucion, fila=fila, producto=producto,
-                           vigencia_gasto=vigencia or self.vigencia, compromisos=compromisos,
+                           vigencia_gasto=vigencia, compromisos=compromisos,
                            obligaciones=obligaciones, pagos=pagos, origen_valores=origen_valores)
         if d.tercero:
             linea.tercero, linea.origen_tercero = d.tercero, Origen.REGLA
@@ -119,6 +129,9 @@ def precargar(corte, bpines=None):
     if periodo is None:
         raise ValueError(f"{corte}: el corte debe ir del 1 de enero al cierre de un trimestre "
                          f"(31/03, 30/06, 30/09 o 31/12) para tener periodo CUIPO.")
+    if corte.estado != CorteEjecucionGastos.Estado.PROCESADO:
+        # Si fallo al reemplazar el archivo, sus filas son todavia las del anterior
+        raise ValueError(f"{corte}: no está procesado. Corrija su archivo antes de precargar la distribución.")
     contexto = Cualitativos(corte)
     if contexto.vigencia is None:
         raise ValueError("Faltan las listas CHIP: no está la vigencia del gasto 1.")
@@ -184,7 +197,7 @@ def precargar(corte, bpines=None):
 @transaction.atomic
 def precargar_de_nuevo(distribucion):
     """Borra una distribucion en borrador (con lo digitado) y la vuelve a precargar."""
-    if distribucion.estado != DistribucionBPIN.Estado.BORRADOR:
+    if estado_al_dia(distribucion) != DistribucionBPIN.Estado.BORRADOR:
         raise ValueError(f"{distribucion}: solo se vuelve a precargar una distribución en borrador.")
     corte, bpin = distribucion.corte, distribucion.bpin
     distribucion.delete()
@@ -213,6 +226,7 @@ def cuadre(distribucion):
 # ---------------------------------------------------------------------------
 
 CAMPOS_VALOR = ("compromisos", "obligaciones", "pagos")
+VALOR_MAXIMO = Decimal(10) ** 18      # las columnas tienen 18 enteros y 2 decimales
 CUALITATIVOS = ("cpc", "detalle_sectorial", "tercero", "politica_publica")
 
 
@@ -222,8 +236,16 @@ def _modelo_cualitativo(campo):
             "politica_publica": PoliticaPublica}[campo]
 
 
+def estado_al_dia(distribucion):
+    """El estado que tiene en la base, con la distribucion bloqueada hasta el final de la transaccion: dos
+    cambios a la vez (dos celdas seguidas, o editar mientras otro valida) van uno despues del otro."""
+    return (DistribucionBPIN.objects.select_for_update().filter(pk=distribucion.pk)
+            .order_by("pk").values_list("estado", flat=True).first())      # con el orden del modelo se bloquea el corte
+
+
 def editable(distribucion):
-    if distribucion.estado != DistribucionBPIN.Estado.BORRADOR:
+    """Lo primero de cada edicion, dentro de su transaccion."""
+    if estado_al_dia(distribucion) != DistribucionBPIN.Estado.BORRADOR:
         raise ValueError("La distribución no está en borrador: no se edita.")
 
 
@@ -293,7 +315,10 @@ def guardar_valor(distribucion, fila_id, producto_id, vigencia_id, campo, valor)
     if campo not in CAMPOS_VALOR:
         raise ValueError(f"Campo desconocido: {campo}")
     fila, producto, vigencia = _fila_de(distribucion, fila_id), _producto_de(distribucion, producto_id), _vigencia(vigencia_id)
-    cantidad = decimal(valor).quantize(Decimal("0.01"))
+    cantidad = decimal(valor)
+    if not cantidad.is_finite() or abs(cantidad) >= VALOR_MAXIMO - Decimal("0.005"):      # al redondear se pasaria
+        raise ValueError(f"Valor fuera de rango: {valor}")
+    cantidad = cantidad.quantize(Decimal("0.01"))
     if cantidad < 0:
         raise ValueError("El valor no puede ser negativo.")
     AsociacionFuenteProducto.objects.get_or_create(distribucion=distribucion, fila=fila, producto=producto)
@@ -373,13 +398,29 @@ def cambiar_cualitativo(distribucion, linea_id, campo, codigo):
     return linea.fila
 
 
+@transaction.atomic
+def actualizar_tercero(distribucion, derivador=None):
+    """Pone en las lineas el tercero de las reglas actuales, menos en las que alguien lo eligio a mano. Devuelve
+    cuantas cambiaron."""
+    editable(distribucion)
+    derivador = derivador or Derivador(distribucion.corte.vigencia)
+    cambiadas = 0
+    for linea in distribucion.lineas.exclude(origen_tercero=LineaCUIPO.Origen.MANUAL).select_related("fila"):
+        tercero = derivador.derivar(linea.fila).tercero
+        if tercero and tercero.pk != linea.tercero_id:
+            linea.tercero, linea.origen_tercero = tercero, LineaCUIPO.Origen.REGLA
+            linea.save(update_fields=["tercero", "origen_tercero", "fecha_actualizacion"])
+            cambiadas += 1
+    return cambiadas
+
+
 def antecedente(distribucion):
     """La distribucion por producto del mismo BPIN en el ultimo periodo enviado de la vigencia:
     (distribucion anterior, [(codigo, descripcion, compromisos, participacion %)])."""
     anterior = (DistribucionBPIN.objects.filter(bpin=distribucion.bpin, estado=DistribucionBPIN.Estado.ENVIADO,
                                                 corte__vigencia=distribucion.corte.vigencia,
                                                 corte__fecha_fin__lt=distribucion.corte.fecha_fin)
-                .select_related("corte").order_by("-corte__fecha_fin").first())
+                .select_related("corte").order_by("-corte__fecha_fin", "-corte__fecha_descarga", "-corte_id").first())
     if anterior is None:
         return None, []
     por_producto, nombres = defaultdict(Decimal), {}

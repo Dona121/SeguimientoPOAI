@@ -2393,6 +2393,24 @@ la explicacion de los estados. Los del periodo y el BPIN siguen en el modelo y s
 (`DistribucionBPINAdmin.get_form`), para no necesitar una migracion. Los estados siguen explicados en el globo de ayuda
 de la pantalla Distribuir. Prueba: `EnLaPantallaYElAdmin`.
 
+## 111. CUIPO: desactivar un corte (17 de diciembre)
+
+Pedido del usuario: al cargar un corte nuevo, sus distribuciones salian junto con las de los cortes anteriores. El corte
+de ejecucion de gastos tiene ahora la casilla "Mostrar en Distribuciones por BPIN" (`activo`, migracion `0008` del
+CUIPO), marcada al cargarlo, y la lista de cortes, las acciones para desactivar y activar varios a la vez. Las
+distribuciones de un corte desactivado no salen en la lista ni en su filtro por corte. No se borra nada: el plano, las
+distribuciones abiertas por su enlace y lo que aporta como antecedente siguen igual, y al activarlo vuelven a salir.
+Pruebas: `CorteDesactivado`.
+
+De paso se corrigio el formulario del corte: si ya tenia distribuciones, no dejaba guardar ningun cambio, porque tomaba
+el archivo guardado como uno nuevo. Sigue sin dejar reemplazar el archivo en ese caso.
+
+## 112. CUIPO: la ficha de distribucion sin "Manual" ni "Regla" (17 de diciembre)
+
+Pedido del usuario: en el CPC, el detalle sectorial, el tercero y la politica publica, lo elegido a mano y lo que puso
+una regla ya no llevan su etiqueta. Queda "Antecedente", en lo que se trajo de un corte anterior ya enviado. El origen
+se guarda igual.
+
 ## 113. Metas: la matriz (17 de diciembre)
 
 Otra vista de las metas, en `metaindicador/matriz/` (boton **Ver matriz** de la lista), como la hoja de Excel del
@@ -2426,3 +2444,39 @@ permiso de ver las metas. Modulo `siifweb/matriz_metas.py`. Sin migraciones.
 Todavia no hay seguimientos registrados, asi que lo reportado y el avance estan vacios y entran apagados.
 
 Pruebas: `siifweb/tests/test_matriz_metas.py`.
+
+## 114. CUIPO: revision de codigo del modulo (17 de diciembre)
+
+Varias rondas de revision sobre todo el modulo, corrigiendo cada error comprobado. Pruebas en `cuipo/tests/test_revision.py`; lo que es del navegador se comprobo en Chrome.
+
+- **Distribuir**: digitar casillas seguidas o corregir dos veces la misma ya no pierde valores; lo que no se guarda (sin
+  conexion, sesion vencida, ya validada por otro) lo dice la fila; "+ vigencia" ofrece todas las disponibles; un numero
+  fuera de rango avisa en vez de fallar.
+- **Dos personas a la vez**: cada cambio bloquea la distribucion y mira su estado en la base. Un formulario abierto desde
+  antes no devuelve valores viejos ni quita la validacion, y "Volver a precargar" no borra una ya validada.
+- **Permisos**: con solo ver ya no se ejecutan acciones que escriben. "Volver a precargar" pide agregar, cambiar y borrar
+  lineas y agregar distribuciones.
+- **Cortes**: con distribuciones no cambian de vigencia ni de fechas; uno "Con error" no se precarga; si su archivo no
+  esta o el almacenamiento no responde, avisa y queda como estaba.
+- **Derivacion, listas y plano**: una seccion o situacion de fondos inactiva bloquea; el antecedente es el de la misma
+  vigencia del gasto; una hoja de las listas CHIP sin codigos se rechaza; el plano con BOM o con un valor mal escrito se
+  lee o dice la linea.
+- **Fuentes CUIPO**: en orden de codigo, y "Recursos SIIFWEB" cuenta recursos y no homologaciones.
+- `DATA_UPLOAD_MAX_NUMBER_FIELDS = 10_000`, para todo el sitio: una distribucion de 54 lineas pasa de los 1000 de Django.
+
+Lo que cambia reglas del negocio quedo sin tocar en `PENDIENTES_REVISION_DE_CODIGO.md`.
+
+## 115. CUIPO: otro corte del mismo periodo, enviar vuelve a validar y terceros segun las reglas (17 de diciembre)
+
+Decisiones del usuario sobre los tres primeros pendientes de la revision (seccion 114). Pruebas: `cuipo/tests/test_decisiones.py`.
+
+- **Otro corte con las mismas fechas**: se permite, con otro archivo (migracion `0009`). Su distribucion empieza de cero
+  y la del anterior no se toca. Al cargarlo avisa que el anterior sigue en la lista, para desactivarlo. El nombre del
+  corte lleva la fecha de cargue, que tambien sale en la lista y en Distribuir. El antecedente de un periodo con varios
+  cortes enviados es el de la ultima descarga.
+- **Enviar**: marcar como enviada repite la validacion, una por una o todas las del corte. Con errores queda validada y
+  dice el primero; se devuelve a borrador para corregirla.
+- **Tercero**: se guarda al crear la linea. Si no es el de las reglas actuales y nadie lo eligio a mano, sale un aviso en
+  Distribuir, al validar desde la lista y en la pantalla del plano; no bloquea. La accion "Actualizar el tercero segun
+  las reglas" de la lista lo corrige en las distribuciones en borrador sin tocar lo demas. En la copia de produccion de
+  este dia habia 46 lineas asi, de 24 BPIN: se precargaron segundos antes de crear las reglas.
