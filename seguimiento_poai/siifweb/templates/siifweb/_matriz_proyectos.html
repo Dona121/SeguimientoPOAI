@@ -1,0 +1,16 @@
+{% comment %}El detalle de los proyectos de una meta en la matriz (siifweb.matriz_metas.detalle_de_proyectos).{% endcomment %}
+<table class="mz-detalle">
+  <thead><tr><th>BPIN</th><th>Proyecto</th><th>Tipo de banco</th><th>Municipios</th>{% for a in vigencias %}<th class="num">Programado {{ a }}</th>{% endfor %}{% if sin_vigencia %}<th class="num">Programado sin vigencia</th>{% endif %}{% if con_reportes %}<th class="num">Reportado</th><th>Reportes</th>{% endif %}</tr></thead>
+  <tbody>
+    {% for p in proyectos %}<tr>
+      <td class="corta">{% if ver %}<a href="{% url 'admin:siifweb_programacionproyectos_change' p.pk %}">{{ p.bpin }}</a>{% else %}{{ p.bpin }}{% endif %}</td>
+      <td class="nombre">{{ p.nombre }}</td>
+      <td class="corta">{{ p.tipo_banco }}</td>
+      <td class="municipios" title="{{ p.municipios_todos }}">{{ p.municipios }}</td>
+      {% for v in p.programado %}<td class="num">{{ v }}</td>{% endfor %}
+      {% if sin_vigencia %}<td class="num">{{ p.sin_vigencia }}</td>{% endif %}
+      {% if con_reportes %}<td class="num">{{ p.reportado }}</td>
+      <td class="reportes">{% for mes, valor, observacion in p.reportes %}<div>{{ mes }}: {{ valor }}{% if observacion %} - {{ observacion }}{% endif %}</div>{% endfor %}</td>{% endif %}
+    </tr>{% endfor %}
+  </tbody>
+</table>

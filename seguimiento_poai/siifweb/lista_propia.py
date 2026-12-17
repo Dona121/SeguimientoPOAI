@@ -234,7 +234,7 @@ class ListaDeMetas(ListaPropiaMixin):
             m.dependencias_texto = nombres_cortos([d.nombre for d in m.dependencias_responsables.all()])
             m.metas_por_vigencia = [("Cuatrienio", _cifra(m.meta_cuatrenio))] + [
                 (str(anio), _cifra(getattr(m, f"valor_{anio}", None))) for anio in (2024, 2025, 2026, 2027)]
-        return {}
+        return {"url_matriz": reverse("admin:siifweb_metaindicador_matriz")}     # siifweb.matriz_metas
 
 
 class ListaDeProgramacion(ListaPropiaMixin):

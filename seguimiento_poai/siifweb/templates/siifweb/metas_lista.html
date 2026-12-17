@@ -15,6 +15,11 @@ siifweb/lista/; aqui van las columnas. Datos en siifweb.lista_propia.ListaDeMeta
   </style>
 {% endblock %}
 
+{% block filters %}
+  {% if url_matriz %}<a href="{{ url_matriz }}" class="bg-white border border-base-200 flex font-medium gap-2 items-center px-3 py-2 rounded-default shadow-xs text-sm dark:bg-base-900 dark:border-base-700">Ver matriz <span class="material-symbols-outlined md-18">table</span></a>{% endif %}
+  {{ block.super }}
+{% endblock %}
+
 {% block cabecera %}
   <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Meta" enlace=orden.meta %}</th>
   <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Plan de desarrollo" enlace=orden.plan %}</th>

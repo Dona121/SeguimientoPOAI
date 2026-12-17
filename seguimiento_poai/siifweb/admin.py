@@ -30,6 +30,7 @@ from . import cargas, tablero
 from .comun import (DobleListaSinAyuda, SoloLectura, TituloConIdentificador, VariosFilter, entero_o_none,
                     hash_archivo, pesos)
 from .lista_propia import ListaDeMetas, ListaDeProgramacion, ListaDeProyectosSiifweb
+from .matriz_metas import MatrizDeMetas
 from .programacion_admin import ProgramacionDelProyectoMixin
 from .models import (BpinProceso, CargaReporte, Cdp, CdpImputacion, CentroCosto, Clasificacion,
                      Compromiso, CompromisoImputacion, Contrato, ContratoActa, ContratoImputacion,
@@ -1883,7 +1884,7 @@ def _columna_meta_del_anio(anio):
 
 
 @admin.register(MetaIndicador)
-class MetaIndicadorAdmin(ListaDeMetas, DobleListaSinAyuda, ModelAdmin):
+class MetaIndicadorAdmin(MatrizDeMetas, ListaDeMetas, DobleListaSinAyuda, ModelAdmin):
     # La tabla de la lista es propia (siifweb.lista_propia, 28/11/2026): list_display da el orden de los
     # encabezados, y list_sections queda para la tabla de Unfold de las ventanas emergentes
     form = MetaIndicadorForm

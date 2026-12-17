@@ -2392,3 +2392,23 @@ Pedido del usuario: se quitan "10909 = tercer trimestre, 11212 = cuarto" (period
 la explicacion de los estados. Los del periodo y el BPIN siguen en el modelo y solo se quitan del formulario
 (`DistribucionBPINAdmin.get_form`), para no necesitar una migracion. Los estados siguen explicados en el globo de ayuda
 de la pantalla Distribuir. Prueba: `EnLaPantallaYElAdmin`.
+
+## 113. Metas: la matriz (17 de diciembre)
+
+Otra vista de las metas, en `metaindicador/matriz/` (boton **Ver matriz** de la lista), como la hoja de Excel del
+seguimiento: las metas en una sola pagina, una fila por meta, con el encabezado y el codigo fijos al desplazarse. Es
+solo de consulta y pide el permiso de ver las metas. Modulo `siifweb/matriz_metas.py`. Sin migraciones.
+
+- **Columnas**: dependencia, unidad, producto con su descripcion y "Medido a traves de", plan de desarrollo, cadena MGA,
+  proyectos, cuatrienio y, de cada vigencia de 2024 a 2027, la meta, lo programado, lo reportado y el avance. Las
+  programaciones sin vigencia van en su columna. Los grupos se prenden y se apagan, y el navegador recuerda cuales.
+- **Filtros en cada columna**, sin la busqueda ni el panel de Unfold: lista en dependencia, unidad, linea y sectores;
+  texto en las demas; condiciones en los numeros (`50`, `>100`, `10-20`, `=` para las vacias). Los titulos ordenan.
+- **Detalle de los proyectos** al desplegar la meta: BPIN, proyecto, tipo de banco, municipios, lo programado por
+  vigencia y los reportes de cada mes cuando los haya.
+- **Excel** con las columnas y las metas que esten a la vista.
+- Sin avance del cuatrienio: en 32 metas las vigencias suman mas que el cuatrienio.
+
+Todavia no hay seguimientos registrados, asi que lo reportado y el avance estan vacios y entran apagados.
+
+Pruebas: `siifweb/tests/test_matriz_metas.py`.

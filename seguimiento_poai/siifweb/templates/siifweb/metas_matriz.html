@@ -1,0 +1,225 @@
+{% extends "admin/base_site.html" %}
+{% comment %}
+La matriz de las metas (17/12/2026): una fila por meta, con el encabezado y el codigo fijos al desplazarse.
+La fila crece para que se lea el texto. Sin la busqueda ni los filtros de Unfold, para dejarle el alto a la tabla: los
+filtros de cada columna y el orden de los titulos se aplican aqui mismo, porque todas las filas estan en la pagina.
+Datos en siifweb.matriz_metas.
+{% endcomment %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <style>
+    .mz-marco { overflow:auto; max-height:calc(100vh - 8rem); border:1px solid var(--color-base-200); background:#fff; }
+    .dark .mz-marco { border-color:var(--color-base-800); background:var(--color-base-900); }
+    .mz { border-collapse:separate; border-spacing:0; font-size:.8125rem; color:var(--color-base-700); width:max-content; min-width:100%; }
+    .dark .mz { color:var(--color-base-200); }
+    .mz th, .mz td { padding:.4rem .6rem; border-bottom:1px solid var(--color-base-200); border-right:1px solid var(--color-base-200);
+                     max-width:17rem; line-height:20px; vertical-align:top; background:#fff; text-align:left; }
+    .dark .mz th, .dark .mz td { border-color:var(--color-base-800); background:var(--color-base-900); }
+    .mz td { padding-top:.55rem; padding-bottom:.55rem; }
+    /* Hasta seis renglones; lo que pase de ahi se lee dejando el cursor encima */
+    .mz .tx { display:-webkit-box; -webkit-line-clamp:6; -webkit-box-orient:vertical; overflow:hidden; white-space:normal; }
+    .mz .c-dependencia, .mz .g-plan, .mz .g-mga, .mz .c-producto { width:17rem; min-width:17rem; }
+    .mz .c-producto_descripcion { width:26rem; min-width:26rem; max-width:26rem; }
+    .mz .c-medido { width:13rem; min-width:13rem; }
+    .mz .num, .mz .c-unidad, .mz thead th { white-space:nowrap; }
+    .mz thead { position:sticky; top:0; z-index:3; }
+    .mz thead th { background:var(--color-base-100); color:var(--color-base-900);
+                   font-weight:600 !important; }
+    .mz .titulos th { cursor:pointer; user-select:none; border-bottom:0; }
+    .mz .filtros th { padding-top:0; }
+    .mz .filtros input, .mz .filtros select { width:100%; min-width:3.2rem; height:1.75rem; padding:0 .4rem; font-size:.75rem; font-weight:400;
+                    border:1px solid var(--color-base-300); border-radius:.25rem; background:#fff; color:inherit; }
+    .dark .mz .filtros input, .dark .mz .filtros select { background:var(--color-base-900); border-color:var(--color-base-700); }
+    .mz .filtros .puesto { border-color:var(--color-base-900); }
+    .dark .mz .filtros .puesto { border-color:var(--color-base-100); }
+    .dark .mz thead th { background:var(--color-base-800); color:var(--color-base-100); }
+    .mz .num { text-align:right; font-variant-numeric:tabular-nums; }
+    /* Fija, como al inmovilizar paneles: solo el codigo (pedido del usuario) */
+    .mz .c-codigo { position:sticky; left:0; z-index:1; width:8rem; min-width:8rem; max-width:8rem; }
+    .mz .c-meta { width:24rem; min-width:24rem; max-width:24rem; }
+    .mz td.c-codigo a { color:var(--color-base-900); font-weight:600; }
+    .dark .mz td.c-codigo a { color:var(--color-base-100); }
+    .mz .abrir { display:inline-block; width:1.1rem; color:var(--color-base-500); cursor:pointer; }
+    /* El detalle de los proyectos: se queda quieto al desplazar la matriz hacia los lados */
+    .mz .de-detalle > td { padding:0; max-width:none; background:var(--color-base-50); }
+    .dark .mz .de-detalle > td { background:var(--color-base-800); }
+    .mz .marco-detalle { position:sticky; left:0; width:var(--ancho, 100%); overflow-x:auto; padding:.75rem 1rem 1rem; }
+    .mz-detalle { border-collapse:collapse; width:100%; font-size:.75rem; background:#fff; border:2px solid var(--color-base-400); }
+    .dark .mz-detalle { background:var(--color-base-900); border-color:var(--color-base-500); }
+    .mz .mz-detalle th, .mz .mz-detalle td { background:transparent; border:0; border-bottom:1px solid var(--color-base-300); padding:.4rem .6rem;
+                    line-height:18px; max-width:none; color:inherit; }
+    .dark .mz .mz-detalle th, .dark .mz .mz-detalle td { background:transparent; border-color:var(--color-base-700); }
+    .mz .mz-detalle thead { position:static; }
+    .mz .mz-detalle thead th { white-space:normal; vertical-align:bottom; background:var(--color-base-200); color:var(--color-base-900);
+                    border-bottom:1px solid var(--color-base-400); }
+    .dark .mz .mz-detalle thead th { background:var(--color-base-700); color:var(--color-base-100); border-color:var(--color-base-500); }
+    .mz .mz-detalle tbody tr:last-child td { border-bottom:0; }
+    .mz-detalle .corta { white-space:nowrap; }
+    .mz-detalle .corta a { text-decoration:underline; }
+    .mz-detalle .nombre { min-width:20rem; }
+    .mz-detalle .municipios { min-width:10rem; }
+    .mz-detalle .reportes { min-width:11rem; }
+    {% for clave, nombre, visible in grupos %}.mz.sin-{{ clave }} .g-{{ clave }}{% if not forloop.last %}, {% endif %}{% endfor %} { display:none; }
+    .mz-barra { display:flex; flex-wrap:wrap; gap:.5rem 1.1rem; align-items:center; margin-bottom:.6rem; font-size:.8125rem; }
+    .mz-barra label { display:inline-flex; gap:.35rem; align-items:center; }
+    .mz-barra select { border:1px solid var(--color-base-300); border-radius:.375rem; padding:.3rem 1.6rem .3rem .6rem; background-color:transparent; }
+    .mz-barra .derecha { margin-left:auto; display:flex; gap:1.1rem; }
+    .mz-barra a, .mz-barra button { text-decoration:underline; cursor:pointer; }
+    .mz [hidden], .mz-barra [hidden] { display:none; }
+    @media (max-width:767px) {      /* en el celular, mas angostas */
+      .mz .c-codigo { width:6.5rem; min-width:6.5rem; }
+      .mz .c-meta { width:14rem; min-width:14rem; max-width:14rem; }
+         }
+  </style>
+{% endblock %}
+
+{% block content %}
+  <div class="mz-barra">
+    {% for clave, nombre, visible in grupos %}
+      <label><input type="checkbox" class="mz-grupo" value="{{ clave }}"{% if visible %} checked{% endif %}> {{ nombre }}</label>
+    {% endfor %}
+    <span class="derecha"><span id="mz-conteo"></span><button type="button" id="mz-quitar" hidden>Quitar filtros</button><a href="{{ url_lista }}">Ver lista</a><a href="?descargar=xlsx" id="mz-excel">Descargar Excel</a></span>
+  </div>
+  {% if filas %}
+  <div class="mz-marco">
+    <table class="mz{% for clave, nombre, visible in grupos %}{% if not visible %} sin-{{ clave }}{% endif %}{% endfor %}" id="mz">
+      <thead>
+        <tr class="titulos">{% for c in columnas %}<th class="{{ c.clase }}" title="Ordenar por {{ c.titulo|lower }}">{{ c.titulo }}</th>{% endfor %}</tr>
+        <tr class="filtros">{% for c in columnas %}<th class="{{ c.clase }}">{% if c.opciones is not None %}<select data-clave="{{ c.clave }}" aria-label="Filtrar {{ c.titulo|lower }}"><option value="">Todas</option>{% for o in c.opciones %}<option>{{ o }}</option>{% endfor %}</select>{% else %}<input type="text" size="1" data-clave="{{ c.clave }}" autocomplete="off" aria-label="Filtrar {{ c.titulo|lower }}"{% if c.numero %} title="Ejemplos: 50, &gt;100, &lt;=20, 10-20. Con = quedan las vacías"{% endif %}>{% endif %}</th>{% endfor %}</tr>
+      </thead>
+      {% for f in filas %}<tbody data-id="{{ f.id }}"><tr>{{ f.celdas }}</tr></tbody>{% endfor %}
+    </table>
+  </div>
+  {% else %}
+    <p>No hay metas registradas.</p>
+  {% endif %}
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      const tabla = document.getElementById("mz"), excel = document.getElementById("mz-excel");
+      const casillas = [...document.querySelectorAll(".mz-grupo")], LLAVE = "matriz-metas";
+
+      const filtros = tabla ? [...tabla.querySelectorAll(".filtros [data-clave]")] : [];
+      const quitar = document.getElementById("mz-quitar"), conteo = document.getElementById("mz-conteo");
+      const base = excel.getAttribute("href");
+      const guardado = (donde, llave) => { try { return JSON.parse(donde.getItem(llave)); } catch (e) { return null; } };
+
+      // Los filtros de las columnas. El valor de la celda es su data-v o, si no tiene, su texto
+      const llano = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      const numero = s => /^-?[\d.]*,?\d*$/.test(s) && /\d/.test(s) ? Number(s.replace(/\./g, "").replace(",", ".")) : NaN;
+      const condicion = campo => {
+        const v = campo.value.trim();
+        if (!v) return null;
+        if (campo.tagName === "SELECT") return celda => celda.split("\n").includes(v);
+        if (!campo.closest("th").classList.contains("num")) return celda => llano(celda).includes(llano(v));
+        if (v === "=") return celda => celda === "";
+        const rango = v.match(/^([\d.,]+)\s*-\s*([\d.,]+)$/), signo = v.match(/^(>=|<=|>|<|=)?\s*(.+)$/);
+        const a = numero(rango ? rango[1] : signo ? signo[2] : ""), b = rango ? numero(rango[2]) : 0;
+        if (Number.isNaN(a) || Number.isNaN(b)) return null;                 // a medio escribir: todavia no filtra
+        if (rango) return celda => celda !== "" && +celda >= a && +celda <= b;
+        const compara = {">": x => x > a, "<": x => x < a, ">=": x => x >= a, "<=": x => x <= a}[signo[1]] || (x => x === a);
+        return celda => celda !== "" && compara(+celda);
+      };
+      const filtrar = () => {
+        const puestos = filtros.map(f => [f.closest("th").cellIndex, condicion(f), f]);
+        const activos = puestos.filter(p => p[1]);
+        puestos.forEach(([, c, f]) => f.classList.toggle("puesto", !!c));
+        const ids = [];
+        if (tabla) for (const cuerpo of tabla.tBodies) {
+          const celdas = cuerpo.rows[0].cells;
+          cuerpo.hidden = !activos.every(([i, c]) => c(celdas[i].dataset.v ?? celdas[i].textContent));
+          if (!cuerpo.hidden) ids.push(cuerpo.dataset.id);
+        }
+        const total = tabla ? tabla.tBodies.length : 0;
+        quitar.hidden = !filtros.some(f => f.value);
+        conteo.textContent = (activos.length ? ids.length + " de " : "") + total + (total === 1 ? " meta" : " metas");
+        // El Excel, con las columnas y las metas que estan a la vista
+        excel.href = base + "&grupos=" + casillas.filter(c => c.checked).map(c => c.value).join(",")
+          + (activos.length ? "&metas=" + ids.join(",") : "");
+        sessionStorage.setItem(LLAVE, JSON.stringify(Object.fromEntries(filtros.filter(f => f.value).map(f => [f.dataset.clave, f.value]))));
+      };
+
+      // Las columnas a la vista, que se recuerdan en este navegador. Una que se apaga pierde su filtro:
+      // dejaria metas por fuera sin que se vea por que
+      const mostrar = () => {
+        casillas.forEach(c => {
+          if (tabla) tabla.classList.toggle("sin-" + c.value, !c.checked);
+          if (!c.checked) filtros.forEach(f => { if (f.closest("th").classList.contains("g-" + c.value)) f.value = ""; });
+        });
+        filtrar();
+      };
+      const columnas = guardado(localStorage, LLAVE), puestos = guardado(sessionStorage, LLAVE) || {};
+      // Por nombre: un grupo nuevo, que la persona no ha prendido ni apagado, entra como viene de la pagina
+      casillas.forEach(c => { if (columnas && c.value in columnas) c.checked = columnas[c.value]; });
+      filtros.forEach(f => { f.value = puestos[f.dataset.clave] || ""; });
+      mostrar();
+      casillas.forEach(c => c.addEventListener("change", () => {
+        localStorage.setItem(LLAVE, JSON.stringify(Object.fromEntries(casillas.map(x => [x.value, x.checked]))));
+        mostrar();
+      }));
+      filtros.forEach(f => f.addEventListener("input", filtrar));
+      quitar.addEventListener("click", () => { filtros.forEach(f => { f.value = ""; }); filtrar(); });
+
+      // El menu lateral entra plegado, sin cambiar como lo tiene la persona en las demas paginas
+      // Unfold lo vuelve a abrir cada vez que cambia el tamaño de la ventana: se pliega despues, salvo que la
+      // persona ya lo haya abierto o cerrado aqui
+      let tocado = false;
+      document.addEventListener("click", e => { if (e.target.closest('[x-on\\:click*="sidebarToggle"]')) tocado = true; }, true);
+      const plegar = () => new ResizeObserver(() => {
+        if (!tocado) Alpine.$data(document.documentElement).sidebarOpen = false;
+      }).observe(document.documentElement);
+      if (window.Alpine) plegar(); else document.addEventListener("alpine:initialized", plegar);
+      if (!tabla) return;
+
+      // Ordenar por un titulo. Cada meta es un <tbody>: sus proyectos desplegados se mueven con ella
+      let columna = -1, sentido = 1;
+      tabla.querySelector(".titulos").addEventListener("click", e => {
+        const th = e.target.closest("th");
+        if (!th) return;
+        sentido = th.cellIndex === columna ? -sentido : 1;
+        columna = th.cellIndex;
+        const esNumero = th.classList.contains("num");
+        const valor = cuerpo => {
+          const celda = cuerpo.rows[0].cells[columna];
+          const v = celda.dataset.v ?? celda.textContent.trim();
+          return v === "" ? null : esNumero ? Number(v) : v;
+        };
+        const filas = [...tabla.tBodies].map(t => [valor(t), t]);
+        filas.sort(([a], [b]) => a === null ? (b === null ? 0 : 1) : b === null ? -1      // los vacios, al final
+          : sentido * (esNumero ? a - b : a.localeCompare(b, "es", {numeric: true})));
+        tabla.append(...filas.map(f => f[1]));
+        tabla.querySelectorAll(".titulos th").forEach(t => t.removeAttribute("aria-sort"));
+        th.setAttribute("aria-sort", sentido > 0 ? "ascending" : "descending");
+      });
+
+      // El detalle de los proyectos va del ancho de lo que se ve, no del de toda la matriz
+      const marco = tabla.parentElement;
+      new ResizeObserver(() => marco.style.setProperty("--ancho", marco.clientWidth + "px")).observe(marco);
+
+      // Los proyectos de una meta: se traen la primera vez
+      tabla.addEventListener("click", async e => {
+        const boton = e.target.closest("button.abrir");
+        if (!boton || boton.disabled) return;
+        const cuerpo = boton.closest("tbody"), abierta = boton.getAttribute("aria-expanded") === "true";
+        if (!abierta && cuerpo.rows.length === 1) {
+          boton.disabled = true;
+          try {
+            const r = await fetch(boton.dataset.url);
+            if (!r.ok || r.redirected) throw new Error(r.status);
+            const fila = cuerpo.insertRow();
+            fila.className = "de-detalle";
+            fila.insertCell().colSpan = cuerpo.rows[0].cells.length;
+            fila.cells[0].innerHTML = '<div class="marco-detalle">' + await r.text() + "</div>";
+          } catch (error) {
+            boton.title = "No se pudieron traer los proyectos. Intente de nuevo.";
+            boton.textContent = "!";
+            return;
+          } finally { boton.disabled = false; }
+        }
+        [...cuerpo.rows].slice(1).forEach(f => { f.hidden = abierta; });
+        boton.setAttribute("aria-expanded", String(!abierta));
+        boton.textContent = abierta ? "+" : "−";
+      });
+    });
+  </script>
+{% endblock %}
