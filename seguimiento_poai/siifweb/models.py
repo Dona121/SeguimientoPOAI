@@ -1,7 +1,9 @@
 from datetime import timedelta
+from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Sum
 from django.db.models.signals import m2m_changed, post_delete, post_save
@@ -19,7 +21,7 @@ def listado_vigencias():
 
     Hasta el 2/12/2026 habia dos: esta, de 2017 al año en curso, y listado_vigencias_metas, de 2017 a tres
     años despues; el usuario pidio dejar una sola. Donde no tiene sentido un año futuro (la vigencia del
-    reporte del seguimiento fisico de regalias) el formulario la corta en el año en curso."""
+    reporte del seguimiento fisico) el formulario la corta en el año en curso."""
     year = timezone.localdate().year
     return [(y, y) for y in range(2010, year + 12)]
 
@@ -1767,33 +1769,276 @@ class ProgramacionFinanciera(Fechas):
             raise ValidationError({"valor": "El valor no puede ser negativo."})
 
 
-class ProgramacionFisica(Fechas):
-    """Lo que el proyecto programa avanzar en cada indicador del catalogo PIIP, por vigencia. Se
-    diligencia en la pestana Fisica de la pantalla de programacion del proyecto. Igual a
-    regalias.ProgramacionFisicaRegalias."""
-    proyecto = models.ForeignKey(Proyecto, on_delete=models.CASCADE, related_name="programacion_fisica",
-                                 verbose_name="Proyecto")
-    vigencia = models.IntegerField(choices=listado_vigencias, verbose_name="Vigencia")
-    indicador = models.ForeignKey(IndicadorCatalogo, on_delete=models.PROTECT, related_name="programacion_siifweb",
-                                  verbose_name="Indicador")
-    # Como la financiera: 20 digitos, 15 enteros y 5 decimales
-    valor = models.DecimalField(max_digits=20, decimal_places=5, verbose_name="Valor")
+# ---------- Programacion fisica y seguimiento fisico (17/12/2026) ----------
+# Lo mismo en SIIFWEB y en regalias: primero el listado de indicadores del proyecto, con su meta total; despues lo
+# programado por vigencia; y cada mes el avance con sus evidencias. Aqui va lo comun (clases abstractas) y las tablas
+# de SIIFWEB; las de regalias, en regalias/models.py. La logica tambien es una sola: siifweb/programacion_fisica.py y
+# siifweb/seguimiento_fisico.py.
+
+class Mes(models.IntegerChoices):
+    ENERO = 1, "Enero"
+    FEBRERO = 2, "Febrero"
+    MARZO = 3, "Marzo"
+    ABRIL = 4, "Abril"
+    MAYO = 5, "Mayo"
+    JUNIO = 6, "Junio"
+    JULIO = 7, "Julio"
+    AGOSTO = 8, "Agosto"
+    SEPTIEMBRE = 9, "Septiembre"
+    OCTUBRE = 10, "Octubre"
+    NOVIEMBRE = 11, "Noviembre"
+    DICIEMBRE = 12, "Diciembre"
+
+
+def valor_programado(nombre="Valor", **opciones):
+    """20 digitos: 15 enteros y 5 decimales, como la programacion financiera."""
+    return models.DecimalField(max_digits=20, decimal_places=5, verbose_name=nombre, **opciones)
+
+
+class IndicadorProgramadoBase(Fechas):
+    """Un indicador del catalogo PIIP en el proyecto, con su meta total, si acumula y si el proyecto se formulo con
+    el. La programacion fisica reparte esa meta por vigencia y deberia cuadrar con ella:
+
+    - Si acumula, la suma de las vigencias es la meta total (vias: 4 km en 2025 y 6 en 2026, meta 10).
+    - Si no acumula, la meta total es el maximo o el promedio de las vigencias; cualquiera de los dos
+      cuadra (decision del usuario, 4/12/2026).
+
+    Lo revisa el boton Verificar de la pestana Fisica; no se exige al guardar. Lo que la base si asegura: un
+    indicador una vez por proyecto y meta mayor que cero.
+
+    Cada tabla pone sus llaves: proyecto (related_name="indicadores_programados"), indicador y metas_pdd."""
+    acumula = models.BooleanField(verbose_name="Acumula")
+    meta_total = valor_programado("Meta total")
+    # Sin valor por omision (pedido del usuario, 8/12/2026): el equipo dice cual si y cual no
+    formulado = models.BooleanField(verbose_name="El proyecto se formuló con este indicador")
 
     class Meta:
-        verbose_name = "Programación física"
-        verbose_name_plural = "Programación física"
-        ordering = ("proyecto__bpin", "-vigencia", "indicador__codigo")
-        constraints = [models.UniqueConstraint(fields=["proyecto", "vigencia", "indicador"],
-                                               name="programacion_fisica_unica",
-                                               violation_error_message="Ya hay un valor programado para ese "
-                                               "proyecto, vigencia e indicador.")]
+        abstract = True
+
+    def __str__(self):
+        return f"{self.proyecto.bpin} - {self.indicador.codigo}: {self.meta_total}"
+
+    @staticmethod
+    def cuadres(acumula, valores):
+        """Con que puede cuadrar la meta total: {"suma": x} si acumula; si no, {"maximo": x, "promedio": y}
+        de las vigencias con valor (el promedio con los 5 decimales de la meta)."""
+        valores = [v for v in valores if v]
+        if acumula:
+            return {"suma": sum(valores, Decimal(0))}
+        if not valores:
+            return {"maximo": Decimal(0), "promedio": Decimal(0)}
+        return {"maximo": max(valores), "promedio": (sum(valores) / len(valores)).quantize(Decimal("0.00001"))}
+
+    def cuadra(self, valores):
+        return self.meta_total in self.cuadres(self.acumula, valores).values()
+
+    def codigos_meta_pdd(self):
+        """Los codigos de sus metas PDD, en el orden del plan (MT047, MT050). Con prefetch_related("metas_pdd")
+        no consulta la base."""
+        return [m.codigo or "" for m in sorted(self.metas_pdd.all(), key=lambda m: (m.codigo or "", m.pk))]
+
+
+class ProgramacionFisicaBase(Fechas):
+    """Lo que el proyecto programa avanzar de un indicador en una vigencia. El proyecto y el indicador salen del
+    indicador programado. Vacio no se guarda: la pantalla lo borra. El cero si (pedido del usuario, 5/12/2026): es
+    una vigencia programada como las demas, se le puede reportar avance.
+
+    Cada tabla pone su llave: indicador_programado (related_name="vigencias")."""
+    vigencia = models.IntegerField(choices=listado_vigencias, verbose_name="Vigencia")
+    valor = valor_programado()
+
+    class Meta:
+        abstract = True
 
     def __str__(self):
         return f"{self.proyecto.bpin} - {self.vigencia} - {self.indicador.codigo}: {self.valor}"
 
-    def clean(self):
-        if self.valor is not None and self.valor < 0:
-            raise ValidationError({"valor": "El valor no puede ser negativo."})
+    @property
+    def proyecto(self):
+        return self.indicador_programado.proyecto
+
+    @property
+    def indicador(self):
+        return self.indicador_programado.indicador
+
+
+class SeguimientoFisicoBase(Fechas):
+    """El reporte de un proyecto en un mes de una vigencia (la del reporte), sobre lo programado en una vigencia de
+    la programacion fisica (la programada). El avance va por indicador programado y los soportes, aparte.
+
+    En un mes puede haber varios (por ejemplo sobre lo programado en 2025 y en 2026), pero un indicador tiene un solo
+    avance por proyecto, vigencia del reporte, mes y vigencia programada (decision del usuario, 1/12/2026): lo revisa
+    el formulario (siifweb.seguimiento_fisico), porque esos datos estan en el seguimiento y el indicador en el
+    avance. Solo quien lo reporto lo modifica, durante los dias de su PlazoModificacion.
+
+    Cada tabla pone sus llaves: proyecto (related_name="seguimientos_fisicos") y usuario."""
+    vigencia = models.IntegerField(choices=listado_vigencias, verbose_name="Vigencia del reporte")
+    mes = models.IntegerField(choices=Mes.choices, verbose_name="Mes del reporte")
+    # Una de las vigencias de la programacion fisica del proyecto; puede ser anterior a la del reporte
+    vigencia_programada = models.IntegerField(choices=listado_vigencias, verbose_name="Vigencia programada")
+
+    class Meta:
+        abstract = True
+
+    def __str__(self):
+        return f"{self.proyecto.bpin} - {self.nombre}"
+
+    @property
+    def periodo(self):
+        return f"{self.get_mes_display()} {self.vigencia}"
+
+    @property
+    def nombre(self):
+        """Octubre 2026 (programada 2025): en un mes puede haber varios."""
+        return f"{self.periodo} (programada {self.vigencia_programada})"
+
+    def es_de(self, usuario):
+        """Lo reporto ese usuario. Los que no tienen usuario nadie los modifica."""
+        return self.usuario_id is not None and self.usuario_id == getattr(usuario, "pk", None)
+
+    def modificable_hasta(self, dias):
+        return self.fecha_creacion + timedelta(days=dias)
+
+
+class AvanceIndicadorBase(Fechas):
+    """El avance fisico de un indicador en un seguimiento, en la unidad del indicador. Acumulado en la vigencia
+    (decision del usuario, 1/12/2026): se compara directo con la meta de la programacion fisica de esa vigencia. No
+    todos los indicadores se reportan cada mes.
+
+    Dos llaves que pone cada tabla (decision del usuario, 7/12/2026): seguimiento (related_name="avances") e
+    indicador_programado (related_name="avances", RESTRICT: un indicador con avances no se quita del listado). La
+    programacion por vigencia y el avance van sin llave entre ellos: la programacion se cambia libremente. Que el
+    indicador sea del proyecto del seguimiento lo asegura el formulario."""
+    avance_fisico = valor_programado("Avance físico", validators=[MinValueValidator(0)])
+
+    class Meta:
+        abstract = True
+
+    def __str__(self):
+        return f"{self.seguimiento} - {self.indicador.codigo}: {self.avance_fisico}"
+
+    @property
+    def indicador(self):
+        """El indicador del catalogo PIIP, por el indicador programado."""
+        return self.indicador_programado.indicador
+
+
+class ProgramacionIndicador(IndicadorProgramadoBase):
+    """Un indicador del proyecto de SIIFWEB, con su meta total (17/12/2026, como en regalias). Es la base de la
+    programacion por vigencia (ProgramacionFisica) y del avance (AvanceIndicador)."""
+    proyecto = models.ForeignKey(Proyecto, on_delete=models.CASCADE, related_name="indicadores_programados",
+                                 verbose_name="Proyecto")
+    indicador = models.ForeignKey(IndicadorCatalogo, on_delete=models.PROTECT, related_name="programados_siifweb",
+                                  verbose_name="Indicador")
+    # Las elige el equipo a mano, sin sugerencias. Por MetaPDDIndicador, que protege la meta
+    metas_pdd = models.ManyToManyField(MetaIndicador, through="MetaPDDIndicador", blank=True,
+                                       related_name="indicadores_siifweb", verbose_name="Metas PDD")
+
+    class Meta:
+        verbose_name = "Indicador programado"
+        verbose_name_plural = "Indicadores programados"
+        ordering = ("proyecto__bpin", "indicador__codigo")
+        constraints = [
+            models.UniqueConstraint(fields=["proyecto", "indicador"], name="indicador_programado_unico"),
+            models.CheckConstraint(condition=models.Q(meta_total__gt=0), name="meta_total_positiva"),
+        ]
+
+
+class MetaPDDIndicador(Fechas):
+    """Una meta del plan de desarrollo a la que aporta un indicador programado. Se va con el indicador (CASCADE); la
+    meta no se borra mientras la tenga (PROTECT)."""
+    indicador_programado = models.ForeignKey(ProgramacionIndicador, on_delete=models.CASCADE,
+                                             related_name="metas_pdd_asignadas", verbose_name="Indicador programado")
+    meta = models.ForeignKey(MetaIndicador, on_delete=models.PROTECT, related_name="indicadores_siifweb_asignados",
+                             verbose_name="Meta PDD")
+
+    class Meta:
+        verbose_name = "Meta PDD de un indicador programado"
+        verbose_name_plural = "Metas PDD de los indicadores programados"
+        ordering = ("indicador_programado", "meta__codigo")
+        constraints = [models.UniqueConstraint(fields=["indicador_programado", "meta"], name="meta_pdd_indicador_unica")]
+
+    def __str__(self):
+        return f"{self.indicador_programado} - {self.meta.codigo}"
+
+
+class ProgramacionFisica(ProgramacionFisicaBase):
+    """Lo programado de un indicador en una vigencia. Se diligencia en la pestana Fisica de la programacion del
+    proyecto. Hasta el 17/12/2026 tenia el proyecto y el indicador aqui; en la base de produccion esas dos columnas
+    siguen, vacias en lo nuevo, hasta que se quiten (migracion 0044)."""
+    indicador_programado = models.ForeignKey(ProgramacionIndicador, on_delete=models.CASCADE, related_name="vigencias",
+                                             verbose_name="Indicador programado")
+
+    class Meta:
+        verbose_name = "Programación física"
+        verbose_name_plural = "Programación física"
+        ordering = ("indicador_programado__proyecto__bpin", "-vigencia", "indicador_programado__indicador__codigo")
+        constraints = [
+            models.UniqueConstraint(fields=["indicador_programado", "vigencia"], name="programacion_fisica_unica"),
+            models.CheckConstraint(condition=models.Q(valor__gte=0), name="programacion_fisica_no_negativa"),
+        ]
+
+
+class SeguimientoFisico(SeguimientoFisicoBase):
+    """El seguimiento fisico mensual de un proyecto de SIIFWEB (17/12/2026, como en regalias)."""
+    proyecto = models.ForeignKey(Proyecto, on_delete=models.CASCADE, related_name="seguimientos_fisicos",
+                                 verbose_name="Proyecto")
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name="seguimientos_siifweb", verbose_name="Usuario")
+
+    class Meta:
+        verbose_name = "Seguimiento físico"
+        verbose_name_plural = "Seguimiento físico"
+        ordering = ("proyecto__bpin", "-vigencia", "-mes", "-vigencia_programada")
+
+
+class AvanceIndicador(AvanceIndicadorBase):
+    seguimiento = models.ForeignKey(SeguimientoFisico, on_delete=models.CASCADE, related_name="avances",
+                                    verbose_name="Seguimiento")
+    indicador_programado = models.ForeignKey(ProgramacionIndicador, on_delete=models.RESTRICT, related_name="avances",
+                                             verbose_name="Indicador programado")
+
+    class Meta:
+        verbose_name = "Avance de un indicador"
+        verbose_name_plural = "Avances de los indicadores"
+        ordering = ("seguimiento", "indicador_programado__indicador__codigo")
+        constraints = [models.UniqueConstraint(fields=["seguimiento", "indicador_programado"],
+                                               name="avance_indicador_unico")]
+
+
+def ruta_evidencia(instancia, nombre):
+    """proyectos/<bpin>/seguimiento/<vigencia>-<mes>/<archivo>: junto a los soportes del proyecto."""
+    s = instancia.seguimiento
+    return f"proyectos/{s.proyecto.bpin or 'sin_bpin'}/seguimiento/{s.vigencia}-{s.mes:02d}/{nombre}"
+
+
+class EvidenciaBase(Fechas):
+    """Un archivo que soporta un seguimiento fisico. Se puede repetir, por nombre o por contenido (decision del
+    usuario, 1/12/2026); el hash queda como registro. Cada tabla pone seguimiento (related_name="evidencias"),
+    evidencia (el archivo, con su ruta) y usuario."""
+    descripcion = models.TextField(verbose_name="Descripción de la evidencia")
+    # El nombre con que se cargo: el del almacenamiento queda limpio y puede llevar un sufijo
+    nombre_archivo = models.CharField(max_length=255, verbose_name="Nombre del archivo")
+    hash = models.CharField(max_length=64, verbose_name="Hash del archivo")
+
+    class Meta:
+        abstract = True
+
+    def __str__(self):
+        return f"{self.seguimiento} - {self.nombre_archivo}"
+
+
+class EvidenciaSeguimiento(EvidenciaBase):
+    seguimiento = models.ForeignKey(SeguimientoFisico, on_delete=models.CASCADE, related_name="evidencias",
+                                    verbose_name="Seguimiento")
+    evidencia = models.FileField(upload_to=ruta_evidencia, max_length=255, verbose_name="Evidencia")
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name="evidencias_siifweb", verbose_name="Usuario")
+
+    class Meta:
+        verbose_name = "Evidencia del seguimiento físico"
+        verbose_name_plural = "Evidencias del seguimiento físico"
+        ordering = ("seguimiento", "pk")
 
 
 @receiver(post_save, sender=ProgramacionFinanciera)

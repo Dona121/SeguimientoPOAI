@@ -20,9 +20,10 @@ from unfold.decorators import action, display
 
 from siifweb.comun import SoloLectura, TituloConIdentificador, VariosFilter, hash_archivo
 from siifweb.models import IndicadorCatalogo
-from siifweb.lista_propia import ListaPropiaMixin, cantidad, fechas_en_columnas, nombres_cortos
+from siifweb.lista_propia import ListaPropiaMixin, fechas_en_columnas, nombres_cortos
 from siifweb.comentarios_admin import ComentariosDelProyectoMixin
 from siifweb.programacion_admin import ProgramacionDelProyectoMixin
+from siifweb.seguimiento_fisico import SeguimientoFisicoMixin, programacion_de_la_lista, ultimo_avance_por_vigencia
 
 from django.utils import timezone
 
@@ -33,7 +34,7 @@ from .models import (CambioProyectoRegalias, CargaRegalias, ClasificacionRegalia
                      ProyectoDepartamento,
                      PlazoModificacion, ProyectoDescentralizada, ProyectoMunicipio, ProyectoRegalias,
                      ResponsableGesproy, SeguimientoFisicoRegalias)
-from .seguimiento import SeguimientoFisicoMixin, codigo_con_meta_pdd, ultimo_avance_por_vigencia
+from .reporte_seguimiento import clasificaciones_visibles
 
 # El admin de cada clasificacion, para enlazar un proyecto desde el historial
 PROXY_DE = {
@@ -312,19 +313,11 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
         if ver_seguimiento:
             for s in SeguimientoFisicoRegalias.objects.filter(proyecto_id__in=ids).order_by("vigencia", "mes"):
                 ultimos[s.proyecto_id] = s
-            reportado = ultimo_avance_por_vigencia(ids)
+            reportado = ultimo_avance_por_vigencia(SeguimientoFisicoRegalias, ids)
         # Los indicadores con lo programado en cada vigencia (el cero incluido), a quien puede ver la programacion
         # fisica
         ver_indicadores = request.user.has_perm("regalias.view_programacionfisicaregalias")
-        programado = {}
-        if ver_indicadores:
-            for f in (ProgramacionFisicaRegalias.objects.filter(indicador_programado__proyecto_id__in=ids)
-                      .select_related("indicador_programado__indicador__unidad_medida")
-                      .prefetch_related("indicador_programado__metas_pdd")
-                      .order_by("indicador_programado__indicador__codigo", "vigencia")):
-                programado.setdefault(f.indicador_programado.proyecto_id, {}).setdefault(
-                    f.indicador_programado, []).append(
-                    (f.vigencia, cantidad(f.valor, decimales=None)))   # sin redondear (6/12/2026)
+        programado = programacion_de_la_lista(ProgramacionIndicadorRegalias, ids) if ver_indicadores else {}
         if self.columna_entidad == "entidad_ejecutora":
             prefetch_related_objects(proyectos, "municipios")
         hoy = timezone.localdate()
@@ -347,9 +340,7 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
             p.vencido = bool(p.horizonte and p.horizonte < hoy
                              and (p.estado is None or p.estado.codigo in self.SIN_TERMINAR))
             p.fechas = fechas_en_columnas(p, self.FECHAS_DE_LA_LISTA)
-            # El codigo del indicador con el de su meta PDD adelante (pedido del usuario, 7/12/2026)
-            p.programacion = [(codigo_con_meta_pdd(ip), ip.indicador.nombre, ip.indicador.unidad_medida, valores)
-                              for ip, valores in programado.get(p.pk, {}).items()]
+            p.programacion = programado.get(p.pk, [])
             p.ultimo_avance = reportado.get(p.pk, [])
         return {"ver_indicadores": ver_indicadores, "ver_seguimiento": ver_seguimiento}
 
@@ -451,9 +442,8 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
 
     PANELES_PROGRAMACION = (("financiera", "Financiera", "programacionfinancieraregalias"),
                             ("fisica", "Física", "programacionfisicaregalias"))
+    MODELO_INDICADOR = "programacionindicadorregalias"
     PLANTILLA_PROGRAMACION = "regalias/programacion.html"
-    # Primero los indicadores con su meta total y si acumulan, despues las vigencias (4/12/2026)
-    PLANTILLA_FISICA = "regalias/_programacion_fisica.html"
     RUTA_PROGRAMACION = "programacion"
     logica_pf = programacion
 
@@ -492,18 +482,10 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
     def has_ver_comentarios_permission(self, request, object_id=None):
         return self._ve_la_hoja(request) and super().has_ver_comentarios_permission(request, object_id)
 
-    def _puede_programar(self, request, panel="financiera"):
-        """Guardar la fisica crea, cambia y borra tambien los indicadores programados (con su meta total y si
-        acumulan, 4/12/2026): pide ademas sus permisos, no solo los de cada vigencia (revision de codigo,
-        5/12/2026). El rol Regalias los tiene desde la 0027."""
-        puede = super()._puede_programar(request, panel)
-        if panel == "fisica":
-            puede = puede and all(request.user.has_perm(f"regalias.{p}_programacionindicadorregalias")
-                                  for p in ("add", "change", "delete"))
-        return puede
-
     # -- Seguimiento fisico (1/12/2026): cada mes, el avance de los indicadores frente a su meta y las
-    # evidencias (regalias/seguimiento.py)
+    # evidencias (siifweb/seguimiento_fisico.py)
+    MODELO_SEGUIMIENTO = SeguimientoFisicoRegalias
+    REPORTE_DEL_PLAZO = PlazoModificacion.Reporte.SEGUIMIENTO_FISICO
 
     @action(description="Seguimiento físico", url_path="seguimiento-fisico", icon="monitoring",
             permissions=["ver_seguimiento"])
@@ -816,6 +798,12 @@ class ProgramacionRegaliasAdmin(SoloLectura):
     proyecto y deja el historial: por eso aqui no se agrega, cambia ni borra."""
     list_filter = ("vigencia",)
     search_fields = ("proyecto__bpin",)
+    CLASIFICACION = "proyecto__clasificacion__codigo__in"
+
+    def get_queryset(self, request):
+        """Solo lo de las hojas que el usuario ve, como las pantallas del proyecto (_ve_la_hoja) y los reportes: quien
+        solo tenia la de municipios veia aqui la de los tres (revision de codigo, 17/12/2026)."""
+        return super().get_queryset(request).filter(**{self.CLASIFICACION: clasificaciones_visibles(request.user)})
 
     def has_delete_permission(self, request, obj=None):
         return False
@@ -845,6 +833,7 @@ class ProgramacionFisicaRegaliasAdmin(ProgramacionRegaliasAdmin):
     list_display = ("bpin", "vigencia", "indicador", "valor")
     list_select_related = ("indicador_programado__proyecto", "indicador_programado__indicador")
     search_fields = ("indicador_programado__proyecto__bpin",)
+    CLASIFICACION = "indicador_programado__proyecto__clasificacion__codigo__in"
 
     @display(description="BPIN", ordering="indicador_programado__proyecto__bpin")
     def bpin(self, obj):

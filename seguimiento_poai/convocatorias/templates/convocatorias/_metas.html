@@ -24,12 +24,12 @@ se ve. Ver metas en convocatorias/detalle.py.
     <div class="barra">
       <span class="titulo">Vigencia {{ b.vigencia }}
         {% if editable %}<button type="button" class="quitar" title="Quitar la vigencia {{ b.vigencia }}" aria-label="Quitar la vigencia {{ b.vigencia }}"
-          hx-get="{{ u_matriz }}" hx-vals='{"quitar_vigencia": "{{ b.vigencia }}"}' hx-include="#pf-matriz"
+          hx-post="{{ u_matriz }}" hx-vals='{"quitar_vigencia": "{{ b.vigencia }}"}' hx-include="#pf-matriz"
           hx-target="#pf-matriz" hx-swap="outerHTML">×</button>{% endif %}
       </span>
       {% if editable %}
       <span class="acciones">
-        <button type="button" class="boton gris" hx-get="{{ u_elegir }}?tipo=meta&en={{ b.vigencia }}" hx-include="#pf-matriz"
+        <button type="button" class="boton gris" hx-post="{{ u_elegir }}?tipo=meta&en={{ b.vigencia }}" hx-include="#pf-matriz"
                 hx-target="#pf-elegir" hx-swap="innerHTML"><span class="material-symbols-outlined">add</span>Meta</button>
       </span>
       {% endif %}
@@ -44,7 +44,7 @@ se ve. Ver metas en convocatorias/detalle.py.
             <td class="fuente">
               {% if editable %}<button type="button" class="quitar" title="Quitar la meta {{ f.meta.codigo }} de {{ b.vigencia }}"
                 aria-label="Quitar la meta {{ f.meta.codigo }} de {{ b.vigencia }}"
-                hx-get="{{ u_matriz }}" hx-vals='{"quitar_meta": "{{ f.meta.pk }}", "en": "{{ b.vigencia }}"}' hx-include="#pf-matriz"
+                hx-post="{{ u_matriz }}" hx-vals='{"quitar_meta": "{{ f.meta.pk }}", "en": "{{ b.vigencia }}"}' hx-include="#pf-matriz"
                 hx-target="#pf-matriz" hx-swap="outerHTML">×</button>{% endif %}
               <b>{{ f.meta.codigo }}</b>{{ f.meta.descripcion }}
             </td>

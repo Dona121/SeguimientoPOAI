@@ -2480,3 +2480,41 @@ Decisiones del usuario sobre los tres primeros pendientes de la revision (seccio
   Distribuir, al validar desde la lista y en la pantalla del plano; no bloquea. La accion "Actualizar el tercero segun
   las reglas" de la lista lo corrige en las distribuciones en borrador sin tocar lo demas. En la copia de produccion de
   este dia habia 46 lineas asi, de 24 BPIN: se precargaron segundos antes de crear las reglas.
+
+## 116. Programacion y seguimiento fisico: revision de codigo de regalias y lo mismo en SIIFWEB (17 de diciembre)
+
+**Los nueve hallazgos de la revision**, con prueba de cada uno en `regalias/tests/test_revision_de_codigo.py`. Lo de la
+programacion vale tambien para SIIFWEB:
+
+1. Guardar desde una pagina abierta antes borraba lo que otra persona habia agregado. La pagina lleva la huella de lo
+   guardado cuando se abrio: si cambio, no guarda, conserva lo digitado y pide abrirla de nuevo. Cada pestana tiene la suya.
+2. Despues de un Guardar con errores se salia de la pagina sin la confirmacion y se perdia lo digitado.
+3. Guardar devolvia al proyecto los datos de cuando empezo el guardado. Se bloquea y se vuelve a leer.
+4. Si fallaba la subida de una evidencia quedaban las anteriores y salia error 500. Es todo o nada, con un mensaje.
+5. Un seguimiento borrado mientras se guardaba en otra pestana volvia a aparecer.
+6. Verificar decia que todo cuadraba con una casilla que no se podia leer.
+7. La lista de proyectos no mostraba los indicadores sin vigencias. Salen con "Sin vigencias programadas".
+8. Los botones de las pestanas enviaban todo en la direccion, que gunicorn corta en 4.094 bytes. Van por POST, tambien en
+   convocatorias.
+9. Las listas generales de programacion de regalias mostraban las tres hojas a quien solo ve una.
+
+**En los proyectos de SIIFWEB**, la misma logica y las mismas pantallas de regalias:
+
+- **Programacion fisica**: los indicadores del proyecto con su meta total, si acumulan, si el proyecto se formulo con
+  ellos y sus metas PDD, y despues el valor de cada vigencia (el cero se guarda). Boton Verificar. La financiera sigue por
+  producto, con el aviso cuando no coincide con la fisica.
+- **Seguimiento fisico**: boton en el detalle del proyecto e icono en la lista, que tiene la columna "Último avance
+  reportado". Un reporte por vigencia y mes, con el avance acumulado de los indicadores y sus evidencias
+  (`proyectos/<bpin>/seguimiento/<vigencia>-<mes>/`). Su plazo para modificarlo es aparte del de regalias: 5 dias.
+- **Permisos**: ningun rol los recibe con esta version; los asigna el equipo. Quien ya programaba la fisica recibio los
+  del indicador programado.
+- **Codigo**: la logica vive en `siifweb/programacion_fisica.py` y `siifweb/seguimiento_fisico.py`, y los campos comunes en
+  modelos abstractos de `siifweb/models.py`; regalias los usa.
+- **Migraciones** `siifweb.0042` a `0045` y `regalias.0036`. Lo que habia en la fisica quedo como que acumula, con la meta
+  total igual a la suma de sus vigencias, y de la formulacion. En Postgres quedan sin uso las columnas `proyecto_id` e
+  `indicador_id` de `siifweb_programacionfisica`, porque las lee la vista de Excel `seguimiento_proyectos`.
+- **Vista de Excel** `reportes.seguimiento_proyectos`: hay que actualizarla en Supabase con
+  `sql/vista_seguimiento_proyectos.sql`. Hasta entonces no muestra la programacion fisica nueva.
+
+Pruebas: `siifweb/tests/test_seguimiento_fisico.py`, `test_programacion_financiera.py` y `test_lista_proyectos.py`. Las
+migraciones se probaron ademas en un Postgres local con la vista creada.

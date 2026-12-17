@@ -24,12 +24,12 @@ ve (una fuente sin valores se borra). Ver fuentes en convocatorias/detalle.py.
     <div class="barra">
       <span class="titulo">Vigencia {{ b.vigencia }}
         {% if editable %}<button type="button" class="quitar" title="Quitar la vigencia {{ b.vigencia }}" aria-label="Quitar la vigencia {{ b.vigencia }}"
-          hx-get="{{ u_matriz }}" hx-vals='{"quitar_vigencia": "{{ b.vigencia }}"}' hx-include="#pf-matriz"
+          hx-post="{{ u_matriz }}" hx-vals='{"quitar_vigencia": "{{ b.vigencia }}"}' hx-include="#pf-matriz"
           hx-target="#pf-matriz" hx-swap="outerHTML">×</button>{% endif %}
       </span>
       {% if editable %}
       <span class="acciones">
-        <button type="button" class="boton gris" hx-get="{{ u_elegir }}?tipo=fuente&en={{ b.vigencia }}" hx-include="#pf-matriz"
+        <button type="button" class="boton gris" hx-post="{{ u_elegir }}?tipo=fuente&en={{ b.vigencia }}" hx-include="#pf-matriz"
                 hx-target="#pf-elegir" hx-swap="innerHTML"><span class="material-symbols-outlined">add</span>Fuente</button>
       </span>
       {% endif %}
@@ -44,7 +44,7 @@ ve (una fuente sin valores se borra). Ver fuentes en convocatorias/detalle.py.
             <td class="fuente">
               {% if editable %}<button type="button" class="quitar" title="Quitar la fuente {{ f.fuente.nombre }} de {{ b.vigencia }}"
                 aria-label="Quitar la fuente {{ f.fuente.nombre }} de {{ b.vigencia }}"
-                hx-get="{{ u_matriz }}" hx-vals='{"quitar_fuente": "{{ f.fuente.pk }}", "en": "{{ b.vigencia }}"}' hx-include="#pf-matriz"
+                hx-post="{{ u_matriz }}" hx-vals='{"quitar_fuente": "{{ f.fuente.pk }}", "en": "{{ b.vigencia }}"}' hx-include="#pf-matriz"
                 hx-target="#pf-matriz" hx-swap="outerHTML">×</button>{% endif %}
               {% if f.fuente.codigo %}<b>{{ f.fuente.codigo }}</b>{{ f.fuente.nombre }}{% else %}{{ f.fuente.nombre }} <span class="clase-fuente">{{ f.fuente.etiqueta }}</span>{% endif %}
             </td>

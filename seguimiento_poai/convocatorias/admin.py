@@ -23,7 +23,7 @@ from unfold.admin import ModelAdmin
 from unfold.contrib.filters.admin import RelatedDropdownFilter
 from unfold.decorators import action, display
 
-from siifweb.comun import VariosFilter
+from siifweb.comun import VariosFilter, datos_de_la_pestana
 from siifweb.comentarios_admin import ComentariosDelProyectoMixin
 
 from . import detalle
@@ -292,7 +292,7 @@ class ProyectoConvocatoriaAdmin(ListaDeProyectosConvocatoria, ComentariosDelProy
     def pf_matriz(self, request, pk):
         """La pestana otra vez, sin guardar, con lo agregado o quitado y lo ya digitado."""
         proyecto = self._proyecto(request, pk)
-        datos = request.GET
+        datos = datos_de_la_pestana(request)
         panel = self._panel(request, datos)
         estado = detalle.cambiar_estado(detalle.estado_de(datos, panel), datos, panel)
         return self._parcial(request, proyecto, panel, estado=estado, digitados=detalle.digitados_de(datos))
@@ -316,7 +316,7 @@ class ProyectoConvocatoriaAdmin(ListaDeProyectosConvocatoria, ComentariosDelProy
         """La ventana para agregar un tipo de beneficiario, una vigencia, o una meta o una fuente a
         una vigencia (en=). Con solo=resultados devuelve solo el listado."""
         proyecto = self._proyecto(request, pk)
-        datos = request.GET
+        datos = datos_de_la_pestana(request)
         panel = self._panel(request, datos)
         validos = {"beneficiarios": ("tipo",), "metas": ("vigencia", "meta"), "fuentes": ("vigencia", "fuente")}[panel]
         tipo = datos.get("tipo") if datos.get("tipo") in validos else validos[0]

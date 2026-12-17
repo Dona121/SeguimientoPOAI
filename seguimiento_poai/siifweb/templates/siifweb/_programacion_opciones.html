@@ -1,7 +1,7 @@
 {% load admin_urls %}{% url opts|admin_urlname:'pf_matriz' proyecto.pk as u_matriz %}{% url opts|admin_urlname:'pf_elegir' proyecto.pk as u_elegir %}
 {% for pk, codigo, nombre, marcado, versiones in lista %}
 <button type="button" class="opcion"
-        hx-get="{{ u_matriz }}" hx-vals='{"{{ accion }}": "{{ pk }}", "en": "{{ en }}", "entidad": "{{ entidad }}"}'
+        hx-post="{{ u_matriz }}" hx-vals='{"{{ accion }}": "{{ pk }}", "en": "{{ en }}", "entidad": "{{ entidad }}"}'
         hx-include="#pf-matriz" hx-target="#pf-matriz" hx-swap="outerHTML"
         hx-on::after-request="document.getElementById('pf-elegir').innerHTML = ''">
   <b>{{ codigo }}</b><span>{{ nombre }}{% if versiones %} <i class="version">Versiones {{ versiones }}</i>{% endif %}</span>
@@ -13,11 +13,11 @@
 {% if paginas > 1 %}
 <div class="paginas">
   <button type="button" class="boton gris"{% if pagina <= 1 %} disabled{% endif %}
-          hx-get="{{ u_elegir }}?tipo={{ tipo }}&en={{ en }}&entidad={{ entidad }}&asignar={{ asignar }}{% if indicador %}&indicador={{ indicador }}{% endif %}&solo=resultados&pagina={{ pagina|add:-1 }}&q={{ texto|urlencode }}"
+          hx-post="{{ u_elegir }}?tipo={{ tipo }}&en={{ en }}&entidad={{ entidad }}&asignar={{ asignar }}{% if indicador %}&indicador={{ indicador }}{% endif %}&solo=resultados&pagina={{ pagina|add:-1 }}&q={{ texto|urlencode }}"
           hx-include="#pf-matriz" hx-target="#pf-resultados">Anterior</button>
   <span class="nota">{{ desde }}–{{ hasta }} de {{ total }}</span>
   <button type="button" class="boton gris"{% if pagina >= paginas %} disabled{% endif %}
-          hx-get="{{ u_elegir }}?tipo={{ tipo }}&en={{ en }}&entidad={{ entidad }}&asignar={{ asignar }}{% if indicador %}&indicador={{ indicador }}{% endif %}&solo=resultados&pagina={{ pagina|add:1 }}&q={{ texto|urlencode }}"
+          hx-post="{{ u_elegir }}?tipo={{ tipo }}&en={{ en }}&entidad={{ entidad }}&asignar={{ asignar }}{% if indicador %}&indicador={{ indicador }}{% endif %}&solo=resultados&pagina={{ pagina|add:1 }}&q={{ texto|urlencode }}"
           hx-include="#pf-matriz" hx-target="#pf-resultados">Siguiente</button>
 </div>
 {% endif %}

@@ -13,7 +13,8 @@ from django.test import TestCase
 from django.urls import reverse
 
 from siifweb.models import (Contrato, FormulacionProyecto, IndicadorCatalogo, IndicadorProyecto, MedidaTiempo,
-                            MetaVigenciaIndicador, ProductoCatalogo, ProgramacionFisica, Proyecto, UnidadMedida)
+                            MetaVigenciaIndicador, ProductoCatalogo, ProgramacionFisica, ProgramacionIndicador,
+                            Proyecto, SeguimientoFisico, UnidadMedida)
 
 from .fabricas import cadena, contrato_siifweb, proyecto
 
@@ -41,8 +42,10 @@ class LaTabla(TestCase):
         cls.indicador = IndicadorCatalogo.objects.order_by("codigo").first()
         cls.indicador.unidad_medida = UnidadMedida.objects.get_or_create(nombre="Número")[0]
         cls.indicador.save()
+        cls.programado = ProgramacionIndicador.objects.create(proyecto=cls.via, indicador=cls.indicador, acumula=True,
+                                                              formulado=True, meta_total=Decimal("4.5"))
         for vigencia, valor in ((2026, "3.5"), (2025, "1")):
-            ProgramacionFisica.objects.create(proyecto=cls.via, vigencia=vigencia, indicador=cls.indicador,
+            ProgramacionFisica.objects.create(indicador_programado=cls.programado, vigencia=vigencia,
                                               valor=Decimal(valor))
 
     def setUp(self):
@@ -85,9 +88,28 @@ class LaTabla(TestCase):
         self.assertContains(respuesta, f"{self.indicador.codigo} - {self.indicador.nombre}")
         self.assertContains(respuesta, "<div>2025 - 1 Número</div><div>2026 - 3,5 Número</div>")
 
+    def test_un_indicador_sin_vigencias_sale_y_lo_dice(self):
+        ProgramacionIndicador.objects.create(proyecto=self.vacio, indicador=self.indicador, acumula=True, formulado=True,
+                                             meta_total=Decimal(1))
+        respuesta = self.client.get(LISTA, TODAS)
+        self.assertContains(respuesta, "<div>Sin vigencias programadas</div>", count=1)
+        self.assertEqual(self.fila(respuesta, self.vacio).programacion[0][0], self.indicador.codigo)
+
+    def test_el_seguimiento_fisico_y_el_ultimo_avance(self):
+        for mes, avance in ((3, "1.5"), (5, "2.25")):
+            s = SeguimientoFisico.objects.create(proyecto=self.via, vigencia=2026, mes=mes, vigencia_programada=2026)
+            s.avances.create(indicador_programado=self.programado, avance_fisico=Decimal(avance))
+        respuesta = self.client.get(LISTA, TODAS)
+        self.assertContains(respuesta, "<th>Último avance reportado</th>")
+        self.assertContains(respuesta, reverse("admin:siifweb_proyecto_seguimiento_fisico", args=[self.via.pk]))
+        self.assertContains(respuesta, "Seguimiento físico: último reporte Mayo 2026")
+        self.assertContains(respuesta, "Seguimiento físico: sin reportes")
+        self.assertIn("2,25", str(self.fila(respuesta, self.via).ultimo_avance))
+        self.assertNotIn("1,5", str(self.fila(respuesta, self.via).ultimo_avance))
+
     def test_programacion_y_ficha_piip_con_todos_sus_decimales(self):
         """Pedido del usuario (6/12/2026): sin redondear a tres decimales."""
-        ProgramacionFisica.objects.filter(proyecto=self.via, vigencia=2026).update(valor=Decimal("3.0495"))
+        ProgramacionFisica.objects.filter(indicador_programado=self.programado, vigencia=2026).update(valor=Decimal("3.0495"))
         formulacion = FormulacionProyecto.objects.create(bpin=self.via.bpin, proyecto=self.via)
         producto = ProductoCatalogo.objects.create(codigo="9999901", nombre="Producto de prueba")
         indicador = IndicadorCatalogo.objects.create(codigo="999990100", producto=producto, nombre="Vía mejorada")

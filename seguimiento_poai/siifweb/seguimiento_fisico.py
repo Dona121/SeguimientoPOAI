@@ -1,6 +1,9 @@
-"""La pantalla Seguimiento fisico del proyecto de regalias (1/12/2026): el avance de los indicadores
-frente a su meta de la programacion fisica, con sus evidencias. Se abre con el boton del formulario del
-proyecto o con el icono de la lista. Plantilla: regalias/seguimiento_fisico.html.
+"""La pantalla Seguimiento fisico del proyecto: el avance de los indicadores frente a su meta de la programacion
+fisica, con sus evidencias. La misma para regalias (1/12/2026) y SIIFWEB (17/12/2026). Se abre con el boton del
+formulario del proyecto o con el icono de la lista. Plantilla: siifweb/seguimiento_fisico.html.
+
+Cada admin dice en MODELO_SEGUIMIENTO cual es su tabla (SeguimientoFisico o SeguimientoFisicoRegalias); las de los
+avances y las evidencias salen de ella, y los indicadores, del proyecto (indicadores_programados).
 
 - Cada seguimiento tiene la vigencia y el mes del reporte, y la vigencia programada sobre la que se
   reporta (decision del usuario, 1/12/2026: un indicador puede programarse en varias vigencias). La del
@@ -27,11 +30,15 @@ proyecto o con el icono de la lista. Plantilla: regalias/seguimiento_fisico.html
   sufijo al archivo (AWS_S3_FILE_OVERWRITE = False): ninguno reemplaza a otro.
 - Un seguimiento con evidencias no se borra: primero se borran sus evidencias. Al borrar una
   evidencia se borra tambien su archivo del almacenamiento.
+- Todo lo que se guarda o se borra va con el proyecto bloqueado y el seguimiento vuelto a leer (revision de codigo,
+  17/12/2026): un seguimiento que se borro mientras se guardaba en otra pestana volvia a aparecer. Si falla la
+  subida de una evidencia no queda ninguna de esa carga, ni su archivo.
 
 Permisos: ver, agregar, cambiar y borrar el seguimiento, y agregar y borrar evidencias, cada uno el suyo,
 ademas del autor y el plazo.
 """
 import logging
+from functools import lru_cache
 from pathlib import PurePath
 
 from django import forms
@@ -42,17 +49,25 @@ from django.http import Http404, HttpResponseRedirect
 from django.template.response import TemplateResponse
 from django.utils import timezone
 
-from siifweb.comun import entero_o_none, hash_archivo
-from siifweb.lista_propia import cantidad
-
-from .models import (AvanceIndicadorRegalias, EvidenciaSeguimientoRegalias, Mes, PlazoModificacion,
-                     ProgramacionFisicaRegalias, ProgramacionIndicadorRegalias, SeguimientoFisicoRegalias)
+from .comun import bloquear, entero_o_none, hash_archivo
+from .lista_propia import cantidad
+from .models import Mes
 
 log = logging.getLogger(__name__)
+SIN_VIGENCIAS = "Sin vigencias programadas"
 
 
 def permiso(modelo, accion):
-    return f"regalias.{accion}_{modelo._meta.model_name}"
+    return f"{modelo._meta.app_label}.{accion}_{modelo._meta.model_name}"
+
+
+def modelo_de_avances(seguimiento):
+    """AvanceIndicador o AvanceIndicadorRegalias, del modelo del seguimiento."""
+    return seguimiento._meta.get_field("avances").related_model
+
+
+def modelo_de_evidencias(seguimiento):
+    return seguimiento._meta.get_field("evidencias").related_model
 
 
 def codigo_con_meta_pdd(programado):
@@ -64,15 +79,30 @@ def codigo_con_meta_pdd(programado):
     return f"{metas} - {programado.indicador.codigo}" if metas else programado.indicador.codigo
 
 
-def ultimo_avance_por_vigencia(proyectos):
+def programacion_de_la_lista(modelo, proyectos):
+    """La columna Indicadores y programación de la lista de proyectos: {proyecto_id: [(codigo, nombre, unidad,
+    [(vigencia, valor ya escrito)])]}, en el formato de siifweb/lista/_programacion.html. Todos los indicadores del
+    listado del proyecto: el que no tiene vigencias sale con la lista vacia (revision de codigo, 17/12/2026; antes no
+    salia, aunque el filtro de indicadores si encontraba el proyecto). `modelo`: el de los indicadores programados."""
+    lista = {}
+    for p in (modelo.objects.filter(proyecto_id__in=proyectos).select_related("indicador__unidad_medida")
+              .prefetch_related("metas_pdd", "vigencias").order_by("indicador__codigo")):
+        valores = [(f.vigencia, cantidad(f.valor, decimales=None))          # sin redondear (6/12/2026)
+                   for f in sorted(p.vigencias.all(), key=lambda f: f.vigencia)]
+        lista.setdefault(p.proyecto_id, []).append((codigo_con_meta_pdd(p), p.indicador.nombre,
+                                                    p.indicador.unidad_medida, valores))
+    return lista
+
+
+def ultimo_avance_por_vigencia(modelo, proyectos):
     """La columna Último avance reportado de la lista de proyectos (pedido del usuario, 1/12/2026): por
     proyecto, cada indicador con una linea por vigencia del reporte y el avance del ultimo mes reportado
     en ella. Si ese mes tiene avances sobre varias vigencias programadas, una linea por cada una, con la
     programada. {proyecto_id: [(codigo, nombre, unidad, [(vigencia, avance ya escrito)])]}, en el formato
     de siifweb/lista/_programacion.html, por codigo del indicador y de la vigencia mas antigua a la mas
-    reciente. El codigo lleva adelante el de la meta PDD (7/12/2026)."""
+    reciente. El codigo lleva adelante el de la meta PDD (7/12/2026). `modelo`: el del seguimiento."""
     ultimos = {}   # {(proyecto, indicador programado): {vigencia: (mes, [(programada, avance)])}}
-    for a in (AvanceIndicadorRegalias.objects.filter(seguimiento__proyecto_id__in=proyectos)
+    for a in (modelo_de_avances(modelo).objects.filter(seguimiento__proyecto_id__in=proyectos)
               .select_related("indicador_programado__indicador__unidad_medida", "seguimiento")
               .prefetch_related("indicador_programado__metas_pdd")
               .order_by("indicador_programado__indicador__codigo", "seguimiento__vigencia", "seguimiento__mes",
@@ -117,13 +147,9 @@ def sin_meta(vigencia):
 
 
 class SeguimientoForm(forms.ModelForm):
-    """Vigencia y mes del reporte, vigencia programada y el avance de cada indicador del listado del proyecto
+    """Sin modelo propio: se lo pone formularios_de. Vigencia y mes del reporte, vigencia programada y el avance de cada indicador del listado del proyecto
     (todos, con sus metas por vigencia; 7/12/2026). Los avances, con punto decimal y sin miles, como el resto
     del sistema."""
-
-    class Meta:
-        model = SeguimientoFisicoRegalias
-        fields = ("vigencia", "mes", "vigencia_programada")
 
     def __init__(self, *args, proyecto, metas, **kwargs):
         super().__init__(*args, **kwargs)
@@ -165,7 +191,7 @@ class SeguimientoForm(forms.ModelForm):
         con todos los decimales, sin redondear (6/12/2026)."""
         unidad = f" {indicador.unidad_medida}" if indicador.unidad_medida_id else ""
         return " - ".join(f"Meta {v}: {cantidad(meta, decimales=None)}{unidad}"
-                          for v, meta in sorted(metas.items())) or "Sin vigencias programadas"
+                          for v, meta in sorted(metas.items())) or SIN_VIGENCIAS
 
     def indicadores(self):
         """Para la plantilla, una fila por indicador del listado: el indicador, sus metas, la casilla, sus errores
@@ -230,7 +256,7 @@ class SeguimientoForm(forms.ModelForm):
             return False
         escritos = {programado.pk: nombre for programado, _m, nombre, avance in self._avances(datos)
                     if avance is not None}
-        previos = set(AvanceIndicadorRegalias.objects.filter(
+        previos = set(modelo_de_avances(self.instance).objects.filter(
             seguimiento__proyecto=self.proyecto, seguimiento__vigencia=vigencia, seguimiento__mes=mes,
             seguimiento__vigencia_programada=programada, indicador_programado_id__in=escritos,
         ).exclude(seguimiento=self.instance.pk).values_list("indicador_programado_id", flat=True))
@@ -248,10 +274,9 @@ class SeguimientoForm(forms.ModelForm):
         escritos = {programado.pk: (nombre, avance) for programado, _m, nombre, avance
                     in self._avances(self.cleaned_data) if avance is not None}
         hubo = self.revisar_repetidos()
-        siguen = set(ProgramacionIndicadorRegalias.objects.filter(pk__in=escritos).values_list("pk", flat=True))
-        con_meta = set(ProgramacionFisicaRegalias.objects.filter(indicador_programado_id__in=escritos,
-                                                                 vigencia=programada)
-                       .values_list("indicador_programado_id", flat=True))
+        listado = self.proyecto.indicadores_programados.filter(pk__in=escritos)
+        siguen = set(listado.values_list("pk", flat=True))
+        con_meta = set(listado.filter(vigencias__vigencia=programada).values_list("pk", flat=True))
         for pk, (nombre, avance) in escritos.items():
             if pk not in siguen:
                 self.add_error(nombre, "Este indicador se quitó del listado del proyecto mientras escribía: "
@@ -268,18 +293,14 @@ class SeguimientoForm(forms.ModelForm):
         pasan la validacion."""
         for programado, _metas, _nombre, avance in self._avances(self.cleaned_data):
             if avance is None:
-                AvanceIndicadorRegalias.objects.filter(seguimiento=self.instance,
-                                                       indicador_programado=programado).delete()
+                self.instance.avances.filter(indicador_programado=programado).delete()
             else:
-                AvanceIndicadorRegalias.objects.update_or_create(
-                    seguimiento=self.instance, indicador_programado=programado, defaults={"avance_fisico": avance})
+                self.instance.avances.update_or_create(indicador_programado=programado,
+                                                       defaults={"avance_fisico": avance})
 
 
 class EvidenciaForm(forms.ModelForm):
-    class Meta:
-        model = EvidenciaSeguimientoRegalias
-        fields = ("descripcion", "evidencia")
-        widgets = {"descripcion": forms.Textarea(attrs={"rows": 2})}
+    """Sin modelo propio: se lo pone formularios_de."""
 
     def clean_evidencia(self):
         """El nombre con que se cargo y el hash del contenido, para el registro; ya no se revisa que no
@@ -291,29 +312,44 @@ class EvidenciaForm(forms.ModelForm):
         return archivo
 
 
+class EvidenciasNoGuardadas(Exception):
+    """Fallo la subida de un archivo o su registro: no quedo ninguna evidencia de la carga."""
+
+
 class BaseEvidencias(forms.BaseModelFormSet):
     def guardar(self, seguimiento, usuario):
-        """Las evidencias diligenciadas, en el seguimiento. Devuelve cuantas."""
+        """Las evidencias diligenciadas, en el seguimiento. Devuelve cuantas. Todas o ninguna: si una falla, borra los
+        archivos que ya habian subido y lanza EvidenciasNoGuardadas, que deshace tambien los registros (va dentro de
+        una transaccion). Antes quedaban las que alcanzaron a subir, y al repetir la carga se duplicaban (revision de
+        codigo, 17/12/2026)."""
         nuevas = self.save(commit=False)
-        for evidencia in nuevas:
-            evidencia.seguimiento, evidencia.usuario = seguimiento, usuario
-            evidencia.save()
+        try:
+            for evidencia in nuevas:
+                evidencia.seguimiento, evidencia.usuario = seguimiento, usuario
+                evidencia.save()
+        except Exception as error:
+            log.exception("No se pudieron guardar las evidencias del seguimiento %s", seguimiento.pk)
+            for evidencia in nuevas:
+                # _committed: el archivo ya esta en el almacenamiento, aunque el registro no se haya guardado
+                if evidencia.evidencia and evidencia.evidencia._committed:
+                    _borrar_archivo(evidencia.evidencia.storage, evidencia.evidencia.name)
+            raise EvidenciasNoGuardadas from error
         return len(nuevas)
 
-
-EvidenciasFormSet = forms.modelformset_factory(EvidenciaSeguimientoRegalias, form=EvidenciaForm,
-                                               formset=BaseEvidencias, extra=1)
-
-
-def evidencias_formset(prefijo, request=None):
-    datos = (request.POST, request.FILES) if request else ()
-    return EvidenciasFormSet(*datos, queryset=EvidenciaSeguimientoRegalias.objects.none(), prefix=prefijo)
+    def sin_guardar(self):
+        """El mensaje de que la carga fallo, arriba de las filas. Los archivos hay que elegirlos otra vez."""
+        self.non_form_errors().append("No se pudieron cargar los archivos y no se guardó nada. Elíjalos de nuevo e "
+                                      "intente otra vez.")
 
 
-def _bloquear(proyecto):
-    """Bloquea el proyecto hasta que termine la transaccion (en Postgres; sqlite ya escribe de a una): los
-    guardados de sus seguimientos van de a uno y el segundo ve lo que dejo el primero."""
-    list(type(proyecto)._base_manager.select_for_update().filter(pk=proyecto.pk).values_list("pk", flat=True))
+@lru_cache(maxsize=None)
+def formularios_de(modelo):
+    """(formulario del seguimiento, formset de evidencias) para la tabla de seguimientos de SIIFWEB o de regalias."""
+    evidencia = modelo_de_evidencias(modelo)
+    return (forms.modelform_factory(modelo, form=SeguimientoForm, fields=("vigencia", "mes", "vigencia_programada")),
+            forms.modelformset_factory(evidencia, form=EvidenciaForm, formset=BaseEvidencias, extra=1,
+                                       fields=("descripcion", "evidencia"),
+                                       widgets={"descripcion": forms.Textarea(attrs={"rows": 2})}))
 
 
 def _borrar_archivo(almacenamiento, nombre):
@@ -338,10 +374,19 @@ def _avances_del_seguimiento(seguimiento, meta_de):
 
 
 class SeguimientoFisicoMixin:
-    """La accion del detalle llama a pagina_de_seguimiento; el admin pone el permiso ver_seguimiento."""
+    """La accion del detalle llama a pagina_de_seguimiento; el admin pone el permiso ver_seguimiento y:
+
+    - MODELO_SEGUIMIENTO: SeguimientoFisico o SeguimientoFisicoRegalias.
+    - REPORTE_DEL_PLAZO: cual PlazoModificacion le toca."""
+    MODELO_SEGUIMIENTO = None
+    REPORTE_DEL_PLAZO = "seguimiento_fisico_siifweb"
 
     def has_ver_seguimiento_permission(self, request, object_id=None):
-        return request.user.has_perm(permiso(SeguimientoFisicoRegalias, "view"))
+        return request.user.has_perm(permiso(self.MODELO_SEGUIMIENTO, "view"))
+
+    def _dias_para_modificar(self):
+        from regalias.models import PlazoModificacion   # un solo catalogo de plazos; regalias usa los modelos de siifweb
+        return PlazoModificacion.dias_de(self.REPORTE_DEL_PLAZO)
 
     def pagina_de_seguimiento(self, request, object_id):
         if not self.has_ver_seguimiento_permission(request):
@@ -350,21 +395,28 @@ class SeguimientoFisicoMixin:
         if proyecto is None:
             raise Http404("No hay proyecto con ese id en esta lista.")
         usuario = request.user
+        Seguimiento, Evidencia = self.MODELO_SEGUIMIENTO, modelo_de_evidencias(self.MODELO_SEGUIMIENTO)
+        Formulario, Evidencias = formularios_de(Seguimiento)
+
+        def evidencias(prefijo, con_datos=False):
+            datos = (request.POST, request.FILES) if con_datos else ()
+            return Evidencias(*datos, queryset=Evidencia.objects.none(), prefix=prefijo)
+
         puede = {
-            "agregar": usuario.has_perm(permiso(SeguimientoFisicoRegalias, "add")),
-            "cambiar": usuario.has_perm(permiso(SeguimientoFisicoRegalias, "change")),
-            "borrar": usuario.has_perm(permiso(SeguimientoFisicoRegalias, "delete")),
-            "evidencias": usuario.has_perm(permiso(EvidenciaSeguimientoRegalias, "add")),
-            "borrar_evidencia": usuario.has_perm(permiso(EvidenciaSeguimientoRegalias, "delete")),
+            "agregar": usuario.has_perm(permiso(Seguimiento, "add")),
+            "cambiar": usuario.has_perm(permiso(Seguimiento, "change")),
+            "borrar": usuario.has_perm(permiso(Seguimiento, "delete")),
+            "evidencias": usuario.has_perm(permiso(Evidencia, "add")),
+            "borrar_evidencia": usuario.has_perm(permiso(Evidencia, "delete")),
         }
         metas = metas_del_proyecto(proyecto)
         hay_programacion = bool(vigencias_programadas(metas))
-        dias = PlazoModificacion.dias_de(PlazoModificacion.Reporte.SEGUIMIENTO_FISICO)
+        dias = self._dias_para_modificar()
         ahora = timezone.now()
         # Sin programacion fisica no hay vigencia programada sobre la que reportar: no se ofrece agregar
-        nuevo = (SeguimientoForm(proyecto=proyecto, metas=metas, prefix="nuevo")
+        nuevo = (Formulario(proyecto=proyecto, metas=metas, prefix="nuevo")
                  if puede["agregar"] and hay_programacion else None)
-        nuevas = evidencias_formset("nuevo-ev") if nuevo and puede["evidencias"] else None
+        nuevas = evidencias("nuevo-ev") if nuevo and puede["evidencias"] else None
         # Los formularios de un seguimiento con errores, para volver a abrir su ventana con ellos
         abierto, con_errores = None, {}
         if request.method == "POST":
@@ -372,78 +424,32 @@ class SeguimientoFisicoMixin:
             if accion not in puede or not puede[accion]:
                 raise PermissionDenied
             if accion == "agregar":
-                nuevo = SeguimientoForm(request.POST, proyecto=proyecto, metas=metas, prefix="nuevo")
-                nuevas = evidencias_formset("nuevo-ev", request) if puede["evidencias"] else None
+                nuevo = Formulario(request.POST, proyecto=proyecto, metas=metas, prefix="nuevo")
+                nuevas = evidencias("nuevo-ev", con_datos=True) if puede["evidencias"] else None
                 if nuevo.is_valid() & (nuevas is None or nuevas.is_valid()):
-                    with transaction.atomic():
-                        _bloquear(proyecto)
-                        repetidos = nuevo.revisar_al_guardar()
-                        if not repetidos:
-                            seguimiento = nuevo.save(commit=False)
-                            seguimiento.usuario = usuario
-                            seguimiento.save()
-                            nuevo.guardar_avances()
-                            n = nuevas.guardar(seguimiento, usuario) if nuevas else 0
-                    if not repetidos:
-                        con = f" con {n} evidencia{'s' if n != 1 else ''}" if n else ""
-                        self.message_user(request, f"Seguimiento de {seguimiento.nombre} agregado{con}.",
-                                          messages.SUCCESS)
-                        return HttpResponseRedirect(request.path)
+                    respuesta = self._agregar(request, proyecto, nuevo, nuevas)
+                    if respuesta:
+                        return respuesta
             elif accion == "borrar_evidencia":
-                evidencia = (EvidenciaSeguimientoRegalias.objects.filter(seguimiento__proyecto=proyecto,
-                                                                         pk=entero_o_none(request.POST.get("id")))
-                             .select_related("seguimiento").first())
-                if evidencia is None:
-                    raise Http404("Esa evidencia ya no existe.")
-                if not self._se_puede_modificar(request, evidencia.seguimiento, dias, ahora):
-                    return HttpResponseRedirect(request.path)
-                almacenamiento, nombre = evidencia.evidencia.storage, evidencia.evidencia.name
-                evidencia.delete()
-                transaction.on_commit(lambda: _borrar_archivo(almacenamiento, nombre))
-                self.message_user(request, f"Evidencia {evidencia.nombre_archivo} borrada de "
-                                           f"{evidencia.seguimiento.nombre}.", messages.SUCCESS)
-                return HttpResponseRedirect(request.path)
+                return self._borrar_evidencia(request, proyecto, Evidencia, dias, ahora)
+            elif accion == "borrar":
+                return self._borrar(request, proyecto, dias, ahora)
             else:
-                seguimiento = proyecto.seguimientos_fisicos.filter(pk=entero_o_none(request.POST.get("id"))).first()
-                if seguimiento is None:
-                    raise Http404("Ese seguimiento ya no existe.")
+                seguimiento = self._seguimiento(request, proyecto)
                 if not self._se_puede_modificar(request, seguimiento, dias, ahora):
                     return HttpResponseRedirect(request.path)
-                if accion == "borrar":
-                    if seguimiento.evidencias.exists():
-                        self.message_user(request, f"El seguimiento de {seguimiento.nombre} tiene evidencias: "
-                                                   f"bórrelas antes de borrarlo.", messages.ERROR)
-                    else:
-                        seguimiento.delete()
-                        self.message_user(request, f"Seguimiento de {seguimiento.nombre} borrado.", messages.SUCCESS)
-                    return HttpResponseRedirect(request.path)
                 if accion == "cambiar":
-                    form = SeguimientoForm(request.POST, instance=seguimiento, proyecto=proyecto, metas=metas,
-                                           prefix=f"s{seguimiento.pk}")
-                    if form.is_valid():
-                        with transaction.atomic():
-                            _bloquear(proyecto)
-                            repetidos = form.revisar_al_guardar()
-                            if not repetidos:
-                                form.save()
-                                form.guardar_avances()
-                        if not repetidos:
-                            self.message_user(request, f"Seguimiento de {seguimiento.nombre} guardado.",
-                                              messages.SUCCESS)
-                            return HttpResponseRedirect(request.path)
+                    form = Formulario(request.POST, instance=seguimiento, proyecto=proyecto, metas=metas,
+                                      prefix=f"s{seguimiento.pk}")
+                    respuesta = self._cambiar(request, proyecto, seguimiento, form) if form.is_valid() else None
                     con_errores[seguimiento.pk] = {"form": form}
-                else:   # evidencias
-                    formset = evidencias_formset(f"ev{seguimiento.pk}", request)
-                    if formset.is_valid():
-                        n = formset.guardar(seguimiento, usuario)
-                        if n:
-                            plural = "s" if n != 1 else ""
-                            self.message_user(request, f"{n} evidencia{plural} cargada{plural} en "
-                                                       f"{seguimiento.nombre}.", messages.SUCCESS)
-                            return HttpResponseRedirect(request.path)
-                        formset = evidencias_formset(f"ev{seguimiento.pk}")
-                        self.message_user(request, "Elija al menos un archivo con su descripción.", messages.ERROR)
+                else:
+                    formset = evidencias(f"ev{seguimiento.pk}", con_datos=True)
+                    respuesta = (self._cargar_evidencias(request, proyecto, seguimiento, formset)
+                                 if formset.is_valid() else None)
                     con_errores[seguimiento.pk] = {"formset": formset}
+                if respuesta:
+                    return respuesta
                 abierto = seguimiento.pk
         meta_de = {(v, p.pk): meta for p, del_indicador in metas for v, meta in del_indicador.items()}
         seguimientos = list(proyecto.seguimientos_fisicos.select_related("usuario")
@@ -459,16 +465,98 @@ class SeguimientoFisicoMixin:
             s.por_admin = usuario.is_superuser and not (s.mio and ahora <= s.hasta)
             s.modificable = (s.mio and ahora <= s.hasta) or s.por_admin
             errores = con_errores.get(s.pk, {})
-            s.form = errores.get("form") or (SeguimientoForm(instance=s, proyecto=proyecto, metas=metas,
-                                                             prefix=f"s{s.pk}")
+            s.form = errores.get("form") or (Formulario(instance=s, proyecto=proyecto, metas=metas, prefix=f"s{s.pk}")
                                              if puede["cambiar"] and s.modificable else None)
-            s.formset = errores.get("formset") or (evidencias_formset(f"ev{s.pk}")
+            s.formset = errores.get("formset") or (evidencias(f"ev{s.pk}")
                                                    if puede["evidencias"] and s.modificable else None)
-        return TemplateResponse(request, "regalias/seguimiento_fisico.html", {
-            **self.admin_site.each_context(request), "title": f"Seguimiento físico {proyecto.bpin}",
+        return TemplateResponse(request, "siifweb/seguimiento_fisico.html", {
+            **self.admin_site.each_context(request), "title": f"Seguimiento físico {proyecto.bpin or ''}",
             "opts": self.model._meta, "proyecto": proyecto, "seguimientos": seguimientos, "puede": puede,
             "nuevo": nuevo, "nuevas": nuevas, "abierto": abierto, "sin_metas": puede["agregar"] and not hay_programacion,
             "dias": dias})
+
+    # -- Lo que se guarda: cada accion con el proyecto bloqueado. Devuelven la redireccion, o None si hay errores que
+    # mostrar en el formulario
+
+    def _seguimiento(self, request, proyecto):
+        """El seguimiento de la solicitud, como esta en la base; 404 si ya no existe."""
+        seguimiento = proyecto.seguimientos_fisicos.filter(pk=entero_o_none(request.POST.get("id"))).first()
+        if seguimiento is None:
+            raise Http404("Ese seguimiento ya no existe.")
+        return seguimiento
+
+    def _agregar(self, request, proyecto, nuevo, nuevas):
+        try:
+            with transaction.atomic():
+                bloquear(proyecto)
+                if nuevo.revisar_al_guardar():
+                    return None
+                seguimiento = nuevo.save(commit=False)
+                seguimiento.usuario = request.user
+                seguimiento.save()
+                nuevo.guardar_avances()
+                n = nuevas.guardar(seguimiento, request.user) if nuevas else 0
+        except EvidenciasNoGuardadas:
+            nuevas.sin_guardar()
+            return None
+        con = f" con {n} evidencia{'s' if n != 1 else ''}" if n else ""
+        self.message_user(request, f"Seguimiento de {seguimiento.nombre} agregado{con}.", messages.SUCCESS)
+        return HttpResponseRedirect(request.path)
+
+    def _cambiar(self, request, proyecto, seguimiento, form):
+        with transaction.atomic():
+            bloquear(proyecto)
+            self._seguimiento(request, proyecto)     # si se borro mientras tanto, guardarlo lo volvia a crear
+            if form.revisar_al_guardar():
+                return None
+            form.save()
+            form.guardar_avances()
+        self.message_user(request, f"Seguimiento de {seguimiento.nombre} guardado.", messages.SUCCESS)
+        return HttpResponseRedirect(request.path)
+
+    def _cargar_evidencias(self, request, proyecto, seguimiento, formset):
+        try:
+            with transaction.atomic():
+                bloquear(proyecto)
+                self._seguimiento(request, proyecto)
+                n = formset.guardar(seguimiento, request.user)
+        except EvidenciasNoGuardadas:
+            formset.sin_guardar()
+            return None
+        if not n:
+            formset.non_form_errors().append("Elija al menos un archivo con su descripción.")
+            return None
+        plural = "s" if n != 1 else ""
+        self.message_user(request, f"{n} evidencia{plural} cargada{plural} en {seguimiento.nombre}.", messages.SUCCESS)
+        return HttpResponseRedirect(request.path)
+
+    def _borrar(self, request, proyecto, dias, ahora):
+        with transaction.atomic():
+            bloquear(proyecto)
+            seguimiento = self._seguimiento(request, proyecto)
+            if self._se_puede_modificar(request, seguimiento, dias, ahora):
+                if seguimiento.evidencias.exists():
+                    self.message_user(request, f"El seguimiento de {seguimiento.nombre} tiene evidencias: "
+                                               f"bórrelas antes de borrarlo.", messages.ERROR)
+                else:
+                    seguimiento.delete()
+                    self.message_user(request, f"Seguimiento de {seguimiento.nombre} borrado.", messages.SUCCESS)
+        return HttpResponseRedirect(request.path)
+
+    def _borrar_evidencia(self, request, proyecto, modelo, dias, ahora):
+        with transaction.atomic():
+            bloquear(proyecto)
+            evidencia = (modelo.objects.filter(seguimiento__proyecto=proyecto, pk=entero_o_none(request.POST.get("id")))
+                         .select_related("seguimiento").first())
+            if evidencia is None:
+                raise Http404("Esa evidencia ya no existe.")
+            if self._se_puede_modificar(request, evidencia.seguimiento, dias, ahora):
+                almacenamiento, nombre = evidencia.evidencia.storage, evidencia.evidencia.name
+                evidencia.delete()
+                transaction.on_commit(lambda: _borrar_archivo(almacenamiento, nombre))
+                self.message_user(request, f"Evidencia {evidencia.nombre_archivo} borrada de "
+                                           f"{evidencia.seguimiento.nombre}.", messages.SUCCESS)
+        return HttpResponseRedirect(request.path)
 
     def _se_puede_modificar(self, request, seguimiento, dias, ahora):
         """Como las observaciones: su autor y dentro del plazo. Si no, avisa.

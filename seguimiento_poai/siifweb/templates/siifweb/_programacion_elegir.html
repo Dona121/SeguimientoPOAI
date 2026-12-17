@@ -14,7 +14,7 @@ indicador de regalias, que lleva `indicador`).
     </div>
     <input class="entrada buscar" name="q" type="search" autocomplete="off" autofocus
            placeholder="{% if placeholder %}{{ placeholder }}{% elif tipo == 'producto' %}Buscar por código o nombre del producto{% elif tipo == 'indicador' %}Buscar por código del indicador, de su producto o por palabras{% elif tipo == 'vigencia' %}Buscar el año{% elif tipo == 'entidad' %}Buscar por nombre o NIT de la entidad{% else %}Buscar por nombre de la fuente{% endif %}"
-           hx-get="{{ u_elegir }}?tipo={{ tipo }}&en={{ en }}&entidad={{ entidad }}&asignar={{ asignar }}{% if indicador %}&indicador={{ indicador }}{% endif %}&solo=resultados" hx-include="#pf-matriz"
+           hx-post="{{ u_elegir }}?tipo={{ tipo }}&en={{ en }}&entidad={{ entidad }}&asignar={{ asignar }}{% if indicador %}&indicador={{ indicador }}{% endif %}&solo=resultados" hx-include="#pf-matriz"
            hx-trigger="input changed delay:250ms" hx-target="#pf-resultados" hx-sync="this:replace">
     <div class="lista" id="pf-resultados">{% include "siifweb/_programacion_opciones.html" %}</div>
   </div>

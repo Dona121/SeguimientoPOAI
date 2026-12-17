@@ -1,37 +1,43 @@
 {% comment %}
-La programacion fisica como formulario: un bloque por vigencia con sus indicadores del catalogo
-PIIP y un valor por indicador (sin totales: cada indicador tiene su unidad). Agregar o quitar no
-guarda; el boton Guardar deja la programacion fisica como se ve. La misma en SIIFWEB y regalias
-(30/11/2026). Ver siifweb/programacion_financiera.py.
+La programacion fisica, de SIIFWEB (17/12/2026) y de regalias (donde nacio, 4/12/2026, pedido del usuario), como en
+las plataformas del gobierno: primero los indicadores del proyecto con su meta total, si acumulan y si el proyecto se
+formulo con ellos, y despues la programacion por vigencia, con todos los indicadores en cada vigencia. Agregar o
+quitar no guarda. Desde el 7/12/2026 Guardar no exige que las vigencias cuadren con la meta total: lo revisa el boton
+Verificar, sin guardar. Logica en siifweb/programacion_fisica.py; vistas en siifweb/programacion_admin.py.
 {% endcomment %}
 {% load admin_urls %}
 {% url opts|admin_urlname:'pf_matriz' proyecto.pk as u_matriz %}{% url opts|admin_urlname:'pf_guardar' proyecto.pk as u_guardar %}{% url opts|admin_urlname:'pf_elegir' proyecto.pk as u_elegir %}
 <form class="pf-matriz" id="pf-matriz" autocomplete="off"{% if editable %} hx-post="{{ u_guardar }}" hx-target="this" hx-swap="outerHTML"{% else %} onsubmit="return false"{% endif %}>
   <div hidden>
     <input type="hidden" name="panel" value="fisica">
-    {% for b in m.bloques %}
-    <input type="hidden" name="vigencias" value="{{ b.vigencia }}">
-    {% for x in b.indicadores %}<input type="hidden" name="indicadores-{{ b.vigencia }}" value="{{ x }}">{% endfor %}
-    {% endfor %}
+    <input type="hidden" name="huella" value="{{ huella }}">
+    {% for x in m.indicadores %}<input type="hidden" name="indicadores" value="{{ x }}">{% endfor %}
+    {% for b in m.bloques %}<input type="hidden" name="vigencias" value="{{ b.vigencia }}">{% endfor %}
   </div>
 
   <section class="caja">
     <div class="barra">
-      <span class="titulo">Programación física</span>
+      <span class="titulo">Indicadores</span>
       {% if editable %}
       <span class="acciones">
-        <button type="button" class="boton gris" hx-get="{{ u_elegir }}?tipo=vigencia&panel=fisica" hx-include="#pf-matriz"
-                hx-target="#pf-elegir" hx-swap="innerHTML"><span class="material-symbols-outlined">add</span>Vigencia</button>
+        <button type="button" class="boton gris" hx-post="{{ u_elegir }}?tipo=indicador&en=0&panel=fisica" hx-include="#pf-matriz"
+                hx-target="#pf-elegir" hx-swap="innerHTML"><span class="material-symbols-outlined">add</span>Indicador</button>
+        <button type="button" class="boton gris" hx-post="{{ u_matriz }}" hx-vals='{"verificar": "1"}' hx-include="#pf-matriz"
+                hx-target="#pf-matriz" hx-swap="outerHTML"><span class="material-symbols-outlined">fact_check</span>Verificar</button>
         <button type="submit" class="boton"><span class="material-symbols-outlined">save</span>Guardar</button>
       </span>
       {% endif %}
     </div>
     {% if mensaje %}<p class="aviso ok" role="status">{{ mensaje }}</p>{% endif %}
     {% if advertencia %}<p class="aviso mal" role="alert">{{ advertencia }}</p>{% endif %}
-    {% if m.errores %}<p class="aviso mal" role="alert">{{ m.errores }} casilla{{ m.errores|pluralize }} con error (en rojo; el detalle al pasar el mouse). No se guardó nada.</p>{% endif %}
+    {% if conflicto %}<p class="aviso mal" role="alert">No se guardó nada: otra persona cambió esta programación mientras usted la editaba. <a href="?panel={{ panel }}" style="border-bottom:1px solid currentColor"><b>Abra de nuevo la página</b></a> para ver lo que hay y vuelva a hacer sus cambios.</p>{% endif %}
+    {% if m.verificado %}{% if m.descuadrados %}<p class="aviso descuadre" role="alert">{{ m.descuadrados }} indicador{{ m.descuadrados|pluralize:"es" }} no cuadra{{ m.descuadrados|pluralize:"n" }} con su meta total (casilla con borde negro). Se puede guardar igual.</p>{% elif not m.errores %}<p class="aviso ok" role="status">Las vigencias cuadran con la meta total de cada indicador.</p>{% endif %}{% endif %}
+    {% if m.errores %}<p class="aviso mal" role="alert">{{ m.errores }} casilla{{ m.errores|pluralize }} con error (en rojo). {% if m.verificado %}Corríjala{{ m.errores|pluralize }} para verificar.{% else %}No se guardó nada.{% endif %}</p>{% endif %}
+    {% if m.no_se_quitan %}<p class="aviso mal" role="alert">No se guardó nada: {{ m.no_se_quitan|join:", " }} tiene{{ m.no_se_quitan|length|pluralize:"n" }} avances en el seguimiento físico y no se puede{{ m.no_se_quitan|length|pluralize:"n" }} quitar. Volvió a la tabla: guarde de nuevo. Para quitarlo, primero se borran sus avances en el seguimiento físico (pasado el plazo, lo hace el administrador).</p>{% endif %}
+    {% if m.errores_pdd %}<p class="aviso mal" role="alert">No se guardó nada: elija de nuevo la meta PDD de {{ m.errores_pdd }} indicador{{ m.errores_pdd|pluralize:"es" }}.</p>{% endif %}
     {% if editable %}
-    <p class="aviso pendiente" id="pf-pendiente"{% if not m.pendiente or m.errores %} hidden{% endif %}>
-      Hay cambios sin guardar{% if m.por_borrar %}: al guardar se borran {{ m.por_borrar }} valor{{ m.por_borrar|pluralize:"es" }} de lo que se quitó{% endif %}.
+    <p class="aviso pendiente" id="pf-pendiente"{% if m.pendiente %} data-pendiente{% endif %}{% if not m.pendiente or m.errores or m.errores_pdd or m.no_se_quitan or conflicto %} hidden{% endif %}>
+      Hay cambios sin guardar{% if m.por_borrar %}: al guardar se borra{{ m.por_borrar|pluralize:"n" }} {{ m.por_borrar }} valor{{ m.por_borrar|pluralize:"es" }} de lo que se quitó{% endif %}.
     </p>
     {% endif %}
     {% if m.descuadre and not advertencia %}
@@ -39,7 +45,96 @@ guarda; el boton Guardar deja la programacion fisica como se ve. La misma en SII
       {% if m.descuadre.sin_fisica %}productos sin indicador en la física {{ m.descuadre.sin_fisica|join:", " }}{% endif %}{% if m.descuadre.sin_fisica and m.descuadre.sin_financiera %}; {% endif %}
       {% if m.descuadre.sin_financiera %}indicadores sin valor financiero de su producto {{ m.descuadre.sin_financiera|join:", " }}{% endif %}.</p>
     {% endif %}
-    {% if not m.bloques %}<p class="vacio">Sin vigencias.{% if editable %} Agregue una con el botón de arriba.{% endif %}</p>{% endif %}
+    {% if m.metas %}
+    <div class="tabla">
+      <table>
+        <thead>
+          <tr><th>Indicador</th><th>Producto</th><th>Unidad de medida</th><th>Acumula</th>
+              <th title="El proyecto se formuló con este indicador">Formulado</th>
+              <th class="num">Meta total</th><th class="num">Programado</th><th>Metas PDD</th></tr>
+        </thead>
+        <tbody>
+          {% for x in m.metas %}
+          <tr>
+            <td class="fuente">
+              {# Con avances en el seguimiento fisico no se quita (7/12/2026) #}
+              {% if editable and not x.con_avances %}<button type="button" class="quitar" title="Quitar el indicador {{ x.indicador.codigo }}"
+                aria-label="Quitar el indicador {{ x.indicador.codigo }}"
+                hx-post="{{ u_matriz }}" hx-vals='{"quitar_indicador": "{{ x.indicador.pk }}", "en": "0"}' hx-include="#pf-matriz"
+                hx-target="#pf-matriz" hx-swap="outerHTML">×</button>{% endif %}
+              <b{% if x.con_avances %} title="Tiene avances en el seguimiento físico: para quitarlo, primero se borran sus avances"{% endif %}>{{ x.indicador.codigo }}</b>{{ x.indicador.nombre }}
+            </td>
+            <td>{{ x.indicador.producto.codigo }}</td>
+            <td>{{ x.indicador.unidad_medida|default:"—" }}</td>
+            <td style="width:7rem">
+              <select class="entrada{% if x.cambio_acumula and editable %} cambio{% endif %}{% if x.error_acumula %} mal{% endif %}"
+                      name="{{ x.nombre_acumula }}" style="text-align:left;min-width:5rem"
+                      aria-label="Acumula, indicador {{ x.indicador.codigo }}"{% if not editable %} disabled{% endif %}>
+                <option value=""{% if not x.acumula %} selected{% endif %}>—</option>
+                <option value="1"{% if x.acumula == "1" %} selected{% endif %}>Sí</option>
+                <option value="0"{% if x.acumula == "0" %} selected{% endif %}>No</option>
+              </select>
+            </td>
+            {# Si el proyecto se formulo con el indicador (8/12/2026): No, para los que se agregan sin ser de la formulacion #}
+            <td style="width:7rem">
+              <select class="entrada{% if x.cambio_formulado and editable %} cambio{% endif %}{% if x.error_formulado %} mal{% endif %}"
+                      name="{{ x.nombre_formulado }}" style="text-align:left;min-width:5rem"
+                      aria-label="El proyecto se formuló con el indicador {{ x.indicador.codigo }}"{% if not editable %} disabled{% endif %}>
+                <option value=""{% if not x.formulado %} selected{% endif %}>—</option>
+                <option value="1"{% if x.formulado == "1" %} selected{% endif %}>Sí</option>
+                <option value="0"{% if x.formulado == "0" %} selected{% endif %}>No</option>
+              </select>
+            </td>
+            <td class="num" style="width:11rem">
+              <input class="entrada{% if x.texto_meta %} con{% endif %}{% if x.cambio_meta and editable %} cambio{% endif %}{% if x.error_meta %} mal{% elif x.descuadre %} descuadre{% endif %}"
+                     name="{{ x.nombre_meta }}" id="pf-{{ x.nombre_meta }}" value="{{ x.texto_meta }}" inputmode="decimal"
+                     aria-label="Meta total, indicador {{ x.indicador.codigo }}"
+                     {% if x.error_meta %}aria-invalid="true"{% endif %}{% if not editable %} disabled{% endif %}>
+            </td>
+            <td class="num">{{ x.programado|default:"—" }}</td>
+            {% comment %}Las metas del plan a las que aporta (7/12/2026; varias desde el 10/12/2026): las elige el equipo en la
+               ventana de elegir, sin sugerencias. Elegir agrega una; la x quita la suya{% endcomment %}
+            <td class="fuente" style="min-width:16rem">
+              <input type="hidden" name="{{ x.nombre_meta_pdd }}" value="{{ x.meta_pdd }}">
+              {% for id_meta, etiqueta in x.metas_pdd %}
+              <div class="meta-pdd" style="margin-bottom:.2rem">
+              {% if editable %}<button type="button" class="quitar" title="Quitar la meta PDD {{ etiqueta.0|default:id_meta }} del indicador {{ x.indicador.codigo }}"
+                aria-label="Quitar la meta PDD {{ etiqueta.0|default:id_meta }} del indicador {{ x.indicador.codigo }}"
+                hx-post="{{ u_matriz }}" hx-vals='{"{{ x.nombre_meta_pdd_menos }}": "{{ id_meta }}"}' hx-include="#pf-matriz"
+                hx-target="#pf-matriz" hx-swap="outerHTML">×</button>{% endif %}
+              {% if etiqueta %}<b>{{ etiqueta.0 }}</b>{{ etiqueta.1 }}{% else %}Meta {{ id_meta }}{% endif %}
+              </div>
+              {% empty %}{% if not editable %}—{% endif %}
+              {% endfor %}
+              {% if editable %}<button type="button" class="boton gris" style="margin-top:.25rem"
+                hx-post="{{ u_elegir }}?tipo=meta_pdd&indicador={{ x.indicador.pk }}&panel=fisica" hx-include="#pf-matriz"
+                hx-target="#pf-elegir" hx-swap="innerHTML"
+                aria-label="{% if x.metas_pdd %}Agregar otra meta PDD{% else %}Elegir la meta PDD{% endif %} del indicador {{ x.indicador.codigo }}">{% if x.metas_pdd %}Agregar otra{% else %}Elegir{% endif %}</button>{% endif %}
+            </td>
+          </tr>
+          {% if x.notas or x.descuadre %}
+          <tr><td colspan="8" class="nota-error">{{ x.notas|join:" " }}{% if x.descuadre %}{% if x.notas %} {% endif %}<span class="descuadre">{{ x.descuadre }}</span>{% endif %}</td></tr>
+          {% endif %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="vacio">Sin indicadores.</p>
+    {% endif %}
+  </section>
+
+  <section class="caja">
+    <div class="barra">
+      <span class="titulo">Programación por vigencia</span>
+      {% if editable %}
+      <span class="acciones">
+        <button type="button" class="boton gris" hx-post="{{ u_elegir }}?tipo=vigencia&panel=fisica" hx-include="#pf-matriz"
+                hx-target="#pf-elegir" hx-swap="innerHTML"><span class="material-symbols-outlined">add</span>Vigencia</button>
+      </span>
+      {% endif %}
+    </div>
+    {% if not m.bloques %}<p class="vacio">Sin vigencias.</p>{% endif %}
   </section>
 
   {% for b in m.bloques %}
@@ -47,17 +142,10 @@ guarda; el boton Guardar deja la programacion fisica como se ve. La misma en SII
     <div class="barra">
       <span class="titulo">Vigencia {{ b.vigencia }}
         {% if editable %}<button type="button" class="quitar" title="Quitar la vigencia {{ b.vigencia }}" aria-label="Quitar la vigencia {{ b.vigencia }}"
-          hx-get="{{ u_matriz }}" hx-vals='{"quitar_vigencia": "{{ b.vigencia }}"}' hx-include="#pf-matriz"
+          hx-post="{{ u_matriz }}" hx-vals='{"quitar_vigencia": "{{ b.vigencia }}"}' hx-include="#pf-matriz"
           hx-target="#pf-matriz" hx-swap="outerHTML">×</button>{% endif %}
       </span>
-      {% if editable %}
-      <span class="acciones">
-        <button type="button" class="boton gris" hx-get="{{ u_elegir }}?tipo=indicador&en={{ b.vigencia }}" hx-include="#pf-matriz"
-                hx-target="#pf-elegir" hx-swap="innerHTML"><span class="material-symbols-outlined">add</span>Indicador</button>
-      </span>
-      {% endif %}
     </div>
-
     {% if b.filas %}
     <div class="tabla">
       <table>
@@ -67,13 +155,7 @@ guarda; el boton Guardar deja la programacion fisica como se ve. La misma en SII
         <tbody>
           {% for f in b.filas %}
           <tr>
-            <td class="fuente">
-              {% if editable %}<button type="button" class="quitar" title="Quitar el indicador {{ f.indicador.codigo }} de {{ b.vigencia }}"
-                aria-label="Quitar el indicador {{ f.indicador.codigo }} de {{ b.vigencia }}"
-                hx-get="{{ u_matriz }}" hx-vals='{"quitar_indicador": "{{ f.indicador.pk }}", "en": "{{ b.vigencia }}"}' hx-include="#pf-matriz"
-                hx-target="#pf-matriz" hx-swap="outerHTML">×</button>{% endif %}
-              <b>{{ f.indicador.codigo }}</b>{{ f.indicador.nombre }}
-            </td>
+            <td class="fuente"><b>{{ f.indicador.codigo }}</b>{{ f.indicador.nombre }}</td>
             <td>{{ f.indicador.producto.codigo }}</td>
             <td>{{ f.indicador.unidad_medida|default:"—" }}</td>
             <td class="num" style="width:12rem">

@@ -25,6 +25,21 @@ def entero_o_none(valor):
         return None
 
 
+def datos_de_la_pestana(request):
+    """Lo que se ve en una pestana de programacion y lo que pide el boton: la direccion (?tipo=...) y el formulario.
+    Va por POST (revision de codigo, 17/12/2026): por GET, con muchas casillas, la direccion pasaba del limite de
+    gunicorn (4.094 bytes) y los botones de agregar, quitar y Verificar dejaban de responder."""
+    datos = request.GET.copy()
+    datos.update(request.POST)
+    return datos
+
+
+def bloquear(proyecto):
+    """Bloquea el proyecto hasta que termine la transaccion (en Postgres; sqlite ya escribe de a una): lo que se
+    guarda de un proyecto (programacion, seguimiento fisico) va de a uno y el segundo ve lo que dejo el primero."""
+    list(type(proyecto)._base_manager.select_for_update().filter(pk=proyecto.pk).values_list("pk", flat=True))
+
+
 def hash_archivo(archivo):
     digest = hashlib.sha256()
     for bloque in archivo.chunks():

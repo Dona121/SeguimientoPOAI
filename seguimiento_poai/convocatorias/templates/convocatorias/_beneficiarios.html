@@ -24,7 +24,7 @@ pestana como se ve. Ver beneficiarios en convocatorias/detalle.py.
           <tr>
             <td class="fuente">
               {% if editable %}<button type="button" class="quitar" title="Quitar {{ f.tipo.nombre }}" aria-label="Quitar {{ f.tipo.nombre }}"
-                hx-get="{{ u_matriz }}" hx-vals='{"quitar_tipo": "{{ f.tipo.pk }}"}' hx-include="#pf-matriz"
+                hx-post="{{ u_matriz }}" hx-vals='{"quitar_tipo": "{{ f.tipo.pk }}"}' hx-include="#pf-matriz"
                 hx-target="#pf-matriz" hx-swap="outerHTML">×</button>{% endif %}
               {{ f.tipo.nombre }}
             </td>

@@ -23,7 +23,7 @@ from django.urls import reverse
 from django.utils.formats import number_format
 from unfold.templatetags.unfold_list import result_headers
 
-from .models import ContratoImputacion, IndicadorProyecto, ProgramacionFisica, Proyecto
+from .models import ContratoImputacion, IndicadorProyecto, ProgramacionIndicador, Proyecto, SeguimientoFisico
 
 
 class ListaPropiaMixin:
@@ -116,8 +116,8 @@ class ListaDeProyectosSiifweb(ListaPropiaMixin):
     Columnas: proyecto (con la carpeta del expediente y cuantos contratos de SIIFWEB tiene),
     contratos (el que inicio primero y el ultimo en terminar),
     valores (programado y la cadena CDP, RP, obligacion), fechas, indicadores con su programacion
-    fisica (del catalogo PIIP desde el 30/11/2026, como regalias) e indicadores de la ficha PIIP con
-    su meta por vigencia. Sin conteos arriba (decision del
+    fisica (del catalogo PIIP desde el 30/11/2026, como regalias), el ultimo avance reportado (17/12/2026, a
+    quien puede ver el seguimiento fisico) e indicadores de la ficha PIIP con su meta por vigencia. Sin conteos arriba (decision del
     usuario, 28/11/2026). Los valores y las primeras fechas los anota ProyectoAdmin.get_queryset."""
     change_list_template = "siifweb/proyectos_lista.html"
     # Los BPIN mas nuevos primero, como en regalias; los proyectos sin BPIN, al final
@@ -139,6 +139,8 @@ class ListaDeProyectosSiifweb(ListaPropiaMixin):
     )
 
     def datos_de_la_lista(self, request, cl, proyectos):
+        # aqui y no arriba: siifweb.seguimiento_fisico importa este modulo
+        from .seguimiento_fisico import programacion_de_la_lista, ultimo_avance_por_vigencia
         ids = [p.pk for p in proyectos]
         # Los contratos de SIIFWEB de cada proyecto (por sus imputaciones), con sus fechas de inicio y final
         contratos = {}
@@ -148,12 +150,14 @@ class ListaDeProyectosSiifweb(ListaPropiaMixin):
             contratos.setdefault(c["proyecto_id"], {})[c["contrato_id"]] = c
         # Los indicadores con lo programado en cada vigencia, a quien puede ver la programacion fisica
         ver_indicadores = request.user.has_perm("siifweb.view_programacionfisica")
-        programado = {}
-        if ver_indicadores:
-            for f in (ProgramacionFisica.objects.filter(proyecto_id__in=ids)
-                      .select_related("indicador__unidad_medida").order_by("indicador__codigo", "vigencia")):
-                programado.setdefault(f.proyecto_id, {}).setdefault(f.indicador, []).append(
-                    (f.vigencia, cantidad(f.valor, decimales=None)))   # sin redondear (6/12/2026)
+        programado = programacion_de_la_lista(ProgramacionIndicador, ids) if ver_indicadores else {}
+        # El icono del seguimiento fisico, con el ultimo mes reportado, y el ultimo avance, a quien lo puede ver
+        ver_seguimiento = self.has_ver_seguimiento_permission(request)
+        ultimos, reportado = {}, {}
+        if ver_seguimiento:
+            ultimos = {s.proyecto_id: s for s in SeguimientoFisico.objects.filter(proyecto_id__in=ids)
+                       .order_by("vigencia", "mes")}
+            reportado = ultimo_avance_por_vigencia(SeguimientoFisico, ids)
         # Los indicadores de la formulacion en PIIP con la meta de cada vigencia, como el panel
         # Ficha PIIP del expediente (lo ve quien ve el proyecto)
         piip = {}
@@ -175,10 +179,13 @@ class ListaDeProyectosSiifweb(ListaPropiaMixin):
             p.programado_txt, p.cdp_txt, p.rp_txt, p.obligado_txt = (
                 pesos_enteros(v) for v in (p.valor_programado or None, p.disp_def, p.comp, p.oblig))
             p.fechas = fechas_en_columnas(p, self.FECHAS_DE_LA_LISTA, por_columna=len(self.FECHAS_DE_LA_LISTA))
-            p.programacion = [(i.codigo, i.nombre, i.unidad_medida, valores)
-                              for i, valores in programado.get(p.pk, {}).items()]
+            p.programacion = programado.get(p.pk, [])
+            p.url_seguimiento = (reverse("admin:siifweb_proyecto_seguimiento_fisico", args=(p.pk,))
+                                 if ver_seguimiento else "")
+            p.ultimo_seguimiento = ultimos.get(p.pk)
+            p.ultimo_avance = reportado.get(p.pk, [])
             p.ficha_piip = piip.get(p.pk, [])
-        return {"ver_indicadores": ver_indicadores}
+        return {"ver_indicadores": ver_indicadores, "ver_seguimiento": ver_seguimiento}
 
 
 def _cifra(valor):

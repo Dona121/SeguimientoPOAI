@@ -13,6 +13,7 @@ from django.db.models import ProtectedError
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
+from siifweb import programacion_fisica
 from siifweb.models import EntidadAportante, Fuente, IndicadorCatalogo, MetaIndicador, ProductoCatalogo
 
 from regalias import programacion, servicios
@@ -549,7 +550,7 @@ class MetaTotalYAcumulacion(Base):
                  f"acumula-{self.puentes.pk}": "1", f"formulado-{self.puentes.pk}": "1",
                  f"meta-{self.puentes.pk}": "2", f"v-2026-{self.puentes.pk}": "2"}
         self.client.post(self.url("pf_guardar"), datos)
-        real = programacion._quitados_con_avances
+        real = programacion_fisica._quitados_con_avances
 
         def con_avance_tardio(proyecto, indicadores):
             if not hasattr(con_avance_tardio, "ya"):        # la primera revision, antes del avance
@@ -558,7 +559,7 @@ class MetaTotalYAcumulacion(Base):
             self.avance_en(self.km, 2026)
             return real(proyecto, indicadores)
         quitado = {**datos, "indicadores": [self.puentes.pk]}
-        with mock.patch("regalias.programacion._quitados_con_avances", side_effect=con_avance_tardio):
+        with mock.patch("siifweb.programacion_fisica._quitados_con_avances", side_effect=con_avance_tardio):
             respuesta = self.client.post(self.url("pf_guardar"), quitado)
         self.assertEqual(respuesta.status_code, 200)
         self.assertContains(respuesta, "Volvió a la tabla: guarde de nuevo.")

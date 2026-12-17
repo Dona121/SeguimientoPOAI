@@ -451,11 +451,17 @@ App `siifweb`. Lo diligencia el equipo desde el detalle del proyecto; no viene d
 |---|---|---|
 | `EntidadAportante` | `nombre` | `nit` (opcional). Quien pone los recursos de un proyecto; catálogo del equipo, que usa también `regalias` |
 | `ProgramacionFinanciera` | (`proyecto`, `vigencia`, `entidad_aportante`, `fuente`, `producto`) | → `Proyecto` (CASCADE), → `EntidadAportante`, → `Fuente` y → `ProductoCatalogo` (PROTECT; hasta el 30/11/2026, → `MetaIndicador`); `valor` Decimal(20,5) (15 enteros, 5 decimales). `entidad_aportante` admite vacío solo para lo programado antes del campo (`null=True, blank=False`) |
-| `ProgramacionFisica` | (`proyecto`, `vigencia`, `indicador`) | → `Proyecto` (CASCADE), → `IndicadorCatalogo` (PROTECT; hasta el 30/11/2026, → `MetaIndicador`); `valor` Decimal(20,5) |
+| `ProgramacionIndicador` | (`proyecto`, `indicador`) | El listado de indicadores del proyecto (desde el 17/12/2026, como en regalías), base de la programación por vigencia y del avance: → `Proyecto` (CASCADE), → `IndicadorCatalogo` (PROTECT), `acumula`, `meta_total` Decimal(20,5) > 0, `formulado`, varios a `MetaIndicador` (`metas_pdd`, por `MetaPDDIndicador`, opcional) |
+| `MetaPDDIndicador` | (`indicador_programado`, `meta`) | → `ProgramacionIndicador` (CASCADE), → `MetaIndicador` (PROTECT) |
+| `ProgramacionFisica` | (`indicador_programado`, `vigencia`) | → `ProgramacionIndicador` (CASCADE); `valor` Decimal(20,5) ≥ 0. Hasta el 17/12/2026 iba al proyecto y al indicador: en Postgres esas dos columnas siguen en la tabla, sin uso, hasta actualizar la vista de Excel |
+| `SeguimientoFisico` | — (la pantalla no deja dos avances de un indicador en el mismo proyecto, `vigencia`, `mes` y `vigencia_programada`) | → `Proyecto` (CASCADE), → `usuario` (SET_NULL). Desde el 17/12/2026, igual a `SeguimientoFisicoRegalias`. Su plazo está en `PlazoModificacion` (`seguimiento_fisico_siifweb`) |
+| `AvanceIndicador` | (`seguimiento`, `indicador_programado`) | → `SeguimientoFisico` (CASCADE), → `ProgramacionIndicador` (RESTRICT: un indicador con avances no se quita); `avance_fisico` Decimal(20,5) |
+| `EvidenciaSeguimiento` | — (se pueden repetir) | → `SeguimientoFisico` (CASCADE), → `usuario` (SET_NULL); `descripcion`, `evidencia` (FileField en `proyectos/<bpin>/seguimiento/<vigencia>-<mes>/`) |
 | `MedidaTiempo` | `nombre` | ← `Proyecto.medida_tiempo` |
 | `ObservacionProyectoSiifweb` | — | → `Proyecto` (CASCADE), → `usuario` (SET_NULL: quien la escribió); `texto` y fechas. Solo quien la escribió la modifica o la borra, y pasados 5 días (`DIAS_EDITABLE`) ya no se modifica ni se borra |
 
-- Las dos programaciones guardan solo valores distintos de cero: vacío o cero borra la fila.
+- La programación financiera guarda solo valores distintos de cero: vacío o cero borra la fila. En la física
+  el cero se guarda (marca una vigencia no programada) y vacío la borra.
 - `Proyecto.valor_programado` se recalcula con las señales `post_save` y `post_delete` de
   `ProgramacionFinanciera` (también en un borrado masivo). La física no suma: cada indicador
   tiene su propia unidad.

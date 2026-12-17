@@ -151,7 +151,7 @@ class ElAvanceVaContraElIndicadorProgramado(ConElRol):
         ya bloqueado y se avisa."""
         def quitar_el_puente(proyecto):
             programado_de(proyecto, self.puente).delete()
-        with mock.patch("regalias.seguimiento._bloquear", side_effect=quitar_el_puente):
+        with mock.patch("siifweb.seguimiento_fisico.bloquear", side_effect=quitar_el_puente):
             respuesta = self.post(agregar(avances=self.avances_2026()))
         self.assertContains(respuesta, "Este indicador se quitó del listado del proyecto mientras escribía")
         self.assertFalse(Seguimiento.objects.exists())
@@ -306,7 +306,7 @@ class Agregar(ConElRol):
         revisa otra vez y no queda repetido (revision de codigo, 5/12/2026)."""
         def mientras_tanto(_proyecto):
             seguimiento(self.proyecto, 2026, 10, {self.via: "5"})
-        with mock.patch("regalias.seguimiento._bloquear", side_effect=mientras_tanto):
+        with mock.patch("siifweb.seguimiento_fisico.bloquear", side_effect=mientras_tanto):
             respuesta = self.post(agregar(2026, 10, avances=self.avances_2026()))
         self.assertEqual(respuesta.status_code, 200)
         self.assertContains(respuesta, "Ya tiene avance en Octubre 2026 sobre lo programado en 2026.")
@@ -483,7 +483,7 @@ class CambiarYBorrar(ConElRol):
         def mientras_tanto(_proyecto):
             ProgramacionFisicaRegalias.objects.filter(
                 indicador_programado=programado_de(self.proyecto, self.puente), vigencia=2026).delete()
-        with mock.patch("regalias.seguimiento._bloquear", side_effect=mientras_tanto):
+        with mock.patch("siifweb.seguimiento_fisico.bloquear", side_effect=mientras_tanto):
             respuesta = self.cambiar(self.octubre, 10, "12", "2")
         self.assertContains(respuesta, "No tiene meta en 2026")
         self.assertEqual(self.octubre.avances.get(indicador_programado__indicador=self.puente).avance_fisico, Decimal(1))
@@ -753,7 +753,7 @@ class PlazoDeModificacion(ConElRol):
         self.assertEqual(PlazoModificacion.dias_de(PlazoModificacion.Reporte.SEGUIMIENTO_FISICO), 5)
 
     def test_el_rol_ve_los_plazos_pero_no_los_cambia(self):
-        plazo = PlazoModificacion.objects.get()
+        plazo = PlazoModificacion.objects.get(reporte="seguimiento_fisico")
         self.assertEqual(self.client.get(reverse("admin:regalias_plazomodificacion_changelist")).status_code, 200)
         cambio = reverse("admin:regalias_plazomodificacion_change", args=[plazo.pk])
         self.assertEqual(self.client.post(cambio, {"reporte": plazo.reporte, "dias": 30}).status_code, 403)

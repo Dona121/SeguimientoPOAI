@@ -13,9 +13,9 @@ Sale como los otros reportes: Tabla de Excel sin formato propio (siifweb.reporte
 from django.utils.functional import cached_property
 
 from siifweb import registro_reportes
-from siifweb.models import DependenciaResponsable, listado_vigencias
+from siifweb.models import DependenciaResponsable, Mes, listado_vigencias
 
-from .models import (AvanceIndicadorRegalias, ClasificacionRegalias, Mes, ProgramacionFisicaRegalias,
+from .models import (AvanceIndicadorRegalias, ClasificacionRegalias, ProgramacionFisicaRegalias,
                      ProyectoDepartamento, ProyectoDescentralizada, ProyectoMunicipio)
 
 G = "Seguimiento físico"

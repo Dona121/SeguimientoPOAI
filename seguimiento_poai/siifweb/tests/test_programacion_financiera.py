@@ -1,11 +1,13 @@
 """Programacion de los proyectos de SIIFWEB: financiera (recursos por vigencia, entidad aportante,
-fuente y producto del catalogo PIIP) y fisica (valor por indicador del catalogo PIIP).
+fuente y producto del catalogo PIIP) y fisica (los indicadores del catalogo PIIP con su meta total, y el valor de
+cada vigencia; 17/12/2026, la misma de regalias).
 
 Desde el 30/11/2026 va por el catalogo PIIP y no por las metas del plan, porque hay proyectos
 formulados con indicadores que no estan en el plan, y es la misma logica y pantalla de regalias
 (siifweb.programacion_financiera, siifweb.programacion_admin). Aqui: el modelo, el valor programado
 del proyecto (que se recalcula solo) y la pantalla del proyecto de SIIFWEB.
 """
+import re
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -15,8 +17,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from siifweb import programacion_financiera as pf
-from siifweb.models import (EntidadAportante, Fuente, IndicadorCatalogo, ProductoCatalogo, ProgramacionFinanciera,
-                            ProgramacionFisica, Proyecto)
+from siifweb.models import (EntidadAportante, Fuente, IndicadorCatalogo, MetaIndicador, ProductoCatalogo, ProgramacionFinanciera,
+                            ProgramacionFisica, ProgramacionIndicador, Proyecto)
 
 from .fabricas import catalogos, proyecto
 
@@ -30,6 +32,16 @@ def producto_piip(codigo, nombre):
 
 def indicador_piip(codigo, producto, nombre):
     return IndicadorCatalogo.objects.get_or_create(codigo=codigo, defaults={"producto": producto, "nombre": nombre})[0]
+
+
+def datos_fisica(valores, vigencias=(), meta="10", acumula="1", formulado="1"):
+    """Lo que envia la pestana Fisica. valores: {indicador: {vigencia: texto}}; `vigencias`: ademas de las de ellos."""
+    datos = {"panel": "fisica", "indicadores": [i.pk for i in valores],
+             "vigencias": sorted({v for del_indicador in valores.values() for v in del_indicador} | set(vigencias))}
+    for i, del_indicador in valores.items():
+        datos.update({f"meta-{i.pk}": meta, f"acumula-{i.pk}": acumula, f"formulado-{i.pk}": formulado})
+        datos.update({f"v-{v}-{i.pk}": texto for v, texto in del_indicador.items()})
+    return datos
 
 
 class LeerYFormatear(SimpleTestCase):
@@ -80,8 +92,10 @@ class Base(TestCase):
             fuente=fuente or self.fuente, producto=producto or self.via, valor=D(valor))
 
     def fisica(self, valor, indicador=None, vigencia=ANIO):
-        return ProgramacionFisica.objects.create(proyecto=self.proy, vigencia=vigencia, indicador=indicador or self.km,
-                                                 valor=D(valor))
+        programado, _ = ProgramacionIndicador.objects.get_or_create(
+            proyecto=self.proy, indicador=indicador or self.km,
+            defaults={"acumula": True, "formulado": True, "meta_total": D(valor)})
+        return ProgramacionFisica.objects.create(indicador_programado=programado, vigencia=vigencia, valor=D(valor))
 
     def total(self):
         return Proyecto.objects.get(pk=self.proy.pk).valor_programado
@@ -119,6 +133,7 @@ class ValorProgramado(Base):
         self.proy.delete()
         self.assertFalse(ProgramacionFinanciera.objects.exists())
         self.assertFalse(ProgramacionFisica.objects.exists())
+        self.assertFalse(ProgramacionIndicador.objects.exists())
 
 
 class ConPantalla(Base):
@@ -299,10 +314,9 @@ class Pantalla(ConPantalla):
     def test_un_indicador_que_no_esta_en_el_plan_se_programa(self):
         """La razon del cambio (30/11/2026): el indicador de prueba no esta homologado con el plan."""
         self.assertIsNone(self.km.indicador_pdd_id)
-        respuesta = self.client.post(self.guardar_url, {"panel": "fisica", "vigencias": [ANIO],
-                                                        f"indicadores-{ANIO}": [self.km.pk], f"v-{ANIO}-{self.km.pk}": "8"})
+        respuesta = self.client.post(self.guardar_url, datos_fisica({self.km: {ANIO: "8"}}))
         self.assertContains(respuesta, "Guardado: 1 nuevos.")
-        self.assertEqual(ProgramacionFisica.objects.get().indicador, self.km)
+        self.assertEqual(ProgramacionFisica.objects.get().indicador_programado.indicador, self.km)
 
 
 class PorEntidadAportante(ConPantalla):
@@ -379,16 +393,21 @@ class PorEntidadAportante(ConPantalla):
         self.programar("1")
         self.fisica("1")
         for nombre in ("siifweb_entidadaportante_changelist", "siifweb_programacionfinanciera_changelist",
-                       "siifweb_programacionfisica_changelist"):
+                       "siifweb_programacionfisica_changelist", "siifweb_programacionindicador_changelist"):
             with self.subTest(nombre=nombre):
                 respuesta = self.client.get(reverse(f"admin:{nombre}"))
                 self.assertEqual(respuesta.status_code, 200)
+                self.assertEqual(self.client.get(reverse(f"admin:{nombre.replace('changelist', 'add')}")).status_code,
+                                 200 if "entidad" in nombre or "financiera" in nombre else 403)
         self.assertContains(self.client.get(reverse("admin:siifweb_programacionfisica_changelist")), "999010100")
+        self.assertContains(self.client.get(reverse("admin:siifweb_programacionindicador_changelist")), "999010100")
         self.assertContains(self.client.get(reverse("admin:siifweb_programacionfinanciera_changelist")), "9990101")
 
 
 class Fisica(Base):
-    """La pestana Fisica: un valor por indicador del catalogo PIIP, sin fuentes."""
+    """La pestana Fisica (17/12/2026, la misma de regalias): los indicadores del proyecto con su meta total, si
+    acumulan y si se formulo con ellos, y el valor de cada vigencia. El detalle lo cubren las pruebas de regalias
+    (regalias/tests/test_programacion.py), que usan la misma logica; aqui, que funcione con los modelos de SIIFWEB."""
 
     def setUp(self):
         self.client.force_login(self.admin)
@@ -397,55 +416,77 @@ class Fisica(Base):
         self.matriz = reverse("admin:siifweb_proyecto_pf_matriz", args=(self.proy.pk,))
         self.elegir = reverse("admin:siifweb_proyecto_pf_elegir", args=(self.proy.pk,))
 
+    def guardar(self, valores, **extra):
+        return self.client.post(self.guardar_url, datos_fisica(valores, **extra))
+
     def casilla(self, vigencia=ANIO, indicador=None):
         return f"v-{vigencia}-{(indicador or self.km).pk}"
-
-    def estado(self, bloques=None, **extra):
-        bloques = {ANIO: [self.km]} if bloques is None else bloques
-        datos = {"panel": "fisica", "vigencias": list(bloques)}
-        for v, indicadores in bloques.items():
-            datos[f"indicadores-{v}"] = [i.pk for i in indicadores]
-        return {**datos, **extra}
-
-    def guardar(self, valores, bloques=None):
-        return self.client.post(self.guardar_url, self.estado(bloques, **valores))
 
     def test_las_pestanas(self):
         respuesta = self.client.get(self.url)
         self.assertContains(respuesta, "?panel=fisica")
         self.assertContains(respuesta, "Programación financiera")
         fisica = self.client.get(self.url, {"panel": "fisica"})
-        self.assertContains(fisica, "Programación física")
-        self.assertContains(fisica, "Sin vigencias.")
-        self.assertContains(fisica, 'name="panel" value="fisica"')
+        for texto in ("Programación por vigencia", "Sin indicadores.", "Sin vigencias.", 'name="panel" value="fisica"',
+                      "Verificar"):
+            self.assertContains(fisica, texto)
         self.assertNotContains(fisica, "Valor programado (guardado)")      # el total es de la financiera
 
     def test_agregar_guardar_y_no_tocar_la_financiera(self):
         self.programar("1000")                                             # financiera
-        respuesta = self.client.get(self.matriz, self.estado({ANIO: []}, en=ANIO, agregar_indicador=self.km.pk))
+        respuesta = self.client.post(self.matriz, {**datos_fisica({}, [ANIO]), "en": "0",
+                                                   "agregar_indicador": self.km.pk})
         self.assertContains(respuesta, f'name="{self.casilla()}"')
         self.assertContains(respuesta, "<td>9990101</td>")               # su producto
-        respuesta = self.guardar({self.casilla(): "12.5"})
+        respuesta = self.guardar({self.km: {ANIO: "12.5"}}, meta="20", acumula="0", formulado="0")
         self.assertContains(respuesta, "Guardado: 1 nuevos.")
-        self.assertEqual(list(ProgramacionFisica.objects.values_list("vigencia", "indicador", "valor")),
-                         [(ANIO, self.km.pk, D("12.5"))])
+        p = self.proy.indicadores_programados.get()
+        self.assertEqual((p.indicador, p.meta_total, p.acumula, p.formulado), (self.km, D(20), False, False))
+        self.assertEqual(list(p.vigencias.values_list("vigencia", "valor")), [(ANIO, D("12.5"))])
         self.assertEqual(ProgramacionFinanciera.objects.get().valor, D("1000"))
         self.assertEqual(self.total(), D("1000"))                        # el valor programado es solo financiero
-        self.assertContains(self.guardar({self.casilla(): ""}), "Guardado: 1 borrados.")
-        self.assertFalse(ProgramacionFisica.objects.exists())
+        self.guardar({})
+        self.assertFalse(ProgramacionIndicador.objects.exists())
         self.assertTrue(ProgramacionFinanciera.objects.exists())
 
-    def test_quitar_el_indicador_de_una_vigencia_no_toca_la_otra(self):
-        bloques = {ANIO: [self.km], ANIO + 1: [self.km]}
-        respuesta = self.client.get(self.matriz, self.estado(bloques, **{
-            self.casilla(): "3", self.casilla(ANIO + 1): "4", "quitar_indicador": self.km.pk, "en": ANIO + 1}))
+    def test_el_cero_se_guarda_y_vacio_no(self):
+        self.guardar({self.km: {ANIO: "0", ANIO + 1: ""}})
+        self.assertEqual(list(ProgramacionFisica.objects.values_list("vigencia", "valor")), [(ANIO, D(0))])
+
+    def test_quitar_una_vigencia_no_toca_la_otra(self):
+        respuesta = self.client.post(self.matriz, {**datos_fisica({self.km: {ANIO: "3", ANIO + 1: "4"}}),
+                                                   "quitar_vigencia": ANIO + 1})
         self.assertContains(respuesta, 'value="3"')
         self.assertNotContains(respuesta, f'name="{self.casilla(ANIO + 1)}"')
 
-    def test_con_un_error_no_se_guarda_nada(self):
-        respuesta = self.guardar({self.casilla(): "abc"})
+    def test_con_un_error_no_se_guarda_nada_y_avisa_al_salir(self):
+        respuesta = self.guardar({self.km: {ANIO: "abc"}})
         self.assertContains(respuesta, "1 casilla con error")
-        self.assertFalse(ProgramacionFisica.objects.exists())
+        self.assertContains(respuesta, "data-pendiente")
+        self.assertFalse(ProgramacionIndicador.objects.exists())
+
+    def test_sin_acumula_o_sin_formulado_no_guarda(self):
+        for falta in ("acumula", "formulado", "meta"):
+            with self.subTest(falta=falta):
+                self.assertContains(self.guardar({self.km: {ANIO: "3"}}, **{falta: ""}), "con error")
+        self.assertFalse(ProgramacionIndicador.objects.exists())
+
+    def test_verificar_dice_si_cuadra_sin_guardar(self):
+        def verificar(meta):
+            return self.client.post(self.matriz, {**datos_fisica({self.km: {ANIO: "4", ANIO + 1: "6"}}, meta=meta),
+                                                  "verificar": "1"})
+        self.assertContains(verificar("10"), "Las vigencias cuadran con la meta total de cada indicador.")
+        self.assertContains(verificar("7"), "la suma de las vigencias (10) tiene que ser la meta total (7)")
+        self.assertFalse(ProgramacionIndicador.objects.exists())
+
+    def test_las_metas_pdd(self):
+        metas = list(MetaIndicador.objects.order_by("pk")[:2])
+        self.assertEqual(len(metas), 2)
+        datos = {**datos_fisica({self.km: {ANIO: "3"}}), f"meta_pdd-{self.km.pk}": ",".join(str(m.pk) for m in metas)}
+        self.assertContains(self.client.post(self.guardar_url, datos), "Guardado: 1 nuevos.")
+        self.assertEqual(list(self.proy.indicadores_programados.get().metas_pdd.order_by("pk")), metas)
+        ventana = self.client.post(self.elegir + f"?tipo=meta_pdd&indicador={self.km.pk}&panel=fisica", datos)
+        self.assertEqual(ventana.status_code, 200)
 
     def test_al_abrir_trae_lo_guardado(self):
         self.fisica("7", indicador=self.puentes, vigencia=ANIO + 1)
@@ -456,9 +497,49 @@ class Fisica(Base):
 
     def test_los_indicadores_del_producto_financiero_van_primero(self):
         self.programar("1000", producto=self.puente)
-        html = self.client.get(self.elegir, self.estado({ANIO: []}, tipo="indicador", en=ANIO,
-                                                        solo="resultados")).content.decode()
+        html = self.client.post(self.elegir, {**datos_fisica({}, [ANIO]), "tipo": "indicador", "en": "0",
+                                              "solo": "resultados"}).content.decode()
         self.assertTrue(html[html.index("<b>"):].startswith("<b>999010200</b>"))
+
+
+class DosPersonasALaVez(ConPantalla):
+    """Revision de codigo (17/12/2026): guardar desde una pagina abierta de antes borraba lo que otra persona agrego."""
+
+    def huella(self, panel):
+        html = self.client.get(self.url, {"panel": panel}).content.decode()
+        return re.search(r'name="huella" value="([^"]+)"', html)[1]
+
+    def test_la_financiera_no_borra_lo_de_otra_persona(self):
+        self.programar("1000")
+        huella = self.huella("financiera")
+        self.programar("2000", fuente=self.otra)                          # otra persona, mientras tanto
+        respuesta = self.guardar({self.casilla(): "1500", "huella": huella})
+        self.assertContains(respuesta, "No se guardó nada: otra persona cambió esta programación")
+        self.assertContains(respuesta, 'value="1500"')                   # lo digitado no se pierde
+        self.assertContains(respuesta, "data-pendiente")
+        self.assertEqual(self.total(), D("3000"))
+        # Insistir desde la misma pagina tampoco guarda: hay que volver a abrirla
+        self.assertContains(self.guardar({self.casilla(): "1500", "huella": huella}), "otra persona cambió")
+
+    def test_la_fisica_tampoco(self):
+        self.fisica("5")
+        huella = self.huella("fisica")
+        self.fisica("3", indicador=self.puentes)
+        respuesta = self.client.post(self.guardar_url, {**datos_fisica({self.km: {ANIO: "6"}}), "huella": huella})
+        self.assertContains(respuesta, "No se guardó nada: otra persona cambió esta programación")
+        self.assertEqual(self.proy.indicadores_programados.count(), 2)
+
+    def test_la_misma_persona_guarda_varias_veces_seguidas(self):
+        huella = self.huella("financiera")
+        for valor, mensaje in (("1000", "1 nuevos"), ("2000", "1 cambiados"), ("3000", "1 cambiados")):
+            respuesta = self.guardar({self.casilla(): valor, "huella": huella})
+            self.assertContains(respuesta, f"Guardado: {mensaje}.")
+            huella = re.search(r'name="huella" value="([^"]+)"', respuesta.content.decode())[1]
+
+    def test_el_cambio_en_la_otra_pestana_no_estorba(self):
+        huella = self.huella("financiera")
+        self.fisica("5")
+        self.assertContains(self.guardar({self.casilla(): "1000", "huella": huella}), "Guardado: 1 nuevos.")
 
 
 class Coincidencia(Base):
@@ -513,17 +594,14 @@ class Coincidencia(Base):
 
     def test_guardar_sin_coincidir_guarda_y_avisa(self):
         """Se puede llenar primero cualquiera: guarda, pero advierte."""
-        respuesta = self.client.post(self.guardar_url, {"panel": "fisica", "vigencias": [ANIO],
-                                                        f"indicadores-{ANIO}": [self.puentes.pk],
-                                                        f"v-{ANIO}-{self.puentes.pk}": "4"})
+        respuesta = self.client.post(self.guardar_url, datos_fisica({self.puentes: {ANIO: "4"}}))
         self.assertContains(respuesta, "Guardado: 1 nuevos.")
         self.assertContains(respuesta, "indicadores sin valor financiero de su producto 999010200")
         self.assertTrue(ProgramacionFisica.objects.exists())
 
     def test_guardar_coincidiendo_no_avisa(self):
         self.programar("1000")
-        respuesta = self.client.post(self.guardar_url, {"panel": "fisica", "vigencias": [ANIO],
-                                                        f"indicadores-{ANIO}": [self.km.pk], f"v-{ANIO}-{self.km.pk}": "4"})
+        respuesta = self.client.post(self.guardar_url, datos_fisica({self.km: {ANIO: "4"}}))
         self.assertContains(respuesta, "Guardado: 1 nuevos.")
         self.assertNotContains(respuesta, "no coinciden")
 
@@ -555,9 +633,7 @@ class Coincidencia(Base):
                     self.assertContains(respuesta, f'name="vigencias" value="{v}"')
                 for v in ajenas:
                     self.assertNotContains(respuesta, f'name="vigencias" value="{v}"')
-        respuesta = self.client.post(self.guardar_url, {"panel": "fisica", "vigencias": [ANIO + 1],
-                                                        f"indicadores-{ANIO + 1}": [self.km.pk],
-                                                        f"v-{ANIO + 1}-{self.km.pk}": "6"})
+        respuesta = self.client.post(self.guardar_url, datos_fisica({self.km: {ANIO + 1: "6"}}, meta="5"))
         self.assertContains(respuesta, "Guardado: 1 cambiados.")
         self.assertNotContains(respuesta, "no coinciden")
 
@@ -589,10 +665,19 @@ class Permisos(Base):
         url = reverse("admin:siifweb_proyecto_programacion_financiera", args=(self.proy.pk,))
         self.assertContains(self.client.get(reverse("admin:siifweb_proyecto_change", args=(self.proy.pk,))), url)
         respuesta = self.client.get(url, {"panel": "financiera"})
-        self.assertContains(respuesta, "Programación física")
+        self.assertContains(respuesta, 'name="panel" value="fisica"')
         self.assertNotContains(respuesta, "?panel=financiera")
         guardar = reverse("admin:siifweb_proyecto_pf_guardar", args=(self.proy.pk,))
         self.assertEqual(self.client.post(guardar, {"panel": "fisica", "vigencias": [ANIO]}).status_code, 403)
+
+    def test_sin_los_permisos_del_indicador_programado_no_guarda_la_fisica(self):
+        """Guardar la fisica crea y borra indicadores programados: pide tambien sus permisos."""
+        de = lambda modelo: [f"{a}_{modelo}" for a in ("add", "change", "delete", "view")]
+        guardar = reverse("admin:siifweb_proyecto_pf_guardar", args=(self.proy.pk,))
+        u = self.usuario("view_proyecto", *de("programacionfisica"))
+        self.assertEqual(self.client.post(guardar, datos_fisica({self.km: {ANIO: "4"}})).status_code, 403)
+        u.user_permissions.add(*Permission.objects.filter(codename__in=de("programacionindicador")))
+        self.assertContains(self.client.post(guardar, datos_fisica({self.km: {ANIO: "4"}})), "Guardado: 1 nuevos.")
 
     def test_solo_ver_consulta_pero_no_edita(self):
         self.programar("10")

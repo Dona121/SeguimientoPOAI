@@ -60,10 +60,10 @@ de siifweb/lista/; aqui van las columnas. Datos en ProyectoRegaliasAdmin.datos_d
   </td>
   <td>{% include "siifweb/lista/_fechas.html" with fechas=p.fechas %}</td>
   {% if ver_indicadores %}
-    <td class="programacion">{% include "siifweb/lista/_programacion.html" with programacion=p.programacion %}</td>
+    <td class="programacion">{% include "siifweb/lista/_programacion.html" with programacion=p.programacion sin_vigencias="Sin vigencias programadas" %}</td>
   {% endif %}
   {% if ver_seguimiento %}
-    {# Por indicador, el ultimo valor reportado en cada vigencia del reporte (regalias.seguimiento.ultimo_avance_por_vigencia) #}
+    {# Por indicador, el ultimo valor reportado en cada vigencia del reporte (siifweb.seguimiento_fisico.ultimo_avance_por_vigencia) #}
     <td class="programacion">{% include "siifweb/lista/_programacion.html" with programacion=p.ultimo_avance %}</td>
   {% endif %}
 {% endblock %}

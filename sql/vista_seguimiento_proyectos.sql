@@ -37,7 +37,9 @@
 --   todas las vigencias (Proyecto.valor_programado).
 -- - META VIGENCIA PROGRAMADA: la programacion fisica, una linea por vigencia e indicador del
 --   catalogo PIIP (hasta el 30/11/2026 era por meta del PDD). PROGRAMACION FINANCIERA va por
---   producto del catalogo PIIP.
+--   producto del catalogo PIIP. Desde el 17/12/2026 el proyecto y el indicador salen del indicador
+--   programado (siifweb_programacionindicador): mientras la vista no se actualice, no muestra lo
+--   que se programe de ahi en adelante. Basta CREATE OR REPLACE VIEW (mismas columnas).
 -- - SOPORTE ...: Si / No (el archivo esta en el almacenamiento privado, no se abre desde Excel).
 -- - Los procesos y contratos de SECOP II cancelados se incluyen: el estado va en el texto.
 -- - En CONTRATOS SIIFWEB, PROCESOS CONTRACTUALES SECOP II y CONTRATOS SECOP II cada elemento
@@ -63,12 +65,13 @@ programacion_financiera as (                 -- vigencia - fuente - producto PII
   group by spf.proyecto_id
 ),
 programacion_fisica as (                     -- vigencia - indicador PIIP - meta fisica
-  select spf.proyecto_id,
+  select spi.proyecto_id,
          string_agg(concat(spf.vigencia, ' - ', sic.codigo, ' - ', round(spf.valor, 2)), E'\n'
                     order by spf.vigencia, sic.codigo) as texto
   from siifweb_programacionfisica spf
-  join siifweb_indicadorcatalogo sic on sic.id = spf.indicador_id
-  group by spf.proyecto_id
+  join siifweb_programacionindicador spi on spi.id = spf.indicador_programado_id
+  join siifweb_indicadorcatalogo sic on sic.id = spi.indicador_id
+  group by spi.proyecto_id
 ),
 metas_piip as (                              -- metas por vigencia de la ficha PIIP
   select sf.proyecto_id,

@@ -1,10 +1,9 @@
-"""Programacion de un proyecto por vigencia: financiera y fisica. La misma para SIIFWEB
+"""Programacion financiera de un proyecto por vigencia, y lo comun con la fisica. La misma para SIIFWEB
 (siifweb.Proyecto) y regalias (regalias.ProyectoRegalias) desde el 30/11/2026; antes regalias tenia
 una copia adaptada y SIIFWEB programaba por meta del plan de desarrollo.
 
-Trabaja con proyecto.programacion_financiera y proyecto.programacion_fisica, que se llaman igual
-en los dos (siifweb.ProgramacionFinanciera y ProgramacionFisica, regalias.ProgramacionFinancieraRegalias
-y ProgramacionFisicaRegalias). Las dos son pestanas de la misma pantalla (programacion_admin):
+Trabaja con proyecto.programacion_financiera, que se llama igual en los dos (siifweb.ProgramacionFinanciera y
+regalias.ProgramacionFinancieraRegalias). Las dos son pestanas de la misma pantalla (programacion_admin):
 
 - Financiera: un bloque por vigencia con sus entidades aportantes, las fuentes de cada una (filas)
   y sus productos del catalogo PIIP (columnas), y el valor en cada cruce. En regalias no va por
@@ -12,16 +11,16 @@ y ProgramacionFisicaRegalias). Las dos son pestanas de la misma pantalla (progra
   fuente. Lo dice el modelo (con_producto). Lo programado antes de que existiera la entidad
   (27/11/2026) sale como "Sin entidad aportante", con un boton para asignarla, y mientras tenga
   valor la pestana no se guarda.
-- Fisica: un bloque por vigencia con sus indicadores del catalogo PIIP y un valor por indicador
-  (sin totales: cada indicador tiene su unidad).
+- Fisica: los indicadores del proyecto, del catalogo PIIP, con su meta total, y lo programado por vigencia. Su
+  logica esta en siifweb/programacion_fisica.py (desde el 17/12/2026 tambien la de SIIFWEB, que hasta ese dia tenia
+  un valor por indicador y vigencia, sin meta total).
 
 Por el catalogo PIIP y no por las metas del plan, porque hay proyectos formulados con indicadores
 que no estan en el plan (decision del usuario, 30/11/2026).
 
 Digitar, agregar o quitar no toca la base: lo que se ve viaja en la pagina (campos ocultos
-"vigencias", "entidades-<v>", "fuentes-<v>-<entidad>", "productos-<v>", "indicadores-<v>" y una
-casilla por cruce: v-<vigencia>-<entidad>-<fuente>-<producto> en la financiera (sin el producto
-en regalias), v-<vigencia>-<indicador> en la fisica). Guardar deja la pestana como se ve: crea o cambia los
+"vigencias", "entidades-<v>", "fuentes-<v>-<entidad>", "productos-<v>" y una casilla por cruce:
+v-<vigencia>-<entidad>-<fuente>-<producto>, sin el producto en regalias). Guardar deja la pestana como se ve: crea o cambia los
 valores y borra los vacios o en cero. Con una casilla con error no se guarda nada.
 
 Entre las dos pestanas (lo que sigue es por producto: en regalias, sin producto en la financiera,
@@ -32,13 +31,17 @@ las dos pestanas no se cruzan):
 - Espejo: una vigencia nueva de la financiera empieza con los productos de los indicadores que
   tiene la fisica (en cualquier vigencia); se pueden quitar. Al agregar un producto o un
   indicador salen primero (marcados) los que tiene la otra pestana.
-- Aviso de descuadre (no bloquea): productos con valor financiero sin ningun indicador con valor
-  fisico, e indicadores con valor fisico cuyo producto no tiene valor financiero, en ninguna
-  vigencia.
+- Aviso de descuadre (no bloquea): productos con valor financiero sin ningun indicador en el listado
+  del proyecto, e indicadores del listado cuyo producto no tiene valor financiero en ninguna vigencia.
+
+La pagina lleva una huella de lo guardado cuando se abrio. Si al guardar ya no es la misma, otra persona cambio la
+pestana mientras tanto y no se guarda nada: Guardar deja la pestana como se ve y borraria lo que la otra persona
+agrego (revision de codigo, 17/12/2026). Ver huella_de y programacion_admin.pf_guardar.
 
 Los numeros se escriben como en las casillas del CUIPO: sin separador de miles y con punto
 decimal (1500000.50); se leen con siifweb.cargas.decimal.
 """
+import hashlib
 import re
 from decimal import Decimal
 
@@ -142,8 +145,8 @@ def productos_financieros(proyecto):
 
 
 def productos_de_la_fisica(proyecto):
-    """Los productos de los indicadores con valor fisico, en cualquier vigencia."""
-    return set(proyecto.programacion_fisica.values_list("indicador__producto_id", flat=True))
+    """Los productos de los indicadores del listado del proyecto."""
+    return set(proyecto.indicadores_programados.values_list("indicador__producto_id", flat=True))
 
 
 def marcadas(proyecto, tipo):
@@ -164,36 +167,42 @@ def _bloque_nuevo(proyecto, fisica):
     return bloque
 
 
-def estado_guardado(proyecto, fisica=False):
+def estado_guardado(proyecto):
     """Lo que se ve al abrir: lo guardado en la pestana, con sus propias vigencias. Sin nada,
     ninguna vigencia: el usuario agrega la que necesita (28/11/2026)."""
     estado = {}
-    if fisica:
-        for v, i in proyecto.programacion_fisica.values_list("vigencia", "indicador_id"):
-            bloque = estado.setdefault(v, _bloque_vacio(True))
-            if i not in bloque["indicadores"]:
-                bloque["indicadores"].append(i)
-    else:
-        campos = ("vigencia", "entidad_aportante_id", "fuente_id") + (("producto_id",) if con_producto(proyecto) else ())
-        for v, e, f, *p in proyecto.programacion_financiera.values_list(*campos):
-            e = e or SIN_ENTIDAD
-            bloque = estado.setdefault(v, _bloque_vacio(False))
-            if e not in bloque["entidades"]:
-                bloque["entidades"].append(e)
-            fuentes = bloque["fuentes"].setdefault(e, [])
-            if f not in fuentes:
-                fuentes.append(f)
-            if p and p[0] not in bloque["productos"]:
-                bloque["productos"].append(p[0])
+    campos = ("vigencia", "entidad_aportante_id", "fuente_id") + (("producto_id",) if con_producto(proyecto) else ())
+    for v, e, f, *p in proyecto.programacion_financiera.values_list(*campos):
+        e = e or SIN_ENTIDAD
+        bloque = estado.setdefault(v, _bloque_vacio(False))
+        if e not in bloque["entidades"]:
+            bloque["entidades"].append(e)
+        fuentes = bloque["fuentes"].setdefault(e, [])
+        if f not in fuentes:
+            fuentes.append(f)
+        if p and p[0] not in bloque["productos"]:
+            bloque["productos"].append(p[0])
     return estado
 
 
-def estado_de(datos, fisica=False):
+def huella_de(filas):
+    """Una huella corta de lo guardado, para saber si cambio. Sobre el contenido y no sobre la fecha de
+    actualizacion: si alguien cambia algo y lo devuelve, no hay nada que perder. Los numeros, sin ceros de mas."""
+    def texto(x):
+        return format(x.normalize(), "f") if isinstance(x, Decimal) else str(x)
+    contenido = "\n".join(sorted("|".join(texto(x) for x in fila) for fila in filas))
+    return hashlib.sha256(contenido.encode()).hexdigest()[:20]
+
+
+def huella(proyecto):
+    """La de la financiera guardada."""
+    clave = _clave_financiera(con_producto(proyecto))
+    return huella_de((*clave(r), r.valor) for r in proyecto.programacion_financiera.all())
+
+
+def estado_de(datos):
     """Lo que se ve, leido del formulario (campos ocultos)."""
-    validas = set(vigencias_validas())
-    vigencias = ids_de(datos.getlist("vigencias"), validas)
-    if fisica:
-        return {v: {"indicadores": ids_de(datos.getlist(f"indicadores-{v}"))} for v in vigencias}
+    vigencias = ids_de(datos.getlist("vigencias"), set(vigencias_validas()))
     estado = {}
     for v in vigencias:
         entidades = ids_de(datos.getlist(f"entidades-{v}"))
@@ -279,7 +288,7 @@ def descuadres(proyecto):
     if not con_producto(proyecto):
         return {}
     financieros = productos_financieros(proyecto)
-    fisicas = set(proyecto.programacion_fisica.values_list("indicador_id", "indicador__producto_id"))
+    fisicas = set(proyecto.indicadores_programados.values_list("indicador_id", "indicador__producto_id"))
     con_fisica = {p for _, p in fisicas}
     sin_fisica = sorted(ProductoCatalogo.objects.filter(pk__in=financieros - con_fisica).values_list("codigo", flat=True))
     sin_financiera = sorted(IndicadorCatalogo.objects.filter(pk__in={i for i, p in fisicas if p not in financieros})
@@ -440,57 +449,6 @@ def guardar(proyecto, estado, digitados):
     with transaction.atomic():
         cuentas = _sincronizar(list(proyecto.programacion_financiera.all()), valores, _clave_financiera(por_producto),
                                crear)
-    return {}, mensaje_de_guardado(*cuentas)
-
-
-# ---------------------------------------------------------------------------
-# La pestana fisica
-# ---------------------------------------------------------------------------
-
-def matriz_fisica(proyecto, estado=None, digitados=None, errores=None):
-    """Un bloque por vigencia con una fila por indicador, su unidad y su valor."""
-    estado = estado_guardado(proyecto, fisica=True) if estado is None else estado
-    guardados = {(r.vigencia, r.indicador_id): r.valor for r in proyecto.programacion_fisica.all()}
-    todos = {i.pk: i for i in IndicadorCatalogo.objects.filter(
-        pk__in={x for b in estado.values() for x in b["indicadores"]}).select_related("producto", "unidad_medida")}
-    financieros = productos_financieros(proyecto)
-    digitados, errores = digitados or {}, errores or {}
-    bloques, visibles = [], set()
-    for v in sorted(estado):
-        filas = []
-        for i in sorted((todos[x] for x in estado[v]["indicadores"] if x in todos), key=lambda i: i.codigo):
-            clave = (v, i.pk)
-            visibles.add(clave)
-            guardado = guardados.get(clave)
-            texto = digitados[clave] if clave in digitados else en_casilla(guardado)
-            leido = leer_o_none(texto)
-            filas.append({"indicador": i, "texto": texto, "nombre": f"v-{v}-{i.pk}", "con": bool(leido),
-                          "cambio": leido is None or leido != (guardado or CERO), "error": errores.get(clave, ""),
-                          "del_producto": i.producto_id in financieros})
-        bloques.append({"vigencia": v, "filas": filas, "indicadores": [f["indicador"].pk for f in filas]})
-    comun = _comun(bloques, guardados, visibles, errores, proyecto)
-    return {**comun, "pendiente": bool(comun["por_borrar"]) or any(f["cambio"] for b in bloques for f in b["filas"])}
-
-
-def guardar_fisica(proyecto, estado, digitados):
-    """Deja la programacion fisica como se ve. Devuelve ({casilla: error}, mensaje). Con algun
-    error no cambia nada; vacio o cero borra. La financiera no se toca."""
-    validos = set(IndicadorCatalogo.objects.filter(pk__in={x for b in estado.values() for x in b["indicadores"]})
-                  .values_list("pk", flat=True))
-    valores, errores = {}, {}
-    for v, bloque in estado.items():
-        for i in bloque["indicadores"]:
-            if i in validos:
-                try:
-                    valores[(v, i)] = leer_valor(digitados.get((v, i), ""))
-                except ValueError as e:
-                    errores[(v, i)] = str(e)
-    if errores:
-        return errores, ""
-    with transaction.atomic():
-        cuentas = _sincronizar(list(proyecto.programacion_fisica.all()), valores, lambda r: (r.vigencia, r.indicador_id),
-                               lambda clave, valor: proyecto.programacion_fisica.create(
-                                   vigencia=clave[0], indicador_id=clave[1], valor=valor))
     return {}, mensaje_de_guardado(*cuentas)
 
 

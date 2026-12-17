@@ -12,9 +12,10 @@ salir con cambios pide confirmar. Lo usan las mismas pantallas que _programacion
     var aviso = document.getElementById("pf-pendiente");
     if (aviso) { aviso.hidden = false; }
   });
-  // Salir de la pagina con cambios sin guardar pide confirmar
+  // Salir de la pagina con cambios sin guardar pide confirmar. Tambien despues de un Guardar con errores, que oculta
+  // el aviso pero deja lo digitado sin guardar (data-pendiente; revision de codigo, 17/12/2026)
   window.addEventListener("beforeunload", function (e) {
     var aviso = document.getElementById("pf-pendiente");
-    if (aviso && !aviso.hidden) { e.preventDefault(); e.returnValue = ""; }
+    if (aviso && (!aviso.hidden || aviso.hasAttribute("data-pendiente"))) { e.preventDefault(); e.returnValue = ""; }
   });
 </script>

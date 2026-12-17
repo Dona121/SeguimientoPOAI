@@ -1,11 +1,11 @@
 {% comment %}
-El avance acumulado de cada indicador del listado del proyecto, de regalias/seguimiento_fisico.html. Desde el
+El avance acumulado de cada indicador del listado del proyecto, de siifweb/seguimiento_fisico.html. Desde el
 7/12/2026 (pedido del usuario) estan todos, cada uno con la meta de cada vigencia en que esta programado, y el
 avance se escribe en el que se reporta; antes habia un bloque por vigencia programada y se veia el de la
 elegida. Una linea separa cada indicador. Ninguna casilla es obligatoria: el indicador que no se reporta queda
 vacio. El aviso de meta (un avance sin meta en la vigencia programada, o uno guardado que quedo sin meta) va en
 negro y en negrilla, con la casilla de borde negro; los demas errores, en rojo. Recibe form
-(regalias.seguimiento.SeguimientoForm).
+(siifweb.seguimiento_fisico.SeguimientoForm).
 {% endcomment %}
 {% for fila in form.indicadores %}
 <div class="indicador">

@@ -1,17 +1,17 @@
 {% extends "admin/base_site.html" %}
 {% comment %}
-Seguimiento fisico de un proyecto de regalias (1/12/2026): arriba el formulario para agregar un
+Seguimiento fisico de un proyecto, de regalias (1/12/2026) o de SIIFWEB (17/12/2026): arriba el formulario para agregar un
 seguimiento (vigencia y mes del reporte, vigencia programada), con el avance de cada indicador del listado
 del proyecto (todos, con sus metas por vigencia, desde el 7/12/2026) y las evidencias; abajo los seguimientos,
 del mas reciente al mas antiguo, con
 el avance de cada indicador en la fila; cada uno
 abre una ventana con sus evidencias, para cargar mas, cambiar los avances o borrar: solo su autor y dentro del plazo de
 modificacion, como las observaciones. Vista en
-regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_proyecto.html.
+siifweb/seguimiento_fisico.py (SeguimientoFisicoMixin); estilos como los de contratos_proyecto.html.
 {% endcomment %}
 {% load admin_urls %}
 
-{% block title %}Seguimiento físico {{ proyecto.bpin }} | POAI{% endblock %}
+{% block title %}Seguimiento físico {{ proyecto.bpin|default:"" }} | POAI{% endblock %}
 
 {% block breadcrumbs %}
 <div class="px-4">
@@ -21,7 +21,7 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
       <li class="mx-2">/</li>
       <li><a href="{% url opts|admin_urlname:'changelist' %}" class="font-medium text-primary-600">{{ opts.verbose_name_plural|capfirst }}</a></li>
       <li class="mx-2">/</li>
-      <li><a href="{% url opts|admin_urlname:'change' proyecto.pk %}" class="font-medium text-primary-600">{{ proyecto.bpin }}</a></li>
+      <li><a href="{% url opts|admin_urlname:'change' proyecto.pk %}" class="font-medium text-primary-600">{{ proyecto.bpin|default:proyecto.pk }}</a></li>
       <li class="mx-2">/</li>
       <li>Seguimiento físico</li>
     </ul>
@@ -152,7 +152,7 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
 <div class="sf">
   <section class="caja">
     <div class="cabecera">
-      <h2>{{ proyecto.bpin }} - {{ proyecto.nombre }}</h2>
+      <h2>{{ proyecto.bpin|default:"Sin BPIN" }} - {{ proyecto.nombre|default:"(sin nombre)" }}</h2>
       <div class="botones">
         {% if nuevo %}
         <button type="button" class="boton" onclick="var n = document.getElementById('sf-nuevo'); n.hidden = !n.hidden; if (!n.hidden) n.querySelector('select').focus();">
@@ -171,19 +171,19 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
       <div class="grupo">
         <h3>Seguimiento</h3>
         <div class="rejilla">
-          {% include "regalias/_campo_seguimiento.html" with campo=nuevo.vigencia %}
-          {% include "regalias/_campo_seguimiento.html" with campo=nuevo.mes %}
-          {% include "regalias/_campo_seguimiento.html" with campo=nuevo.vigencia_programada %}
+          {% include "siifweb/_campo_seguimiento.html" with campo=nuevo.vigencia %}
+          {% include "siifweb/_campo_seguimiento.html" with campo=nuevo.mes %}
+          {% include "siifweb/_campo_seguimiento.html" with campo=nuevo.vigencia_programada %}
         </div>
       </div>
       <div class="grupo">
         <h3>Avance acumulado de cada indicador</h3>
-        {% include "regalias/_avances_por_indicador.html" with form=nuevo %}
+        {% include "siifweb/_avances_por_indicador.html" with form=nuevo %}
       </div>
       {% if nuevas %}
       <div class="grupo">
         <h3>Evidencias</h3>
-        {% include "regalias/_evidencias_formset.html" with formset=nuevas %}
+        {% include "siifweb/_evidencias_formset.html" with formset=nuevas %}
       </div>
       {% endif %}
       <div class="acciones">
@@ -259,7 +259,7 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
             <form method="post" enctype="multipart/form-data" novalidate>{% csrf_token %}
               <input type="hidden" name="accion" value="evidencias"><input type="hidden" name="id" value="{{ s.pk }}">
               <h3>Cargar evidencias</h3>
-              {% include "regalias/_evidencias_formset.html" with formset=s.formset %}
+              {% include "siifweb/_evidencias_formset.html" with formset=s.formset %}
               <div class="acciones"><button class="boton" type="submit">Cargar</button></div>
             </form>
           </section>
@@ -271,11 +271,11 @@ regalias/seguimiento.py (SeguimientoFisicoMixin); estilos como los de contratos_
               <h3>Cambiar el seguimiento</h3>
               {% if s.form.non_field_errors %}<div class="error">{{ s.form.non_field_errors|join:" " }}</div>{% endif %}
               <div class="rejilla">
-                {% include "regalias/_campo_seguimiento.html" with campo=s.form.vigencia %}
-                {% include "regalias/_campo_seguimiento.html" with campo=s.form.mes %}
-                {% include "regalias/_campo_seguimiento.html" with campo=s.form.vigencia_programada %}
+                {% include "siifweb/_campo_seguimiento.html" with campo=s.form.vigencia %}
+                {% include "siifweb/_campo_seguimiento.html" with campo=s.form.mes %}
+                {% include "siifweb/_campo_seguimiento.html" with campo=s.form.vigencia_programada %}
               </div>
-              <div style="margin-top:1rem">{% include "regalias/_avances_por_indicador.html" with form=s.form %}</div>
+              <div style="margin-top:1rem">{% include "siifweb/_avances_por_indicador.html" with form=s.form %}</div>
               <div class="acciones"><button class="boton" type="submit">Guardar</button></div>
             </form>
           </section>

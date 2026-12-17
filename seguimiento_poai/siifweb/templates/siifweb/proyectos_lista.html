@@ -11,6 +11,7 @@ siifweb.lista_propia.ListaDeProyectosSiifweb.datos_de_la_lista.
   <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Valores" enlace=orden.valores %}</th>
   <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Fechas" enlace=orden.fechas %}</th>
   {% if ver_indicadores %}<th>Indicadores y programación</th>{% endif %}
+  {% if ver_seguimiento %}<th>Último avance reportado</th>{% endif %}
   <th>Ficha PIIP</th>
 {% endblock %}
 
@@ -22,6 +23,12 @@ siifweb.lista_propia.ListaDeProyectosSiifweb.datos_de_la_lista.
         <span class="material-symbols-outlined">folder_open</span>
         {% if p.n_contratos %}{{ p.n_contratos }} contrato{{ p.n_contratos|pluralize }}{% else %}Sin contratos{% endif %}
       </a>
+      {% if p.url_seguimiento %}
+        <a href="{{ p.url_seguimiento }}" class="carpeta" title="Seguimiento físico{% if p.ultimo_seguimiento %}: último reporte {{ p.ultimo_seguimiento.periodo }}{% else %}: sin reportes{% endif %}"
+           aria-label="Seguimiento físico">
+          <span class="material-symbols-outlined">add</span>
+        </a>
+      {% endif %}
     </div>
     <a href="{{ p.url }}" class="nombre" title="{{ p.nombre|default:'' }}">{{ p.nombre|default:"" }}</a>
     {% if p.dependencia_responsable %}<div class="gris">{{ p.dependencia_responsable }}</div>{% endif %}
@@ -48,7 +55,11 @@ siifweb.lista_propia.ListaDeProyectosSiifweb.datos_de_la_lista.
   </td>
   <td>{% include "siifweb/lista/_fechas.html" with fechas=p.fechas %}</td>
   {% if ver_indicadores %}
-    <td class="programacion">{% include "siifweb/lista/_programacion.html" with programacion=p.programacion %}</td>
+    <td class="programacion">{% include "siifweb/lista/_programacion.html" with programacion=p.programacion sin_vigencias="Sin vigencias programadas" %}</td>
+  {% endif %}
+  {% if ver_seguimiento %}
+    {# Por indicador, el ultimo valor reportado en cada vigencia del reporte (siifweb.seguimiento_fisico.ultimo_avance_por_vigencia) #}
+    <td class="programacion">{% include "siifweb/lista/_programacion.html" with programacion=p.ultimo_avance %}</td>
   {% endif %}
   <td class="programacion">{% include "siifweb/lista/_programacion.html" with programacion=p.ficha_piip %}</td>
 {% endblock %}

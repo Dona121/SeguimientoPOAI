@@ -54,3 +54,10 @@ Cambian una regla del negocio o estan fuera del modulo, y por eso no se tocaron.
 7. Un rubro se puede homologar a un concepto de nivel "S", que solo agrupa, y el plano sale sin avisar.
 8. Fuera del modulo: en SIIFWEB - Fuentes, "Homologado" no mira si la fuente CUIPO esta activa; el buscador de "Recurso
    SIIFWEB" no tiene orden; y subir un archivo con el almacenamiento caido da error 500 en todas las cargas.
+
+## Programacion fisica de SIIFWEB (17 de diciembre de 2026)
+
+- Actualizar en Supabase la vista `reportes.seguimiento_proyectos` (`sql/vista_seguimiento_proyectos.sql`).
+- Despues de eso, quitar con una migracion las columnas `proyecto_id` e `indicador_id` de
+  `siifweb_programacionfisica`, que en Postgres quedaron sin uso (`siifweb.0044`).
+- Decidir que roles ven y diligencian la programacion y el seguimiento fisico de SIIFWEB.

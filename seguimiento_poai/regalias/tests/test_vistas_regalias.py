@@ -15,7 +15,8 @@ from django.conf import settings
 from django.test import SimpleTestCase
 
 from regalias import excel, reporte_indicadores, reporte_seguimiento
-from regalias.models import ClasificacionRegalias, EstadoProyectoRegalias, Mes
+from regalias.models import ClasificacionRegalias, EstadoProyectoRegalias
+from siifweb.models import Mes
 
 CARPETA = Path(settings.BASE_DIR).parent / "sql"
 # Con el nombre de la matriz pasa de 63 bytes y Postgres lo corta

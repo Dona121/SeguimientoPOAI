@@ -820,8 +820,10 @@ catalogo PIIP (antes por meta del plan) y es la misma pantalla de regalias: logi
     entidad aportante".
   - Lo programado antes de que existiera la entidad sale como "Sin entidad aportante", con el
     boton "Asignar entidad". Mientras tenga valor, la pestana no se guarda.
-- **Fisica**: un bloque por vigencia con sus indicadores del catalogo PIIP y un valor por
-  indicador, con su producto y su unidad de medida; sin totales (cada indicador tiene su unidad).
+- **Fisica** (desde el 17/12/2026 como en regalias; logica en `siifweb/programacion_fisica.py`): primero
+  los indicadores del proyecto, con su meta total, si acumulan, si el proyecto se formulo con ellos y sus
+  metas PDD; despues un bloque por vigencia con el valor de cada indicador. El cero se guarda. El boton
+  **Verificar** dice si las vigencias cuadran con la meta total, sin guardar.
 - Se agregan vigencias, entidades, fuentes, productos e indicadores con una ventana de busqueda
   (50 por pagina, Anterior / Siguiente) y se quitan con la x, solo de su vigencia. Productos e
   indicadores: todo el catalogo, con las versiones del catalogo MGA en que estan; primero los de
@@ -840,6 +842,14 @@ catalogo PIIP (antes por meta del plan) y es la misma pantalla de regalias: logi
 - Permisos: cada pestana se ve con el permiso de ver de su modelo y se edita con agregar,
   cambiar y borrar. Las listas `/admin/siifweb/programacionfinanciera/` y
   `/admin/siifweb/programacionfisica/` no estan en el menu.
+
+### Seguimiento fisico
+
+Boton **Seguimiento físico** del detalle, o el icono + de la lista (`<id>/seguimiento-fisico/`). Un reporte por
+vigencia y mes, sobre una vigencia programada, con el avance acumulado de uno o varios indicadores y sus
+evidencias. Solo su autor lo modifica, durante los dias de su plazo de modificacion (5); el administrador,
+siempre. Un indicador con avances no se quita de la programacion. La misma pantalla de regalias:
+`siifweb/seguimiento_fisico.py`. Los permisos no estan en ningun rol: los asigna el equipo.
 
 ### Observaciones del proyecto
 

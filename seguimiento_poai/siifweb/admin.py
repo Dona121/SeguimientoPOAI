@@ -32,6 +32,7 @@ from .comun import (DobleListaSinAyuda, SoloLectura, TituloConIdentificador, Var
 from .lista_propia import ListaDeMetas, ListaDeProgramacion, ListaDeProyectosSiifweb
 from .matriz_metas import MatrizDeMetas
 from .programacion_admin import ProgramacionDelProyectoMixin
+from .seguimiento_fisico import SeguimientoFisicoMixin
 from .models import (BpinProceso, CargaReporte, Cdp, CdpImputacion, CentroCosto, Clasificacion,
                      Compromiso, CompromisoImputacion, Contrato, ContratoActa, ContratoImputacion,
                      ContratoSecop, DependenciaResponsable, Fuente, Obligacion, ObligacionImputacion,
@@ -44,7 +45,7 @@ from .models import (MESES, Municipio, ObservacionProyecto, PeriodoReporte, Prog
 from .models import ClasificacionFuenteSiifweb, DescripcionProductoCatalogo
 from .models import (PASOS, RADICACION, TRAMITES, Departamento, FormulacionProyecto, IndicadorCatalogo, IndicadorProyecto,
                      MedidaTiempo, ObservacionProyectoSiifweb, ProductoCatalogo, ProgramacionFinanciera,
-                     ProgramacionFisica, EntidadAportante)
+                     ProgramacionFisica, ProgramacionIndicador, EntidadAportante, SeguimientoFisico)
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.admin import GroupAdmin as BaseGroupAdmin
 from django.contrib.auth.models import User, Group
@@ -590,8 +591,8 @@ class SoporteSinLimpiar(UnfoldAdminFileFieldWidget):
 
 
 @admin.register(Proyecto)
-class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, DobleListaSinAyuda,
-                    TituloConIdentificador, ModelAdmin):
+class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, SeguimientoFisicoMixin,
+                    DobleListaSinAyuda, TituloConIdentificador, ModelAdmin):
     compressed_fields = False
     list_fullwidth = True
     # La tabla de la lista es propia (siifweb.lista_propia, 28/11/2026): list_display da el orden de
@@ -607,7 +608,7 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Doble
     autocomplete_fields = ("dependencia_responsable",)
     list_filter_sheet = True
     filter_horizontal = ("clasificaciones",)
-    actions_detail = ("ficha_ejecucion", "programacion_financiera", "observaciones")
+    actions_detail = ("ficha_ejecucion", "programacion_financiera", "seguimiento_fisico", "observaciones")
     list_filter_submit = True
     ordering = ListaDeProyectosSiifweb.ORDEN_INICIAL
     readonly_fields = ("programado",)
@@ -1317,6 +1318,20 @@ class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, Doble
         """La programacion del proyecto por vigencia, en dos pestanas: financiera (fuente por
         producto) y fisica (indicador), del catalogo PIIP."""
         return self.pagina_de_programacion(request, object_id)
+
+    # -- Seguimiento fisico (17/12/2026, como en regalias): cada mes, el avance de los indicadores frente a su meta
+    # y las evidencias (siifweb/seguimiento_fisico.py)
+    MODELO_SEGUIMIENTO = SeguimientoFisico
+
+    def has_ver_seguimiento_permission(self, request, object_id=None):
+        return (self.has_view_or_change_permission(request)
+                and super().has_ver_seguimiento_permission(request, object_id))
+
+    @action(description="Seguimiento físico", url_path="seguimiento-fisico", icon="monitoring",
+            permissions=["ver_seguimiento"])
+    def seguimiento_fisico(self, request, object_id):
+        """Un seguimiento por vigencia y mes, con el avance acumulado de cada indicador y sus evidencias."""
+        return self.pagina_de_seguimiento(request, object_id)
 
 
 
@@ -2723,27 +2738,40 @@ class ObservacionProyectoSiifwebAdmin(ModelAdmin):
         return corto(obj.texto, 120)
 
 
-@admin.register(ProgramacionFisica)
-class ProgramacionFisicaAdmin(ModelAdmin):
-    """Todos los valores fisicos programados, por indicador del catalogo PIIP (30/11/2026). Se
-    diligencian en la pestana Fisica de la pantalla de programacion de cada proyecto; aqui se revisan."""
-    compressed_fields = True
-    list_fullwidth = True
-    list_display = ("proyecto_bpin", "vigencia", "indicador_corto", "valor_texto", "fecha_actualizacion")
-    list_filter = (("vigencia", ChoicesDropdownFilter),)
+class ProgramacionDelIndicadorAdmin(SoloLectura):
+    """Para consultar. Se escribe en la pestana Fisica de la programacion de cada proyecto, que guarda juntos el
+    indicador, su meta total y las vigencias: por eso aqui no se agrega, cambia ni borra (17/12/2026)."""
     list_filter_submit = True
-    search_fields = ("proyecto__bpin", "proyecto__nombre", "indicador__codigo", "indicador__nombre")
-    list_select_related = ("proyecto", "indicador")
-    autocomplete_fields = ("proyecto", "indicador")
-    fields = ("proyecto", "vigencia", "indicador", "valor")
 
-    @display(description="Proyecto", ordering="proyecto__bpin")
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    @display(description="Indicador")
+    def indicador_corto(self, obj):
+        return corto(str(obj.indicador), 90)
+
+    @display(description="Proyecto")
     def proyecto_bpin(self, obj):
         return corto(str(obj.proyecto), 90)
 
-    @display(description="Indicador", ordering="indicador__codigo")
-    def indicador_corto(self, obj):
-        return corto(str(obj.indicador), 90)
+
+@admin.register(ProgramacionIndicador)
+class ProgramacionIndicadorAdmin(ProgramacionDelIndicadorAdmin):
+    """Los indicadores de los proyectos, con su meta total, si acumulan y si el proyecto se formulo con ellos."""
+    list_display = ("proyecto_bpin", "indicador_corto", "acumula", "formulado", "meta_total")
+    list_filter = ("acumula", "formulado")
+    search_fields = ("proyecto__bpin", "proyecto__nombre", "indicador__codigo", "indicador__nombre")
+    list_select_related = ("proyecto", "indicador")
+
+
+@admin.register(ProgramacionFisica)
+class ProgramacionFisicaAdmin(ProgramacionDelIndicadorAdmin):
+    """Todos los valores fisicos programados, por indicador del catalogo PIIP (30/11/2026) y vigencia."""
+    list_display = ("proyecto_bpin", "vigencia", "indicador_corto", "valor_texto", "fecha_actualizacion")
+    list_filter = (("vigencia", ChoicesDropdownFilter),)
+    search_fields = ("indicador_programado__proyecto__bpin", "indicador_programado__proyecto__nombre",
+                     "indicador_programado__indicador__codigo", "indicador_programado__indicador__nombre")
+    list_select_related = ("indicador_programado__proyecto", "indicador_programado__indicador")
 
     @display(description="Valor", ordering="valor")
     def valor_texto(self, obj):
