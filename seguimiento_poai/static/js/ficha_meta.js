@@ -1,4 +1,5 @@
-// El JavaScript de la ficha de la meta (siifweb/ficha_meta.html). Hasta el 5/12/2026 iba dentro de la
+// El JavaScript de la ficha de la meta (siifweb/ficha_meta.html) y del modal del proyecto, que tambien usa la matriz
+// de metas (siifweb/metas_matriz.html). Hasta el 5/12/2026 iba dentro de la
 // plantilla (revision de codigo). Se carga al final de la pagina: los elementos ya existen. Los datos de la
 // plantilla (la meta, ?abrir= y ?ver=) llegan en los data-* de #ficha-meta.
 
@@ -20,7 +21,6 @@
   var plantillaSeguimiento = document.getElementById("seguimiento-plantilla");
   var plantillaEditar = document.getElementById("editar-plantilla");
   var plantillaFila = document.getElementById("programar-plantilla");
-  var META_FICHA = document.getElementById("ficha-meta").dataset.meta;
 
   function nodo(etiqueta, clases, texto) {
     var e = document.createElement(etiqueta);
@@ -129,7 +129,7 @@
   function filaEditable(contenedor, p) {
     var fila = plantillaFila.content.firstElementChild.cloneNode(true);
     fila.querySelector('[name="programacion"]').value = p.id || "";
-    fila.querySelector('[name="meta"]').value = String(p.meta || META_FICHA);
+    fila.querySelector('[name="meta"]').value = String(p.meta || actual.dataset.metaId);
     var vigencia = fila.querySelector('[name="vigencia"]');
     if (p.vigencia === null) {
       vigencia.insertBefore(new Option("Sin vigencia", ""), vigencia.firstChild);
@@ -178,16 +178,17 @@
   }
 
   // Guarda y recarga la ficha, porque cambian los totales de las vigencias. Vuelve con la
-  // vigencia desplegada y el proyecto abierto
+  // vigencia desplegada y el proyecto abierto. La matriz atiende "proyecto-guardado" y no recarga
   function guardar(evento) {
     evento.preventDefault();
     var form = evento.target;
+    var enviado = actual;      // mientras se guarda se puede cerrar el modal o abrir otro proyecto
     var avisoEditar = form.querySelector('[role="alert"]');
     var boton = form.querySelector('[type="submit"]');
     boton.disabled = true;
     avisoEditar.className = "text-sm";
     avisoEditar.textContent = "Guardando...";
-    fetch(form.dataset.url || actual.dataset.editarUrl,
+    fetch(form.dataset.url || enviado.dataset.editarUrl,
           {method: "POST", body: new FormData(form), credentials: "same-origin"})
       .then(function (r) { return r.json().then(function (j) { return {ok: r.ok, j: j}; }); })
       .then(function (res) {
@@ -197,8 +198,21 @@
           avisoEditar.textContent = res.j.error || "No se pudo guardar.";
           return;
         }
+        // Las metas que pudieron cambiar: la del modal, las que tenia el proyecto y las del formulario
+        var antes = JSON.parse(enviado.dataset.editar || "{}").programaciones || [];
+        var metas = [enviado.dataset.metaId].concat(antes.map(function (p) { return String(p.meta); }),
+                                                   new FormData(form).getAll("meta"));
+        var suceso = new CustomEvent("proyecto-guardado", {cancelable: true, detail: {
+          proyecto: res.j.proyecto, meta: enviado.dataset.metaId, metas: Array.from(new Set(metas)),
+          // Que hay ahora en el modal: el proyecto que se guardo, otro, o nada
+          enElModal: function () {
+            if (modal.classList.contains("hidden")) { return ""; }
+            var suyo = actual === enviado && (form.isConnected || !cuerpo.querySelector("form"));
+            return suyo ? "suyo" : "otro";
+          }}});
+        if (!document.dispatchEvent(suceso)) { return; }
         var q = new URLSearchParams({ver: res.j.proyecto});
-        if (actual.dataset.vigencia) { q.set("abrir", actual.dataset.vigencia); }
+        if (enviado.dataset.vigencia) { q.set("abrir", enviado.dataset.vigencia); }
         window.location.href = window.location.pathname + "?" + q.toString();
       })
       .catch(function () {
@@ -213,6 +227,8 @@
   function reportar() {
     var form = plantillaSeguimiento.content.firstElementChild.cloneNode(true);
     form.querySelector('[name="proyecto"]').value = actual.dataset.proyecto;
+    form.dataset.url = actual.dataset.seguimientoUrl;
+    form.querySelector("[data-meta-codigo]").textContent = "Meta " + actual.dataset.meta;
     // Solo las vigencias abiertas en las que el proyecto esta programado en la meta
     var reportables = JSON.parse(actual.dataset.reportables || "[]").map(String);
     Array.prototype.slice.call(form.querySelectorAll('[name="vigencia"] option')).forEach(function (o) {
@@ -253,6 +269,12 @@
       })
       .catch(function () { boton.disabled = false; aviso.textContent = "No se pudo guardar."; });
   });
+
+  // El proyecto recien guardado, abierto y con el aviso
+  window.abrirGuardado = function (enlace) {
+    abrir(enlace);
+    cuerpo.prepend(nodo("div", "text-sm font-medium text-primary-700", "Cambios guardados."));
+  };
 
   function cerrar() {
     modal.classList.add("hidden");
@@ -351,8 +373,10 @@
 // La vigencia recien programada llega desplegada (?abrir=2026), y el proyecto recien editado,
 // abierto (?ver=)
 (function () {
-  var abrir = document.getElementById("ficha-meta").dataset.abrir;
-  var ver = document.getElementById("ficha-meta").dataset.ver;
+  var pagina = document.getElementById("ficha-meta");
+  if (!pagina) { return; }
+  var abrir = pagina.dataset.abrir;
+  var ver = pagina.dataset.ver;
   if (abrir) {
     var flecha = document.querySelector('[data-desplegar][data-vigencia="' + abrir + '"]');
     if (flecha) { flecha.click(); flecha.scrollIntoView({block: "center"}); }
@@ -366,11 +390,7 @@
     var suya = fila.previousElementSibling.querySelector("[data-desplegar]");
     if (suya) { suya.click(); }
   }
-  enlace.click();
-  var mensaje = document.createElement("div");
-  mensaje.className = "text-sm font-medium text-primary-700";
-  mensaje.textContent = "Cambios guardados.";
-  document.getElementById("modal-detalle-cuerpo").prepend(mensaje);
+  window.abrirGuardado(enlace);
   // Una recarga despues no vuelve a abrir el modal
   window.history.replaceState(null, "", window.location.pathname + (abrir ? "?abrir=" + abrir : ""));
 })();

@@ -1,4 +1,4 @@
-{# El nombre del proyecto que abre su detalle en el modal de la ficha de la meta. Recibe d, un elemento de "detalle" #}
+{# El nombre del proyecto que abre su detalle en el modal, en la ficha de la meta y en la matriz. Recibe d, un elemento de "detalle" #}
 {% load humanize %}
 <a href="{{ d.url }}" class="text-primary-600" data-detalle
    data-nombre="{{ d.programacion.proyecto.nombre }}"
@@ -9,6 +9,8 @@
    data-observaciones="{{ d.observaciones }}"
    data-metas="{{ d.metas }}"
    data-meta="{{ d.programacion.meta.codigo }}"
+   data-meta-id="{{ d.programacion.meta_id }}"
+   data-seguimiento-url="{{ d.seguimiento_url }}"
    data-ficha-url="{{ d.ficha_url }}"
    data-comprometido="{% if d.total %}{{ d.total.comprometido|floatformat:0|intcomma }}{% endif %}"
    data-obligado="{% if d.total %}{{ d.total.obligado|floatformat:0|intcomma }}{% endif %}"

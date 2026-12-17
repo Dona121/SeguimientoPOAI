@@ -2396,16 +2396,30 @@ de la pantalla Distribuir. Prueba: `EnLaPantallaYElAdmin`.
 ## 113. Metas: la matriz (17 de diciembre)
 
 Otra vista de las metas, en `metaindicador/matriz/` (boton **Ver matriz** de la lista), como la hoja de Excel del
-seguimiento: las metas en una sola pagina, una fila por meta, con el encabezado y el codigo fijos al desplazarse. Es
-solo de consulta y pide el permiso de ver las metas. Modulo `siifweb/matriz_metas.py`. Sin migraciones.
+seguimiento: las metas en una sola pagina, una fila por meta, con el encabezado y el codigo fijos al desplazarse. Pide el
+permiso de ver las metas. Modulo `siifweb/matriz_metas.py`. Sin migraciones.
 
-- **Columnas**: dependencia, unidad, producto con su descripcion y "Medido a traves de", plan de desarrollo, cadena MGA,
-  proyectos, cuatrienio y, de cada vigencia de 2024 a 2027, la meta, lo programado, lo reportado y el avance. Las
-  programaciones sin vigencia van en su columna. Los grupos se prenden y se apagan, y el navegador recuerda cuales.
-- **Filtros en cada columna**, sin la busqueda ni el panel de Unfold: lista en dependencia, unidad, linea y sectores;
-  texto en las demas; condiciones en los numeros (`50`, `>100`, `10-20`, `=` para las vacias). Los titulos ordenan.
+- **Columnas**, en el orden del Plan Indicativo en Excel: codigo, plan de desarrollo, sector y programa MGA, producto,
+  indicador, descripcion del producto, "Medido a traves de", unidad de medida, cuatrienio, dependencia, las metas de 2024
+  a 2027, proyectos y, de cada vigencia, lo reportado y el avance. El indicador hace de nombre de la meta: son el mismo
+  texto en las 436. Lo que programan los proyectos va solo en su detalle (pedido del usuario). Los grupos se prenden y se
+  apagan en el boton **Columnas**, y el navegador recuerda cuales.
+- **Encabezado de las vigencias**: "Meta" sobre los cuatro anos, y cada ano sobre lo reportado y el avance. Al descargar
+  el Excel cada titulo lleva su ano.
+- **Lectura**: el encabezado con los colores del Plan Indicativo en Excel: verdes el codigo y el plan de
+  desarrollo, amarillos la cadena MGA, el producto y lo que sigue hasta la dependencia, azules la meta de cada vigencia
+  y los proyectos, y naranja lo reportado; el codigo del producto y de la cadena MGA en su propio renglon, en gris; en gris tambien la
+  vigencia con meta en cero; la fila en la que se hace clic queda marcada. Junto al total de metas se dice por que
+  columnas se esta filtrando.
+- **Filtros en cada columna**, sin la busqueda ni el panel de Unfold: se escribe un texto, o una condicion en los
+  numeros (`50`, `>100`, `10-20`, `=` para las vacias), y la flecha de la casilla abre la lista de valores para elegir
+  varios, como el filtro de Excel: buscar, seleccionar todo y las vacias. La lista trae los valores de las metas que
+  dejan pasar los demas filtros. Los titulos ordenan.
 - **Detalle de los proyectos** al desplegar la meta: BPIN, proyecto, tipo de banco, municipios, lo programado por
   vigencia y los reportes de cada mes cuando los haya.
+- **Modal del proyecto**: el mismo de la ficha de la meta, al elegir un proyecto del detalle, con editar, agregar
+  seguimiento y observaciones segun los permisos. Al guardar se actualizan las filas de las metas que cambiaron, sin
+  recargar, y se vuelven a aplicar los filtros. Si mientras tanto se abrio otro proyecto, no se toca lo que se escribe en el. Los datos salen de `MetaIndicadorAdmin.datos_del_modal` y `formularios_del_modal`, para las dos pantallas.
 - **Excel** con las columnas y las metas que esten a la vista.
 - Sin avance del cuatrienio: en 32 metas las vigencias suman mas que el cuatrienio.
 

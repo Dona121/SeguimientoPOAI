@@ -3,10 +3,10 @@
   {% if seguimiento %}
   {# El seguimiento de esta meta para el proyecto del modal; solo las vigencias con el reporte abierto #}
   <template id="seguimiento-plantilla">
-    <form class="form-modal flex flex-col" style="gap:1rem" data-url="{{ seguimiento.url }}">
+    <form class="form-modal flex flex-col" style="gap:1rem">
       {% csrf_token %}
       <input type="hidden" name="proyecto" value="">
-      <div class="text-sm text-base-500">Meta {{ meta.codigo }}</div>
+      <div class="text-sm text-base-500" data-meta-codigo></div>
       <div class="campos-programar">
         <div>
           <label class="lbl" for="seguimiento-vigencia">Vigencia</label>

@@ -1985,66 +1985,16 @@ class MetaIndicadorAdmin(MatrizDeMetas, ListaDeMetas, DobleListaSinAyuda, ModelA
             ("Unidad de medida", nombre(indicador.unidad_medida)),
         ]
 
-        programaciones = list(
-            meta.programaciones_de_proyectos
-            .select_related("proyecto", "proyecto__tipo_banco")
-            .prefetch_related(
-                "proyecto__municipios", "proyecto__observaciones",
-                # Todas las metas del proyecto, para el modal: de una vez y no una por fila
-                Prefetch("proyecto__programaciones",
-                         queryset=ProgramacionMeta.objects.select_related("meta")
-                         .order_by(F("vigencia").asc(nulls_last=True), "meta__codigo")))
-            .order_by(F("vigencia").asc(nulls_last=True), "proyecto__nombre"))
-
-        # La ejecucion en SIIFWEB de los proyectos programados: por BPIN y vigencia. Es la
-        # plata del proyecto completo, no la parte de esta meta (SIIFWEB no la separa).
-        bpins = {p.proyecto.bpin for p in programaciones if p.proyecto.bpin}
-        dinero, total_por_bpin = self._ejecucion_por_bpin(bpins)
-        ficha_de = {b: reverse("admin:siifweb_proyecto_ficha_ejecucion", args=(pk,))
-                    for b, pk in Proyecto.objects.filter(bpin__in=bpins).values_list("bpin", "pk")}
+        programaciones = list(meta.programaciones_de_proyectos.select_related("proyecto__tipo_banco")
+                              .order_by(F("vigencia").asc(nulls_last=True), "proyecto__nombre"))
+        datos, dinero, ficha_de = self.datos_del_modal(request, meta, {p.proyecto_id for p in programaciones})
         puede_anotar = request.user.has_perm("siifweb.add_observacionproyecto")
         puede_programar = request.user.has_perm("siifweb.add_programacionmeta")
-        puede_editar = request.user.has_perm("siifweb.change_programacionproyectos")
-        # El seguimiento de cada proyecto en esta meta, del mas reciente al mas viejo
-        seguimientos = {}
-        for x in meta.seguimientos.order_by("-vigencia", "-mes"):
-            seguimientos.setdefault(x.proyecto_id, []).append(
-                {"vigencia": x.vigencia, "mes": x.get_mes_display(), "valor": cifra(x.valor),
-                 "observacion": x.observacion})
-        abiertas = PeriodoReporte.vigencias_abiertas()
-
         detalle = [{
+            **datos[p.proyecto_id],
             "programacion": p,
             "meta": cifra(p.meta_vigencia),
             "siifweb": dinero.get((p.proyecto.bpin, p.vigencia)) if p.proyecto.bpin in ficha_de else None,
-            "total": total_por_bpin.get(p.proyecto.bpin),
-            "ficha_url": ficha_de.get(p.proyecto.bpin, ""),
-            "observacion_url": (reverse("admin:siifweb_programacionproyectos_observacion",
-                                        args=(p.proyecto_id,)) if puede_anotar else ""),
-            "municipios": ", ".join(m.nombre for m in p.proyecto.municipios.all()) or "-",
-            # Una por linea: el modal las separa
-            "observaciones": "\n".join(
-                f"{o.fecha:%Y-%m-%d}: {o.texto}" if o.fecha else o.texto
-                for o in p.proyecto.observaciones.all()),
-            # Meta, vigencia y programacion, separadas por tabulador; una por linea
-            "metas": "\n".join(f"{q.meta.codigo}\t{q.vigencia or 'Sin vigencia'}\t{cifra(q.meta_vigencia)}"
-                                for q in p.proyecto.programaciones.all()),
-            "url": reverse("admin:siifweb_programacionproyectos_change", args=(p.proyecto_id,)),
-            # Lo que llena el formulario de edicion del modal
-            "editar_url": (reverse("admin:siifweb_programacionproyectos_editar_desde_ficha",
-                                   args=(p.proyecto_id,)) if puede_editar else ""),
-            "editar": json.dumps({
-                "bpin": p.proyecto.bpin, "nombre": p.proyecto.nombre,
-                "tipo_banco": p.proyecto.tipo_banco_id,
-                "municipios": [m.pk for m in p.proyecto.municipios.all()],
-                "programaciones": [{"id": q.pk, "meta": q.meta_id, "vigencia": q.vigencia,
-                                    "valor": valor_editable(q.meta_vigencia)}
-                                   for q in p.proyecto.programaciones.all()],
-            }) if puede_editar else "",
-            "seguimientos": json.dumps(seguimientos.get(p.proyecto_id, [])),
-            # Las vigencias abiertas en las que el proyecto esta programado en esta meta
-            "reportables": json.dumps([v for v in abiertas if v in {
-                q.vigencia for q in p.proyecto.programaciones.all() if q.meta_id == meta.pk}]),
         } for p in programaciones]
 
         # Una fila por vigencia: las del plan y las que traigan los proyectos. Cada una
@@ -2078,16 +2028,8 @@ class MetaIndicadorAdmin(MatrizDeMetas, ListaDeMetas, DobleListaSinAyuda, ModelA
             ("Programado por los proyectos", cifra(total_programado) if programaciones else "-"),
             ("Proyectos", len({p.proyecto_id for p in programaciones})),
         ]
-        catalogos = {
-            # Las vigencias del plan (2024-2027), no las del ano: una meta se programa para
-            # el cuatrienio
-            "vigencias": sorted(set(VigenciaMeta.objects.order_by().values_list("vigencia", flat=True)))
-                         or [v for v, _ in listado_vigencias()],
-            "metas": [(m.pk, f"{m.codigo} - {m.indicador_mga.codigo}: {corto(m.indicador_mga.descripcion, 70)}")
-                      for m in MetaIndicador.objects.select_related("indicador_mga").order_by("codigo")],
-            "tipos_banco": TipoBanco.objects.all(),
-            "municipios": Municipio.objects.all(),
-        } if puede_programar or puede_editar else {}
+        formularios = self.formularios_del_modal(request)
+        catalogos = formularios["catalogos"]
         contexto = {
             **self.admin_site.each_context(request),
             "title": f"Ficha de la meta {meta.codigo}",
@@ -2101,8 +2043,8 @@ class MetaIndicadorAdmin(MatrizDeMetas, ListaDeMetas, DobleListaSinAyuda, ModelA
             "nuevo_proyecto": (reverse("admin:siifweb_programacionproyectos_add") + "?" + urlencode(
                 {"meta": meta.pk, "volver": request.path})
                 if request.user.has_perm("siifweb.add_programacionproyectos") else ""),
-            # Las listas de los dos modales: programar y editar
-            "catalogos": catalogos,
+            # Las listas de los dos modales (programar y editar) y los formularios del modal del proyecto
+            **formularios,
             # El modal de programar: crea un proyecto nuevo con sus programaciones, asi que pide
             # los dos permisos (sin "Proyecto existente" desde el 28/11/2026)
             "programar": ({
@@ -2112,23 +2054,90 @@ class MetaIndicadorAdmin(MatrizDeMetas, ListaDeMetas, DobleListaSinAyuda, ModelA
                 "puede_crear": request.user.has_perm("siifweb.add_programacionproyectos"),
                 "puede_anotar": puede_anotar,
             } if puede_programar and request.user.has_perm("siifweb.add_programacionproyectos") else None),
-            # Editar desde el modal del proyecto; las programaciones, con los tres permisos
-            "editar": ({**catalogos, "programaciones": puede_reprogramar(request.user)}
-                       if puede_editar else None),
-            # Reportar seguimiento desde el modal: solo con permiso y con alguna vigencia
-            # abierta en los periodos de reporte
-            "seguimiento": ({
-                "url": reverse("admin:siifweb_metaindicador_seguimiento", args=(meta.pk,)),
-                "vigencias": abiertas,
-                "meses": MESES,
-                "mes_actual": timezone.localdate().month,
-            } if abiertas and request.user.has_perm("siifweb.add_seguimientometa") else None),
             # La vigencia que se acaba de programar llega desplegada, y el proyecto que se
             # acaba de editar, abierto
             "abrir": request.GET.get("abrir", ""),
             "ver": request.GET.get("ver", "") if request.GET.get("ver", "").isdecimal() else "",
         }
         return TemplateResponse(request, "siifweb/ficha_meta.html", contexto)
+
+    def datos_del_modal(self, request, meta, proyectos):
+        """Lo que llena el modal de cada proyecto de la meta (_proyecto_programado.html), en la ficha y en la matriz.
+
+        Devuelve {id del proyecto: datos}, la ejecucion por (BPIN, vigencia) y la ficha de cada BPIN."""
+        proyectos = list(ProgramacionProyectos.objects.filter(pk__in=proyectos).select_related("tipo_banco")
+                         .prefetch_related("municipios", "observaciones", Prefetch(
+                             # Todas las metas del proyecto: de una vez y no una por fila
+                             "programaciones", queryset=ProgramacionMeta.objects.select_related("meta")
+                             .order_by(F("vigencia").asc(nulls_last=True), "meta__codigo"))))
+        # La ejecucion en SIIFWEB de los proyectos programados: por BPIN y vigencia. Es la
+        # plata del proyecto completo, no la parte de esta meta (SIIFWEB no la separa).
+        bpins = {p.bpin for p in proyectos if p.bpin}
+        dinero, total_por_bpin = self._ejecucion_por_bpin(bpins)
+        ficha_de = {b: reverse("admin:siifweb_proyecto_ficha_ejecucion", args=(pk,))
+                    for b, pk in Proyecto.objects.filter(bpin__in=bpins).values_list("bpin", "pk")}
+        puede_anotar = request.user.has_perm("siifweb.add_observacionproyecto")
+        puede_editar = request.user.has_perm("siifweb.change_programacionproyectos")
+        # El seguimiento de cada proyecto en esta meta, del mas reciente al mas viejo
+        seguimientos = {}
+        for x in meta.seguimientos.order_by("-vigencia", "-mes"):
+            seguimientos.setdefault(x.proyecto_id, []).append(
+                {"vigencia": x.vigencia, "mes": x.get_mes_display(), "valor": cifra(x.valor),
+                 "observacion": x.observacion})
+        abiertas = PeriodoReporte.vigencias_abiertas()
+        return {p.pk: {
+            "total": total_por_bpin.get(p.bpin),
+            "ficha_url": ficha_de.get(p.bpin, ""),
+            "observacion_url": (reverse("admin:siifweb_programacionproyectos_observacion", args=(p.pk,))
+                                if puede_anotar else ""),
+            "municipios": ", ".join(m.nombre for m in p.municipios.all()) or "-",
+            # Una por linea: el modal las separa
+            "observaciones": "\n".join(f"{o.fecha:%Y-%m-%d}: {o.texto}" if o.fecha else o.texto
+                                       for o in p.observaciones.all()),
+            # Meta, vigencia y programacion, separadas por tabulador; una por linea
+            "metas": "\n".join(f"{q.meta.codigo}\t{q.vigencia or 'Sin vigencia'}\t{cifra(q.meta_vigencia)}"
+                               for q in p.programaciones.all()),
+            "url": reverse("admin:siifweb_programacionproyectos_change", args=(p.pk,)),
+            # Lo que llena el formulario de edicion del modal
+            "editar_url": (reverse("admin:siifweb_programacionproyectos_editar_desde_ficha", args=(p.pk,))
+                           if puede_editar else ""),
+            "editar": json.dumps({
+                "bpin": p.bpin, "nombre": p.nombre, "tipo_banco": p.tipo_banco_id,
+                "municipios": [m.pk for m in p.municipios.all()],
+                "programaciones": [{"id": q.pk, "meta": q.meta_id, "vigencia": q.vigencia,
+                                    "valor": valor_editable(q.meta_vigencia)} for q in p.programaciones.all()],
+            }) if puede_editar else "",
+            "seguimientos": json.dumps(seguimientos.get(p.pk, [])),
+            "seguimiento_url": reverse("admin:siifweb_metaindicador_seguimiento", args=(meta.pk,)),
+            # Las vigencias abiertas en las que el proyecto esta programado en esta meta
+            "reportables": json.dumps([v for v in abiertas if v in {
+                q.vigencia for q in p.programaciones.all() if q.meta_id == meta.pk}]),
+        } for p in proyectos}, dinero, ficha_de
+
+    @staticmethod
+    def formularios_del_modal(request):
+        """Las listas y los formularios del modal del proyecto, segun los permisos. Son los mismos para todas las metas."""
+        puede_editar = request.user.has_perm("siifweb.change_programacionproyectos")
+        abiertas = PeriodoReporte.vigencias_abiertas()
+        catalogos = {
+            # Las vigencias del plan (2024-2027), no las del ano: una meta se programa para
+            # el cuatrienio
+            "vigencias": sorted(set(VigenciaMeta.objects.order_by().values_list("vigencia", flat=True)))
+                         or [v for v, _ in listado_vigencias()],
+            "metas": [(m.pk, f"{m.codigo} - {m.indicador_mga.codigo}: {corto(m.indicador_mga.descripcion, 70)}")
+                      for m in MetaIndicador.objects.select_related("indicador_mga").order_by("codigo")],
+            "tipos_banco": TipoBanco.objects.all(),
+            "municipios": Municipio.objects.all(),
+        } if puede_editar or request.user.has_perm("siifweb.add_programacionmeta") else {}
+        return {
+            "catalogos": catalogos,
+            # Editar desde el modal del proyecto; las programaciones, con los tres permisos
+            "editar": {**catalogos, "programaciones": puede_reprogramar(request.user)} if puede_editar else None,
+            # Reportar seguimiento desde el modal: solo con permiso y con alguna vigencia
+            # abierta en los periodos de reporte
+            "seguimiento": {"vigencias": abiertas, "meses": MESES, "mes_actual": timezone.localdate().month}
+            if abiertas and request.user.has_perm("siifweb.add_seguimientometa") else None,
+        }
 
     @staticmethod
     def _ejecucion_por_bpin(bpins):

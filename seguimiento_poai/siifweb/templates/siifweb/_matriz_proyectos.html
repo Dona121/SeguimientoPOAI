@@ -3,8 +3,8 @@
   <thead><tr><th>BPIN</th><th>Proyecto</th><th>Tipo de banco</th><th>Municipios</th>{% for a in vigencias %}<th class="num">Programado {{ a }}</th>{% endfor %}{% if sin_vigencia %}<th class="num">Programado sin vigencia</th>{% endif %}{% if con_reportes %}<th class="num">Reportado</th><th>Reportes</th>{% endif %}</tr></thead>
   <tbody>
     {% for p in proyectos %}<tr>
-      <td class="corta">{% if ver %}<a href="{% url 'admin:siifweb_programacionproyectos_change' p.pk %}">{{ p.bpin }}</a>{% else %}{{ p.bpin }}{% endif %}</td>
-      <td class="nombre">{{ p.nombre }}</td>
+      <td class="corta">{{ p.bpin }}</td>
+      <td class="nombre">{% include "siifweb/_proyecto_programado.html" with d=p.modal %}</td>
       <td class="corta">{{ p.tipo_banco }}</td>
       <td class="municipios" title="{{ p.municipios_todos }}">{{ p.municipios }}</td>
       {% for v in p.programado %}<td class="num">{{ v }}</td>{% endfor %}
@@ -14,3 +14,4 @@
     </tr>{% endfor %}
   </tbody>
 </table>
+{% if celdas %}<template><table><tbody><tr>{{ celdas }}</tr></tbody></table></template>{% endif %}

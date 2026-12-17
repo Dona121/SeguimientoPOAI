@@ -1,4 +1,5 @@
 {% extends "admin/base_site.html" %}
+{% load static %}
 {% comment %}
 La matriz de las metas (17/12/2026): una fila por meta, con el encabezado y el codigo fijos al desplazarse.
 La fila crece para que se lea el texto. Sin la busqueda ni los filtros de Unfold, para dejarle el alto a la tabla: los
@@ -8,15 +9,17 @@ Datos en siifweb.matriz_metas.
 
 {% block extrastyle %}
   {{ block.super }}
+  <link rel="stylesheet" href="{% static 'css/ficha_meta.css' %}">{# el modal del proyecto #}
   <style>
-    .mz-marco { overflow:auto; max-height:calc(100vh - 8rem); border:1px solid var(--color-base-200); background:#fff; }
-    .dark .mz-marco { border-color:var(--color-base-800); background:var(--color-base-900); }
+    .mz-marco { overflow:auto; max-height:calc(100vh - 8rem); border:1px solid var(--color-base-400); background:#fff; }
+    .dark .mz-marco { border-color:var(--color-base-600); background:var(--color-base-900); }
     .mz { border-collapse:separate; border-spacing:0; font-size:.8125rem; color:var(--color-base-700); width:max-content; min-width:100%; }
     .dark .mz { color:var(--color-base-200); }
-    .mz th, .mz td { padding:.4rem .6rem; border-bottom:1px solid var(--color-base-200); border-right:1px solid var(--color-base-200);
+    /* Los rellenos de arriba y abajo, en pixeles enteros: con decimales se perdian lineas de la columna fija */
+    .mz th, .mz td { padding:6px .6rem; border-bottom:1px solid var(--color-base-300); border-right:1px solid var(--color-base-300);
                      max-width:17rem; line-height:20px; vertical-align:top; background:#fff; text-align:left; }
-    .dark .mz th, .dark .mz td { border-color:var(--color-base-800); background:var(--color-base-900); }
-    .mz td { padding-top:.55rem; padding-bottom:.55rem; }
+    .dark .mz th, .dark .mz td { border-color:var(--color-base-700); background:var(--color-base-900); }
+    .mz td { padding-top:9px; padding-bottom:9px; }
     /* Hasta seis renglones; lo que pase de ahi se lee dejando el cursor encima */
     .mz .tx { display:-webkit-box; -webkit-line-clamp:6; -webkit-box-orient:vertical; overflow:hidden; white-space:normal; }
     .mz .c-dependencia, .mz .g-plan, .mz .g-mga, .mz .c-producto { width:17rem; min-width:17rem; }
@@ -24,20 +27,61 @@ Datos en siifweb.matriz_metas.
     .mz .c-medido { width:13rem; min-width:13rem; }
     .mz .num, .mz .c-unidad, .mz thead th { white-space:nowrap; }
     .mz thead { position:sticky; top:0; z-index:3; }
-    .mz thead th { background:var(--color-base-100); color:var(--color-base-900);
+    /* Los colores del encabezado del Plan Indicativo en Excel (pedido del usuario): verde el
+       codigo y el plan de desarrollo, azul la meta de cada vigencia y los proyectos, naranja lo reportado, y amarillo lo demas */
+    .mz thead th { background:#ffc000; border-color:rgb(0 0 0 / .2); color:var(--color-base-900);
                    font-weight:600 !important; }
+    /* Encima de los titulos, el comun de las vigencias: "Meta" sobre los años, y cada año sobre lo reportado y el avance */
+    .mz .agrupa th { height:25px; padding:2px .6rem; border-bottom-width:0; }
+
+    .mz .agrupa .comun { text-align:center; width:auto; min-width:0; border-bottom-width:1px; }
     .mz .titulos th { cursor:pointer; user-select:none; border-bottom:0; }
+    .mz .cod, .mz .cero { color:var(--color-base-400); }
+    .mz .cod { font-size:.75rem; }
+    .dark .mz .cod, .dark .mz .cero { color:var(--color-base-500); }
+    /* La fila en la que se hizo clic */
+    .mz .elegida > tr:first-child > td { background:var(--color-base-200); }
+    .dark .mz .elegida > tr:first-child > td { background:var(--color-base-700); border-color:var(--color-base-600); }
     .mz .filtros th { padding-top:0; }
-    .mz .filtros input, .mz .filtros select { width:100%; min-width:3.2rem; height:1.75rem; padding:0 .4rem; font-size:.75rem; font-weight:400;
-                    border:1px solid var(--color-base-300); border-radius:.25rem; background:#fff; color:inherit; }
-    .dark .mz .filtros input, .dark .mz .filtros select { background:var(--color-base-900); border-color:var(--color-base-700); }
-    .mz .filtros .puesto { border-color:var(--color-base-900); }
-    .dark .mz .filtros .puesto { border-color:var(--color-base-100); }
-    .dark .mz thead th { background:var(--color-base-800); color:var(--color-base-100); }
+    .mz .caja { position:relative; min-width:4.4rem; }
+    .mz .filtros input { width:100%; height:1.75rem; padding:0 1.3rem 0 .4rem; font-size:.75rem; font-weight:400; text-overflow:ellipsis;
+                    border:1px solid var(--color-base-300); border-radius:.25rem; background:#fff; color:var(--color-base-900); }
+    .mz .filtros input::placeholder { color:inherit; opacity:1; }      /* ahi va lo que se eligio en la lista */
+    .dark .mz .filtros input { color:var(--color-base-100); background:var(--color-base-900); border-color:var(--color-base-700); }
+    .mz .elegir { position:absolute; top:1px; right:1px; bottom:1px; width:1.2rem; display:flex; align-items:center; justify-content:center;
+                  color:var(--color-base-500); cursor:pointer; }
+    .mz .elegir .material-symbols-outlined { font-size:1rem; line-height:1; }
+    .mz .puesto + .elegir { color:var(--color-base-900); }
+    .dark .mz .puesto + .elegir { color:var(--color-base-100); }
+    /* La lista de valores de una columna, como el filtro de Excel */
+    .mz-lista { position:fixed; z-index:30; width:21rem; max-width:calc(100vw - 1rem); padding:.6rem; font-size:.8125rem; background:#fff; color:var(--color-base-700);
+                border:1px solid var(--color-base-300); border-radius:.375rem; box-shadow:0 4px 12px rgb(0 0 0 / .12); }
+    .dark .mz-lista { background:var(--color-base-900); color:var(--color-base-200); border-color:var(--color-base-700); }
+    .mz-lista [hidden], .mz-lista[hidden] { display:none; }
+    .mz-lista input[type=search] { width:100%; height:1.9rem; padding:0 .5rem; border:1px solid var(--color-base-300); border-radius:.25rem; background:transparent; color:inherit; }
+    .dark .mz-lista input[type=search] { border-color:var(--color-base-700); }
+    .mz-lista label { display:flex; gap:.5rem; align-items:center; padding:.25rem .15rem; cursor:pointer; }
+    .mz-lista label span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .mz-lista .valores { max-height:15rem; overflow-y:auto; margin:.15rem 0 .5rem; padding:.2rem 0; border-top:1px solid var(--color-base-200); border-bottom:1px solid var(--color-base-200); }
+    .dark .mz-lista .valores { border-color:var(--color-base-800); }
+    .mz-lista .pie { display:flex; justify-content:flex-end; gap:.6rem; }
+    .mz-lista .pie button { padding:.25rem .8rem; border:1px solid var(--color-base-300); border-radius:.25rem; cursor:pointer; }
+    .mz-lista .pie .aceptar { border-color:var(--color-base-900); font-weight:600; }
+    .dark .mz-lista .pie .aceptar { border-color:var(--color-base-100); }
+    .mz-lista .pie button:disabled { opacity:.4; cursor:default; }
+    .mz .filtros .puesto { border-color:var(--color-base-900); box-shadow:inset 0 0 0 1px var(--color-base-900); font-weight:600; }
+    .dark .mz .filtros .puesto { border-color:var(--color-base-100); box-shadow:inset 0 0 0 1px var(--color-base-100); }
+    .mz thead :is(.c-codigo, .g-plan) { background:#a9d08e; }
+    .mz thead .g-seguimiento { background:#ed7d31; }
+    .mz thead :is(.c-proyectos, [class*="c-meta_"]) { background:#215f9a; border-color:rgb(255 255 255 / .35); color:#fff; }
+    .dark .mz thead th { background:#7a5c00; border-color:rgb(255 255 255 / .2); color:var(--color-base-100); }
+    .dark .mz thead :is(.c-codigo, .g-plan) { background:#2f5a27; }
+    .dark .mz thead .g-seguimiento { background:#8a4414; }
+    .dark .mz thead :is(.c-proyectos, [class*="c-meta_"]) { background:#1b4a78; }
     .mz .num { text-align:right; font-variant-numeric:tabular-nums; }
     /* Fija, como al inmovilizar paneles: solo el codigo (pedido del usuario) */
     .mz .c-codigo { position:sticky; left:0; z-index:1; width:8rem; min-width:8rem; max-width:8rem; }
-    .mz .c-meta { width:24rem; min-width:24rem; max-width:24rem; }
+    .mz .c-indicador { width:24rem; min-width:24rem; max-width:24rem; }
     .mz td.c-codigo a { color:var(--color-base-900); font-weight:600; }
     .dark .mz td.c-codigo a { color:var(--color-base-100); }
     .mz .abrir { display:inline-block; width:1.1rem; color:var(--color-base-500); cursor:pointer; }
@@ -47,7 +91,7 @@ Datos en siifweb.matriz_metas.
     .mz .marco-detalle { position:sticky; left:0; width:var(--ancho, 100%); overflow-x:auto; padding:.75rem 1rem 1rem; }
     .mz-detalle { border-collapse:collapse; width:100%; font-size:.75rem; background:#fff; border:2px solid var(--color-base-400); }
     .dark .mz-detalle { background:var(--color-base-900); border-color:var(--color-base-500); }
-    .mz .mz-detalle th, .mz .mz-detalle td { background:transparent; border:0; border-bottom:1px solid var(--color-base-300); padding:.4rem .6rem;
+    .mz .mz-detalle th, .mz .mz-detalle td { background:transparent; border:0; border-bottom:1px solid var(--color-base-300); padding:6px .6rem;
                     line-height:18px; max-width:none; color:inherit; }
     .dark .mz .mz-detalle th, .dark .mz .mz-detalle td { background:transparent; border-color:var(--color-base-700); }
     .mz .mz-detalle thead { position:static; }
@@ -56,44 +100,71 @@ Datos en siifweb.matriz_metas.
     .dark .mz .mz-detalle thead th { background:var(--color-base-700); color:var(--color-base-100); border-color:var(--color-base-500); }
     .mz .mz-detalle tbody tr:last-child td { border-bottom:0; }
     .mz-detalle .corta { white-space:nowrap; }
-    .mz-detalle .corta a { text-decoration:underline; }
     .mz-detalle .nombre { min-width:20rem; }
     .mz-detalle .municipios { min-width:10rem; }
     .mz-detalle .reportes { min-width:11rem; }
     {% for clave, nombre, visible in grupos %}.mz.sin-{{ clave }} .g-{{ clave }}{% if not forloop.last %}, {% endif %}{% endfor %} { display:none; }
     .mz-barra { display:flex; flex-wrap:wrap; gap:.5rem 1.1rem; align-items:center; margin-bottom:.6rem; font-size:.8125rem; }
-    .mz-barra label { display:inline-flex; gap:.35rem; align-items:center; }
-    .mz-barra select { border:1px solid var(--color-base-300); border-radius:.375rem; padding:.3rem 1.6rem .3rem .6rem; background-color:transparent; }
+    .mz-columnas { position:relative; }
+    .mz-columnas summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:.35rem; padding:.2rem .5rem .2rem .7rem;
+                           border:1px solid var(--color-base-300); border-radius:.375rem; }
+    .mz-columnas summary::-webkit-details-marker { display:none; }
+    .mz-columnas .opciones { position:absolute; z-index:20; left:0; margin-top:.25rem; padding:.3rem 0; white-space:nowrap; background:#fff;
+                             border:1px solid var(--color-base-300); border-radius:.375rem; }
+    .dark .mz-columnas summary, .dark .mz-columnas .opciones { border-color:var(--color-base-700); }
+    .dark .mz-columnas .opciones { background:var(--color-base-900); }
+    .mz-columnas label { display:flex; gap:.5rem; align-items:center; padding:.35rem .9rem .35rem .7rem; cursor:pointer; }
     .mz-barra .derecha { margin-left:auto; display:flex; gap:1.1rem; }
     .mz-barra a, .mz-barra button { text-decoration:underline; cursor:pointer; }
     .mz [hidden], .mz-barra [hidden] { display:none; }
     @media (max-width:767px) {      /* en el celular, mas angostas */
       .mz .c-codigo { width:6.5rem; min-width:6.5rem; }
-      .mz .c-meta { width:14rem; min-width:14rem; max-width:14rem; }
+      .mz .c-indicador { width:14rem; min-width:14rem; max-width:14rem; }
          }
   </style>
 {% endblock %}
 
 {% block content %}
   <div class="mz-barra">
-    {% for clave, nombre, visible in grupos %}
-      <label><input type="checkbox" class="mz-grupo" value="{{ clave }}"{% if visible %} checked{% endif %}> {{ nombre }}</label>
-    {% endfor %}
-    <span class="derecha"><span id="mz-conteo"></span><button type="button" id="mz-quitar" hidden>Quitar filtros</button><a href="{{ url_lista }}">Ver lista</a><a href="?descargar=xlsx" id="mz-excel">Descargar Excel</a></span>
+    <details class="mz-columnas" id="mz-columnas">
+      <summary>Columnas <span class="material-symbols-outlined leading-none" style="font-size:1.1rem">expand_more</span></summary>
+      <div class="opciones">
+        {% for clave, nombre, visible in grupos %}
+          <label><input type="checkbox" class="mz-grupo" value="{{ clave }}"{% if visible %} checked{% endif %}> {{ nombre }}</label>
+        {% endfor %}
+      </div>
+    </details>
+    <span id="mz-conteo"></span><span id="mz-activos" hidden></span><button type="button" id="mz-quitar" hidden>Quitar filtros</button>
+    <span class="derecha"><a href="{{ url_lista }}">Ver lista</a><a href="?descargar=xlsx" id="mz-excel">Descargar Excel</a></span>
   </div>
   {% if filas %}
   <div class="mz-marco">
     <table class="mz{% for clave, nombre, visible in grupos %}{% if not visible %} sin-{{ clave }}{% endif %}{% endfor %}" id="mz">
       <thead>
-        <tr class="titulos">{% for c in columnas %}<th class="{{ c.clase }}" title="Ordenar por {{ c.titulo|lower }}">{{ c.titulo }}</th>{% endfor %}</tr>
-        <tr class="filtros">{% for c in columnas %}<th class="{{ c.clase }}">{% if c.opciones is not None %}<select data-clave="{{ c.clave }}" aria-label="Filtrar {{ c.titulo|lower }}"><option value="">Todas</option>{% for o in c.opciones %}<option>{{ o }}</option>{% endfor %}</select>{% else %}<input type="text" size="1" data-clave="{{ c.clave }}" autocomplete="off" aria-label="Filtrar {{ c.titulo|lower }}"{% if c.numero %} title="Ejemplos: 50, &gt;100, &lt;=20, 10-20. Con = quedan las vacías"{% endif %}>{% endif %}</th>{% endfor %}</tr>
+        {# Una celda vacia por columna y no un rowspan: los filtros y el orden cuentan las celdas de su fila #}
+        <tr class="agrupa">{% for c in columnas %}{% if c.comun %}<th class="{{ c.clase }} comun" colspan="{{ c.comun.1 }}">{{ c.comun.0 }}</th>{% elif not c.anio %}<th class="{{ c.clase }}"></th>{% endif %}{% endfor %}</tr>
+        <tr class="titulos">{% for c in columnas %}<th class="{{ c.clase }}" data-titulo="{{ c.titulo }}" title="Ordenar por {{ c.titulo|lower }}">{{ c.nombre }}</th>{% endfor %}</tr>
+        <tr class="filtros">{% for c in columnas %}<th class="{{ c.clase }}"><div class="caja"><input type="text" size="1" data-clave="{{ c.clave }}"{% if c.varios %} data-varios="1"{% endif %} autocomplete="off" aria-label="Filtrar {{ c.titulo|lower }}"{% if c.numero %} title="Ejemplos: 50, &gt;100, &lt;=20, 10-20. Con = quedan las vacías"{% endif %}><button type="button" class="elegir" aria-label="Elegir valores de {{ c.titulo|lower }}" title="Elegir valores"><span class="material-symbols-outlined">arrow_drop_down</span></button></div></th>{% endfor %}</tr>
       </thead>
       {% for f in filas %}<tbody data-id="{{ f.id }}"><tr>{{ f.celdas }}</tr></tbody>{% endfor %}
     </table>
   </div>
+  <div class="mz-lista" id="mz-lista" role="dialog" hidden>
+    <input type="search" placeholder="Buscar" autocomplete="off" aria-label="Buscar en los valores">
+    <label class="todos"><input type="checkbox"><span></span></label>
+    <label class="agregar"><input type="checkbox"><span>Agregar a lo ya elegido</span></label>
+    <div class="valores"></div>
+    <div class="pie"><button type="button" class="cancelar">Cancelar</button><button type="button" class="aceptar">Aceptar</button></div>
+  </div>
   {% else %}
     <p>No hay metas registradas.</p>
   {% endif %}
+  {# El mismo modal del proyecto de la ficha de la meta, con sus formularios #}
+  {% include "siifweb/ficha_meta/_modal_detalle.html" %}
+  {% include "siifweb/ficha_meta/_fila_programacion.html" %}
+  {% include "siifweb/ficha_meta/_seguimiento.html" %}
+  {% include "siifweb/ficha_meta/_editar.html" %}
+  <script src="{% static 'js/ficha_meta.js' %}"></script>
   <script>
     document.addEventListener("DOMContentLoaded", function () {
       const tabla = document.getElementById("mz"), excel = document.getElementById("mz-excel");
@@ -101,16 +172,18 @@ Datos en siifweb.matriz_metas.
 
       const filtros = tabla ? [...tabla.querySelectorAll(".filtros [data-clave]")] : [];
       const quitar = document.getElementById("mz-quitar"), conteo = document.getElementById("mz-conteo");
+      const nombres = document.getElementById("mz-activos"), titulos = tabla ? tabla.querySelector(".titulos").cells : [];
       const base = excel.getAttribute("href");
       const guardado = (donde, llave) => { try { return JSON.parse(donde.getItem(llave)); } catch (e) { return null; } };
 
       // Los filtros de las columnas. El valor de la celda es su data-v o, si no tiene, su texto
       const llano = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-      const numero = s => /^-?[\d.]*,?\d*$/.test(s) && /\d/.test(s) ? Number(s.replace(/\./g, "").replace(",", ".")) : NaN;
+      // El punto es de miles solo si separa grupos de tres cifras (1.500); si no, es el decimal, como la coma (11.1)
+      const numero = s => /^-?[1-9]\d{0,2}(\.\d{3})+(,\d*)?$/.test(s) ? Number(s.replace(/\./g, "").replace(",", "."))
+        : /^-?\d*[.,]?\d*$/.test(s) && /\d/.test(s) ? Number(s.replace(",", ".")) : NaN;
       const condicion = campo => {
         const v = campo.value.trim();
         if (!v) return null;
-        if (campo.tagName === "SELECT") return celda => celda.split("\n").includes(v);
         if (!campo.closest("th").classList.contains("num")) return celda => llano(celda).includes(llano(v));
         if (v === "=") return celda => celda === "";
         const rango = v.match(/^([\d.,]+)\s*-\s*([\d.,]+)$/), signo = v.match(/^(>=|<=|>|<|=)?\s*(.+)$/);
@@ -120,23 +193,46 @@ Datos en siifweb.matriz_metas.
         const compara = {">": x => x > a, "<": x => x < a, ">=": x => x >= a, "<=": x => x <= a}[signo[1]] || (x => x === a);
         return celda => celda !== "" && compara(+celda);
       };
+      // Lo elegido en la lista de cada columna: {clave: Set de valores}. Se suma a lo que se escriba en su casilla
+      const elegidos = new Map();
+      const valores = (celda, campo) => {
+        if (campo.closest("th").classList.contains("num")) return [celda.textContent];
+        const v = celda.dataset.v ?? celda.textContent;
+        return campo.dataset.varios ? v.split("\n") : [v];
+      };
+      const prueba = campo => {
+        const escrito = condicion(campo), lista = elegidos.get(campo.dataset.clave);
+        if (!escrito && !lista) return null;
+        return celda => (!escrito || escrito(celda.dataset.v ?? celda.textContent))
+          && (!lista || valores(celda, campo).some(v => lista.has(v)));
+      };
+      const limpiar = campo => { campo.value = ""; elegidos.delete(campo.dataset.clave); };
       const filtrar = () => {
-        const puestos = filtros.map(f => [f.closest("th").cellIndex, condicion(f), f]);
+        const puestos = filtros.map(f => [f.closest("th").cellIndex, prueba(f), f]);
         const activos = puestos.filter(p => p[1]);
-        puestos.forEach(([, c, f]) => f.classList.toggle("puesto", !!c));
+        puestos.forEach(([, c, f]) => {
+          const lista = elegidos.get(f.dataset.clave);
+          f.classList.toggle("puesto", !!c);
+          f.placeholder = !lista ? "" : lista.size === 1 ? [...lista][0] || "(Vacías)"
+            : f.closest("th").classList.contains("num") ? "(" + lista.size + ")" : lista.size + " elegidos";
+        });
         const ids = [];
         if (tabla) for (const cuerpo of tabla.tBodies) {
           const celdas = cuerpo.rows[0].cells;
-          cuerpo.hidden = !activos.every(([i, c]) => c(celdas[i].dataset.v ?? celdas[i].textContent));
+          cuerpo.hidden = !activos.every(([i, c]) => c(celdas[i]));
           if (!cuerpo.hidden) ids.push(cuerpo.dataset.id);
         }
         const total = tabla ? tabla.tBodies.length : 0;
-        quitar.hidden = !filtros.some(f => f.value);
+        quitar.hidden = !elegidos.size && !filtros.some(f => f.value);
+        // Cuales filtran: su columna puede haber quedado fuera de la vista
+        nombres.hidden = !activos.length;
+        nombres.textContent = "Filtrado por: " + activos.map(([i]) => titulos[i].dataset.titulo).join(", ");
         conteo.textContent = (activos.length ? ids.length + " de " : "") + total + (total === 1 ? " meta" : " metas");
         // El Excel, con las columnas y las metas que estan a la vista
         excel.href = base + "&grupos=" + casillas.filter(c => c.checked).map(c => c.value).join(",")
           + (activos.length ? "&metas=" + ids.join(",") : "");
-        sessionStorage.setItem(LLAVE, JSON.stringify(Object.fromEntries(filtros.filter(f => f.value).map(f => [f.dataset.clave, f.value]))));
+        sessionStorage.setItem(LLAVE, JSON.stringify({escrito: Object.fromEntries(filtros.filter(f => f.value).map(f => [f.dataset.clave, f.value])),
+          elegidos: [...elegidos].map(([clave, lista]) => [clave, [...lista]])}));
       };
 
       // Las columnas a la vista, que se recuerdan en este navegador. Una que se apaga pierde su filtro:
@@ -144,21 +240,27 @@ Datos en siifweb.matriz_metas.
       const mostrar = () => {
         casillas.forEach(c => {
           if (tabla) tabla.classList.toggle("sin-" + c.value, !c.checked);
-          if (!c.checked) filtros.forEach(f => { if (f.closest("th").classList.contains("g-" + c.value)) f.value = ""; });
+          if (!c.checked) filtros.forEach(f => { if (f.closest("th").classList.contains("g-" + c.value)) limpiar(f); });
         });
         filtrar();
       };
       const columnas = guardado(localStorage, LLAVE), puestos = guardado(sessionStorage, LLAVE) || {};
       // Por nombre: un grupo nuevo, que la persona no ha prendido ni apagado, entra como viene de la pagina
       casillas.forEach(c => { if (columnas && c.value in columnas) c.checked = columnas[c.value]; });
-      filtros.forEach(f => { f.value = puestos[f.dataset.clave] || ""; });
+      filtros.forEach(f => { f.value = (puestos.escrito || {})[f.dataset.clave] || ""; });
+      (puestos.elegidos || []).forEach(([clave, lista]) => { if (filtros.some(f => f.dataset.clave === clave)) elegidos.set(clave, new Set(lista)); });
       mostrar();
       casillas.forEach(c => c.addEventListener("change", () => {
         localStorage.setItem(LLAVE, JSON.stringify(Object.fromEntries(casillas.map(x => [x.value, x.checked]))));
         mostrar();
       }));
       filtros.forEach(f => f.addEventListener("input", filtrar));
-      quitar.addEventListener("click", () => { filtros.forEach(f => { f.value = ""; }); filtrar(); });
+      quitar.addEventListener("click", () => { filtros.forEach(limpiar); filtrar(); });
+
+      // El desplegable de las columnas se cierra al hacer clic afuera o con Escape
+      const desplegable = document.getElementById("mz-columnas");
+      document.addEventListener("click", e => { if (!desplegable.contains(e.target)) desplegable.open = false; });
+      document.addEventListener("keydown", e => { if (e.key === "Escape") desplegable.open = false; });
 
       // El menu lateral entra plegado, sin cambiar como lo tiene la persona en las demas paginas
       // Unfold lo vuelve a abrir cada vez que cambia el tamaño de la ventana: se pliega despues, salvo que la
@@ -192,9 +294,151 @@ Datos en siifweb.matriz_metas.
         th.setAttribute("aria-sort", sentido > 0 ? "ascending" : "descending");
       });
 
+      // La lista de valores de una columna, como el filtro de Excel: los que hay en las metas que dejan pasar los demas
+      // filtros. Al buscar quedan marcados solo los resultados
+      const panel = document.getElementById("mz-lista"), buscar = panel.querySelector("[type=search]");
+      const todos = panel.querySelector(".todos input"), agregar = panel.querySelector(".agregar input");
+      const caja = panel.querySelector(".valores"), aceptar = panel.querySelector(".aceptar");
+      let boton = null, campo = null, opciones = [];        // opciones: {valor, casilla, renglon, texto}
+      const visibles = () => opciones.filter(o => !o.renglon.hidden);
+      const cerrarLista = () => {
+        if (boton) boton.setAttribute("aria-expanded", "false");
+        panel.hidden = true;
+        boton = null;
+      };
+      const contar = () => {
+        const v = visibles(), marcadas = v.filter(o => o.casilla.checked).length;
+        todos.checked = v.length > 0 && marcadas === v.length;
+        todos.indeterminate = marcadas > 0 && marcadas < v.length;
+        aceptar.disabled = !marcadas;
+      };
+      const alBuscar = () => {
+        const q = llano(buscar.value.trim()), antes = elegidos.get(campo.dataset.clave);
+        opciones.forEach(o => {
+          o.renglon.hidden = !o.texto.includes(q);
+          o.casilla.checked = q ? !o.renglon.hidden : !antes || antes.has(o.valor);
+        });
+        panel.querySelector(".todos span").textContent = q ? "Seleccionar todos los resultados" : "Seleccionar todo";
+        panel.querySelector(".agregar").hidden = !q || !antes;
+        contar();
+      };
+      const abrirLista = nuevo => {
+        boton = nuevo;
+        campo = boton.parentElement.querySelector("input");
+        const columna = campo.closest("th").cellIndex, esNumero = campo.closest("th").classList.contains("num");
+        const otros = filtros.filter(f => f !== campo).map(f => [f.closest("th").cellIndex, prueba(f)]).filter(p => p[1]);
+        const hay = new Map();
+        for (const cuerpo of tabla.tBodies) {
+          const celdas = cuerpo.rows[0].cells;
+          if (otros.every(([i, c]) => c(celdas[i]))) {
+            valores(celdas[columna], campo).forEach(v => hay.set(v, esNumero ? Number(celdas[columna].dataset.v) : v));
+          }
+        }
+        const orden = [...hay].sort(([a, x], [b, y]) => a === "" ? 1 : b === "" ? -1        // las vacias, al final
+          : esNumero ? x - y : a.localeCompare(b, "es", {numeric: true}));
+        opciones = orden.map(([valor]) => {
+          const renglon = document.createElement("label"), casilla = document.createElement("input"), texto = document.createElement("span");
+          casilla.type = "checkbox";
+          texto.textContent = texto.title = valor || "(Vacías)";
+          renglon.append(casilla, texto);
+          return {valor, casilla, renglon, texto: llano(texto.textContent)};
+        });
+        caja.replaceChildren(...opciones.map(o => o.renglon));
+        buscar.value = "";
+        agregar.checked = false;
+        alBuscar();
+        panel.setAttribute("aria-label", boton.getAttribute("aria-label"));
+        panel.hidden = false;
+        boton.setAttribute("aria-expanded", "true");
+        const sitio = boton.parentElement.getBoundingClientRect();
+        panel.style.left = Math.max(8, Math.min(sitio.left, innerWidth - panel.offsetWidth - 8)) + "px";
+        panel.style.top = Math.max(8, Math.min(sitio.bottom + 4, innerHeight - panel.offsetHeight - 8)) + "px";
+        caja.scrollTop = 0;
+        buscar.focus();
+      };
+      const aceptarLista = () => {
+        const clave = campo.dataset.clave, antes = elegidos.get(clave);
+        const marcados = visibles().filter(o => o.casilla.checked).map(o => o.valor);
+        if (!marcados.length) return;
+        if (buscar.value.trim()) {
+          elegidos.set(clave, new Set([...(antes && agregar.checked ? antes : []), ...marcados]));
+        } else if (marcados.length < opciones.length) {
+          // Lo que se habia elegido y hoy no sale por los demas filtros, se conserva
+          const suyos = new Set(opciones.map(o => o.valor));
+          elegidos.set(clave, new Set([...marcados, ...[...(antes || [])].filter(v => !suyos.has(v))]));
+        } else if (antes && !marcados.every(v => antes.has(v))) elegidos.delete(clave);       // todo marcado: sin filtro
+        cerrarLista();
+        filtrar();
+      };
+      buscar.addEventListener("input", alBuscar);
+      todos.addEventListener("change", () => { visibles().forEach(o => { o.casilla.checked = todos.checked; }); contar(); });
+      caja.addEventListener("change", contar);
+      aceptar.addEventListener("click", aceptarLista);
+      panel.querySelector(".cancelar").addEventListener("click", cerrarLista);
+      panel.addEventListener("keydown", e => { if (e.key === "Enter" && !e.target.closest("button")) { e.preventDefault(); aceptarLista(); } });
+      document.addEventListener("keydown", e => { if (e.key === "Escape" && boton) { const b = boton; cerrarLista(); b.focus(); } });
+      document.addEventListener("click", e => {
+        const otro = e.target.closest("#mz .elegir");
+        if (otro && otro !== boton) { cerrarLista(); abrirLista(otro); }
+        else if (otro || !panel.contains(e.target)) cerrarLista();
+      });
+      tabla.parentElement.addEventListener("scroll", cerrarLista);      // va quieta en la pantalla: se separaria de su columna
+      window.addEventListener("resize", cerrarLista);
+
+      // La fila en la que se hace clic queda marcada, para no perderla al desplazarse. Otro clic la desmarca, salvo
+      // en el + o al terminar de seleccionar un texto
+      tabla.addEventListener("click", e => {
+        const fila = e.target.closest("tbody[data-id] > tr"), cuerpo = fila && fila.parentElement;
+        if (!cuerpo || fila !== cuerpo.rows[0]) return;
+        const estaba = cuerpo.classList.contains("elegida");
+        tabla.querySelectorAll(".elegida").forEach(c => c.classList.remove("elegida"));
+        if (!estaba || e.target.closest("a, button") || String(getSelection())) cuerpo.classList.add("elegida");
+      });
+
       // El detalle de los proyectos va del ancho de lo que se ve, no del de toda la matriz
       const marco = tabla.parentElement;
       new ResizeObserver(() => marco.style.setProperty("--ancho", marco.clientWidth + "px")).observe(marco);
+
+      const traer = async url => {
+        const r = await fetch(url);
+        if (!r.ok || r.redirected) throw new Error(r.status);
+        return r.text();
+      };
+
+      // Lo que se guarda en el modal: se actualizan las filas de las metas que cambiaron, sin recargar la matriz
+      document.addEventListener("proyecto-guardado", async e => {
+        e.preventDefault();
+        const {meta, metas, proyecto, enElModal} = e.detail;
+        const suyo = `[data-detalle][data-proyecto="${proyecto}"]`;
+        // Y las que lo tengan desplegado sin estar programado en ellas, porque solo reporto
+        tabla.querySelectorAll(suyo).forEach(a => metas.push(a.closest("tbody[data-id]").dataset.id));
+        try {
+          await Promise.all([...new Set(metas)].map(async id => {
+            const cuerpo = tabla.querySelector(`tbody[data-id="${id}"]`);
+            if (!cuerpo) return;
+            const caja = document.createElement("div");
+            caja.innerHTML = await traer("{% url 'admin:siifweb_metaindicador_matriz' %}" + id + "/proyectos/?fila=1");
+            const plantilla = caja.querySelector(":scope > template"), fila = plantilla.content.querySelector("tr");
+            plantilla.remove();
+            const viejo = cuerpo.querySelector("button.abrir"), nuevo = fila.querySelector("button.abrir");
+            const detalle = cuerpo.rows[1];
+            if (detalle && nuevo) {
+              detalle.querySelector(".marco-detalle").replaceChildren(...caja.childNodes);
+              nuevo.setAttribute("aria-expanded", viejo.getAttribute("aria-expanded"));
+              nuevo.textContent = viejo.textContent;
+            } else if (detalle) detalle.remove();        // se quedo sin proyectos
+            cuerpo.rows[0].replaceWith(fila);
+          }));
+        } catch (error) {      // ya quedo guardado: se ve al recargar, salvo que se perdiera lo que se escribe en otro
+          if (enElModal() !== "otro") location.reload();
+          return;
+        }
+        filtrar();        // con los valores nuevos puede salir de los filtros, o entrar
+        if (enElModal() !== "suyo") return;
+        const enlace = tabla.querySelector(`tbody[data-id="${meta}"] ${suyo}`);
+        if (enlace) abrirGuardado(enlace);
+        else document.querySelector("[data-cerrar-detalle]").click();      // ya no esta en esta meta
+      });
 
       // Los proyectos de una meta: se traen la primera vez
       tabla.addEventListener("click", async e => {
@@ -204,12 +448,11 @@ Datos en siifweb.matriz_metas.
         if (!abierta && cuerpo.rows.length === 1) {
           boton.disabled = true;
           try {
-            const r = await fetch(boton.dataset.url);
-            if (!r.ok || r.redirected) throw new Error(r.status);
+            const detalle = await traer(boton.dataset.url);
             const fila = cuerpo.insertRow();
             fila.className = "de-detalle";
             fila.insertCell().colSpan = cuerpo.rows[0].cells.length;
-            fila.cells[0].innerHTML = '<div class="marco-detalle">' + await r.text() + "</div>";
+            fila.cells[0].innerHTML = '<div class="marco-detalle">' + detalle + "</div>";
           } catch (error) {
             boton.title = "No se pudieron traer los proyectos. Intente de nuevo.";
             boton.textContent = "!";
