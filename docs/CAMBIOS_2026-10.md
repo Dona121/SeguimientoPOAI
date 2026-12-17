@@ -2290,3 +2290,10 @@ Ajuste del mismo dia (decision del usuario): con vigencias elegidas en el filtro
 vigencia con documentos de esas vigencias, como antes; los proyectos sin documentos (la fila sin vigencia) salen solo
 cuando no se filtra por vigencia. Los filtros de BPIN y nombre no cambian eso: sin vigencia, un BPIN sin documentos
 sale en su fila en cero.
+
+## 101. Listas: la barra de navegacion sin el conteo de resultados (16 de diciembre)
+
+Pedido del usuario: en las listas, Unfold agregaba junto a la ruta de navegacion "13 resultados (16 total)" cuando
+habia un filtro activo. En las listas de regalias salia siempre, porque abren sin CERRADO ni DESAPROBADO. Se oculta en
+todas las listas con una regla de `static/css/admin_styles.css`. El numero de filas sigue al pie de la lista. El
+"16 total" era un enlace que abria la lista sin filtros; para eso queda el boton de limpiar del panel de filtros.
