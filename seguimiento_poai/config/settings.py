@@ -132,10 +132,16 @@ SECURE_CSP_REPORT_ONLY = {
 
 ROOT_URLCONF = 'config.urls'
 
+# A donde va quien ingresa directo por /admin/login/. El formulario de unfold no manda el campo "next" como el de
+# Django, y sin esto llegaba a /accounts/profile/, que no existe (16/12/2026)
+LOGIN_REDIRECT_URL = "admin:index"
+
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [],
+        # templates/ reemplaza plantillas de unfold (el menu del usuario en el encabezado y la pagina de salida): va
+        # en DIRS para ganarle sin depender del orden de INSTALLED_APPS
+        'DIRS': [BASE_DIR / 'templates'],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -255,6 +261,9 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'es-co'
 
+# Los textos de unfold que la libreria no trae en español (herramientas/compilar_traducciones.py)
+LOCALE_PATHS = [BASE_DIR / 'locale']
+
 TIME_ZONE = 'America/Bogota'
 
 USE_I18N = True
@@ -322,8 +331,8 @@ def _administra_los_datos(request):
 UNFOLD = {
     "SITE_TITLE": "POAI",
     "SITE_HEADER": "POAI",
-    "SITE_SUBHEADER": "Integración POAI - SIIFWEB",
-    "SITE_URL" : "/",
+    # Sin "Ver el sitio" en el menu del usuario ni "Return to site" al ingresar y salir: llevaban al mismo admin
+    "SITE_URL": None,
     "SHOW_VIEW_ON_SITE": False,
     "SITE_SYMBOL": "account_balance",
     "SHOW_HISTORY": True,

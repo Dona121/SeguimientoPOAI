@@ -2297,3 +2297,54 @@ Pedido del usuario: en las listas, Unfold agregaba junto a la ruta de navegacion
 habia un filtro activo. En las listas de regalias salia siempre, porque abren sin CERRADO ni DESAPROBADO. Se oculta en
 todas las listas con una regla de `static/css/admin_styles.css`. El numero de filas sigue al pie de la lista. El
 "16 total" era un enlace que abria la lista sin filtros; para eso queda el boton de limpiar del panel de filtros.
+
+## 102. El menu del usuario, en el encabezado (16 de diciembre)
+
+Pedido del usuario: el menu del usuario pasa del pie de la barra lateral al encabezado, arriba a la derecha, como un
+icono de persona que lo despliega, con el boton "+" de agregar a su izquierda. Trae el nombre, ver el sitio, cambiar
+contraseña y cerrar sesion (el tema no sale porque `UNFOLD["THEME"]` lo fija en claro); no sale en las ventanas
+emergentes. Unfold 0.101 no tiene un ajuste para moverlo, asi que dos plantillas de
+`seguimiento_poai/templates/unfold/helpers/` **reemplazan a las de unfold**: `navigation_user.html` (vacia) y
+`userlinks.html` (la de unfold mas el menu). La carpeta va en `TEMPLATES["DIRS"]`, para que gane sin depender del orden
+de `INSTALLED_APPS`. **Al actualizar django-unfold hay que compararlas con las de la version nueva.** Se quitaron de
+`admin_styles.css` los estilos de la tarjeta del pie de la barra, que ya no existe. Pruebas: `MenuDelUsuario` en
+`siifweb/tests/test_admin_y_sistema.py`.
+
+## 103. Listas propias: encabezados sin subtitulos (16 de diciembre)
+
+Pedido del usuario: debajo del titulo de cada columna iban los campos para ordenar (en Valores: Total, SGR, Nación,
+Otros y Otras no SUIFP), que repetian lo que ya dice cada fila. Se quitaron en las listas que usan
+`siifweb/lista/base.html`: proyectos de SIIFWEB, metas, programacion de proyectos, las tres de regalias, las dos de
+convocatorias y distribuciones del CUIPO. El titulo de la columna es ahora el enlace para ordenar, por un solo campo
+(`ORDEN_POR_COLUMNA`), y la flecha marca el orden activo:
+- Regalias: BPIN, estado, total, avance fisico y fecha de aprobacion.
+- SIIFWEB: BPIN, programado y primer CDP.
+- Metas: MT, programa, producto y cuatrienio. Programacion: BPIN y numero de metas.
+- Convocatorias: nombre, apertura, monto y numero de proyectos; sus proyectos, nombre y postulacion.
+- CUIPO: BPIN, estado y filas.
+Ya no se ordena por los demas (SGR, horizonte, CDP, obligado, metas de cada vigencia...).
+
+## 104. Barra lateral: sin el subtitulo del logo (16 de diciembre)
+
+Pedido del usuario: junto al logo queda solo "POAI". Se quito `UNFOLD["SITE_SUBHEADER"]` ("Integración POAI - SIIFWEB").
+
+## 105. Ingreso directo por /admin/login/ (16 de diciembre)
+
+Quien abria `/admin/login/` sin venir de otra pagina (un marcador, por ejemplo) llegaba, despues de ingresar, a
+`/admin/accounts/profile/`, que no existe. El formulario de unfold no manda el campo "next" que trae el de Django, y
+Django usaba su destino por omision. Se fijo `LOGIN_REDIRECT_URL = "admin:index"`: llega al inicio. Con una pagina
+pedida (`?next=`) sigue llegando a esa pagina. Pruebas: `DestinoDelIngreso`.
+
+## 106. Ingreso, salida y textos de unfold en español (16 de diciembre)
+
+Pedidos del usuario:
+- **Salida:** "You have been successfully logged out from the administration" pasa a "Ha cerrado la sesión
+  correctamente", y se quita "Gracias por pasar un buen rato con el sitio web hoy.". Lo hace
+  `templates/registration/logged_out.html`, que reemplaza a la de unfold y hay que revisar al actualizarlo, como las del
+  menu (§102).
+- **"Return to site"** (ingreso y salida) y **"Ver el sitio"** (menu del usuario) se quitan con `UNFOLD["SITE_URL"]`
+  vacio: llevaban al mismo admin.
+- **Textos en ingles:** "Welcome back to", "Type to search" y "Filters" pasan a "Bienvenido de nuevo a", "Buscar" y
+  "Filtros". Unfold no los trae en español; se traducen en `locale/es/LC_MESSAGES/django.po`, con los demas textos de
+  las listas, los filtros y los formularios que tenian el mismo problema (52). El `.mo` se compila con
+  `herramientas/compilar_traducciones.py` y va en git: Railway no compila nada.

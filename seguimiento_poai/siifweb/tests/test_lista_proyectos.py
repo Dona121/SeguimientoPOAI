@@ -120,10 +120,10 @@ class LaTabla(TestCase):
     def test_los_bpin_mas_nuevos_primero_y_se_ordena_desde_los_encabezados(self):
         respuesta = self.client.get(LISTA, TODAS)
         self.assertEqual([p.bpin for p in respuesta.context["proyectos"]], ["202500000000002", "202500000000001"])
-        self.assertEqual(respuesta.context["orden"]["proyecto"][0]["sentido"], "desc")
+        self.assertEqual(respuesta.context["orden"]["proyecto"]["sentido"], "desc")
+        programado = respuesta.context["cl"].list_display.index("programado_fmt")
+        self.assertIn(f"{ORDER_VAR}={programado}", respuesta.context["orden"]["valores"]["url"])
         obligado = respuesta.context["cl"].list_display.index("obligado")
-        enlaces = {e["nombre"]: e for e in respuesta.context["orden"]["valores"]}
-        self.assertIn(f"{ORDER_VAR}={obligado}", enlaces["Obligado"]["url"])
         subiendo = self.client.get(LISTA, {**TODAS, ORDER_VAR: f"{obligado}"})
         self.assertEqual([p.bpin for p in subiendo.context["proyectos"]], ["202500000000001", "202500000000002"])
 

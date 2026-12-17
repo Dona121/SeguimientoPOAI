@@ -1,11 +1,6 @@
-{% comment %}Titulo de una columna de las listas propias de proyectos y, debajo, los campos por los que se ordena.{% endcomment %}
-<div>{{ titulo }}</div>
-{% if enlaces %}
-  <div class="ordenar">
-    {% for e in enlaces %}
-      <a href="{{ e.url }}"{% if e.sentido %} class="activo"{% endif %} title="Ordenar por {{ e.nombre|lower }}">
-        {{ e.nombre }}{% if e.sentido == "asc" %}<span class="material-symbols-outlined">arrow_upward</span>{% elif e.sentido == "desc" %}<span class="material-symbols-outlined">arrow_downward</span>{% endif %}
-      </a>
-    {% endfor %}
-  </div>
+{% comment %}Titulo de una columna de las listas propias: al pulsarlo se ordena por el campo de la columna.{% endcomment %}
+{% if enlace %}
+  <a href="{{ enlace.url }}" class="ordenar" title="Ordenar por {{ enlace.nombre|lower }}">{{ titulo }}{% if enlace.sentido == "asc" %}<span class="material-symbols-outlined">arrow_upward</span>{% elif enlace.sentido == "desc" %}<span class="material-symbols-outlined">arrow_downward</span>{% endif %}</a>
+{% else %}
+  {{ titulo }}
 {% endif %}

@@ -748,9 +748,9 @@ en SIIFWEB, y quedan en el historial con origen "programación".
       finalización, horizonte y corte, solo las que tienen fecha, en dos columnas.
     - Indicadores y programación (a quien ve la programación física): "código - nombre" y una
       línea por vigencia, "vigencia - valor unidad".
-    - Arriba, cuántos proyectos hay por estado con lo filtrado. Se ordena desde los encabezados
-      (BPIN, estado, total, SGR, avances, aprobación, horizonte y corte); al entrar, los BPIN más
-      nuevos primero.
+    - Arriba, cuántos proyectos hay por estado con lo filtrado. Se ordena al pulsar el título de la
+      columna (BPIN, estado, total, avance físico y aprobación; desde el 16/12, sin los campos debajo
+      del título); al entrar, los BPIN más nuevos primero.
     - Se quitaron, a pedido del usuario: lo pagado, las barras de avance, la calificación de
       ejecución y las tarjetas de totales.
   - **Al entrar** la lista no trae los CERRADO ni los DESAPROBADO (decisión del 27/11): el filtro

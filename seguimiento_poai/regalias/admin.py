@@ -269,12 +269,11 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
     change_list_template = "regalias/proyectos_lista.html"
     # Por que campos se ordena desde cada columna de la tabla
     ORDEN_POR_COLUMNA = {
-        "proyecto": (("bpin", "BPIN"),),
-        "estado": (("estado", "Estado"),),
-        "valores": (("valor_total", "Total"), ("valor_sgr", "SGR"), ("valor_nacion", "Nación"),
-                    ("valor_otros", "Otros"), ("valor_otras_no_suifp", "Otras no SUIFP")),
-        "avance": (("avance_fisico", "Físico"), ("avance_financiero", "Financiero")),
-        "fechas": (("fecha_aprobacion", "Aprobación"), ("horizonte", "Horizonte"), ("fecha_corte", "Corte")),
+        "proyecto": ("bpin", "BPIN"),
+        "estado": ("estado", "Estado"),
+        "valores": ("valor_total", "Total"),
+        "avance": ("avance_fisico", "Físico"),
+        "fechas": ("fecha_aprobacion", "Aprobación"),
     }
     # El total y los valores por clasificacion de fuente (30/11/2026: todas, para ver que proyectos
     # tienen cuales). El total sale si lo hay; cada clasificacion, solo con valor

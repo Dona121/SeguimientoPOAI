@@ -778,6 +778,24 @@ $1.092.325.482 y la reserva 1 de 2025 constituida exactamente por ese saldo.
 `prueba_admin_unfold.py` verifica que las 22 paginas de listado cargan con unfold y que
 los inlines traen datos.
 
+**El menu del usuario** (ver el sitio, cambiar contraseña, cerrar sesion) va en el encabezado, arriba a la
+derecha, y no al pie de la barra lateral (16/12/2026). Unfold no tiene un ajuste para moverlo: lo
+hacen dos plantillas de `templates/unfold/helpers/` que **reemplazan a las de unfold** del mismo nombre:
+- `navigation_user.html`, vacia: quita el menu de la barra lateral;
+- `userlinks.html`: la de unfold 0.101 mas el icono de persona con el menu.
+
+Ganan porque esa carpeta esta en `TEMPLATES["DIRS"]`. **Al actualizar django-unfold hay que
+compararlas con las de la version nueva**: mientras existan, los cambios que unfold haga en esos dos
+archivos no llegan. `MenuDelUsuario`, en `siifweb/tests/test_admin_y_sistema.py`, avisa si el menu
+deja de salir, vuelve a la barra lateral o queda repetido.
+
+`templates/registration/logged_out.html` tambien reemplaza a la de unfold, con el mismo cuidado al actualizarlo: la
+pagina de salida con su mensaje en español y sin el agradecimiento.
+
+**Los textos de unfold que la libreria no trae en español** ("Type to search", "Filters"...) se traducen en
+`locale/es/LC_MESSAGES/django.po`. Para cambiar uno o agregar otro: editar el `.po`, compilarlo con
+`herramientas/compilar_traducciones.py` y subir los dos archivos (`.po` y `.mo`).
+
 ### Programacion financiera y fisica
 
 Boton **Programacion** del detalle (`<id>/programacion-financiera/`). Dos pestanas sobre la
@@ -1079,6 +1097,9 @@ Se prueba en `convocatorias/tests/test_convocatorias.py`.
 - `siifweb/templates/siifweb/ficha_proyecto.html` — la ficha del proyecto; desde el 5/12/2026 cada
   pestana y la ventana del detalle en `ficha_proyecto/`, y sus estilos y su JavaScript en
   `static/css/ficha_proyecto.css` y `static/js/ficha_proyecto.js`
+- `templates/` — las tres plantillas que reemplazan a las de unfold (el menu del usuario en el encabezado y
+  la pagina de salida); revisarlas al actualizar unfold
+- `locale/` — los textos de unfold en español
 - `static/js/confirmar.js` — la ventana de confirmacion antes de borrar (formularios con
   `data-confirmar`), en todas las paginas
 - `config/reporte_csp.py` — los avisos de la CSP en modo solo reporte (`/csp-reporte/`)

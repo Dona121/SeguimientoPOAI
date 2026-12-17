@@ -18,9 +18,9 @@ NOMBRE_DEL_PERIODO = {"10303": "Primer trimestre", "10606": "Segundo trimestre",
 class ListaDeDistribuciones(ListaPropiaMixin):
     change_list_template = "cuipo/distribuciones_lista.html"
     ORDEN_POR_COLUMNA = {
-        "proyecto": (("bpin", "BPIN"),),
-        "estado": (("estado", "Estado"), ("regla", "Regla")),
-        "registros": (("n_filas", "Filas"), ("n_programados", "Programados")),
+        "proyecto": ("bpin", "BPIN"),
+        "estado": ("estado", "Estado"),
+        "registros": ("n_filas", "Filas"),
     }
 
     def datos_de_la_lista(self, request, cl, distribuciones):

@@ -11,6 +11,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.test import TestCase
 from django.urls import reverse
+from django.utils.html import strip_tags
 from django.utils import timezone
 
 from regalias.admin import IndicadorFilter, MetaPDDFilter
@@ -81,8 +82,15 @@ class LaTabla(TestCase):
         self.assertEqual([corto for corto, *_ in filas[self.via.pk].valores], ["Total", "SGR"])
         self.assertContains(respuesta, '<dt title="Valor otras fuentes no SUIFP">Otras no SUIFP</dt><dd>$ 100</dd>',
                             html=True)
-        self.assertEqual([e["nombre"] for e in respuesta.context["orden"]["valores"]],
-                         ["Total", "SGR", "Nación", "Otros", "Otras no SUIFP"])
+
+    def test_los_encabezados_van_sin_subtitulos(self):
+        """Los campos que iban debajo de cada titulo se quitaron (pedido del usuario, 16/12/2026): el titulo
+        ordena por un campo y el detalle queda en la fila."""
+        html = self.client.get(LISTA).content.decode()
+        tabla = html.split('<table class="lp result-list">', 1)[1].split("</thead>", 1)[0]
+        titulos = [" ".join(strip_tags(th.split("<span", 1)[0]).split()) for th in tabla.split("<th>")[1:]]
+        self.assertEqual(titulos[:5], ["Proyecto", "Estado y contrato", "Valores", "Avance", "Fechas"])
+        self.assertIn('title="Ordenar por total"', tabla)
 
     def test_las_fechas_van_en_dos_columnas_y_solo_las_que_hay(self):
         respuesta = self.client.get(LISTA)
@@ -144,18 +152,17 @@ class LaTabla(TestCase):
         respuesta = self.client.get(LISTA)
         columnas = respuesta.context["cl"].list_display
         total = columnas.index("valor_total")
-        enlaces = {e["nombre"]: e for e in respuesta.context["orden"]["valores"]}
-        self.assertIn(f"{ORDER_VAR}={total}", enlaces["Total"]["url"])
+        self.assertIn(f"{ORDER_VAR}={total}", respuesta.context["orden"]["valores"]["url"])
         # Al entrar, los BPIN mas nuevos primero
-        self.assertEqual(respuesta.context["orden"]["proyecto"][0]["sentido"], "desc")
+        self.assertEqual(respuesta.context["orden"]["proyecto"]["sentido"], "desc")
         self.assertEqual([p.bpin for p in self.client.get(LISTA, {"estado": "todos"}).context["proyectos"]],
                          ["2025000050002", "2025000050001"])
         bajando = self.client.get(LISTA, {ORDER_VAR: f"-{total}", "estado": "todos"})
         self.assertEqual([p.bpin for p in bajando.context["proyectos"]], ["2025000050001", "2025000050002"])
-        self.assertEqual(bajando.context["orden"]["valores"][0]["sentido"], "desc")
+        self.assertEqual(bajando.context["orden"]["valores"]["sentido"], "desc")
         # El BPIN queda de desempate: sin flecha, y su enlace lo vuelve el orden principal
-        self.assertEqual(bajando.context["orden"]["proyecto"][0]["sentido"], "")
-        self.assertIn(f"{ORDER_VAR}=1.-{total}", bajando.context["orden"]["proyecto"][0]["url"])
+        self.assertEqual(bajando.context["orden"]["proyecto"]["sentido"], "")
+        self.assertIn(f"{ORDER_VAR}=1.-{total}", bajando.context["orden"]["proyecto"]["url"])
 
     def test_la_ventana_emergente_usa_la_tabla_de_unfold(self):
         respuesta = self.client.get(LISTA, {"_popup": "1"})

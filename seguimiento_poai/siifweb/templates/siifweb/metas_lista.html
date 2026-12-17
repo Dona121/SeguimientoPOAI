@@ -16,10 +16,10 @@ siifweb/lista/; aqui van las columnas. Datos en siifweb.lista_propia.ListaDeMeta
 {% endblock %}
 
 {% block cabecera %}
-  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Meta" enlaces=orden.meta %}</th>
-  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Plan de desarrollo" enlaces=orden.plan %}</th>
-  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Cadena MGA" enlaces=orden.mga %}</th>
-  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Metas" enlaces=orden.metas %}</th>
+  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Meta" enlace=orden.meta %}</th>
+  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Plan de desarrollo" enlace=orden.plan %}</th>
+  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Cadena MGA" enlace=orden.mga %}</th>
+  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Metas" enlace=orden.metas %}</th>
 {% endblock %}
 
 {% block fila %}

@@ -6,7 +6,7 @@ tabla, que dibuja una plantilla que extiende `siifweb/lista/base.html`, y arriba
 
 Cada admin pone:
 - `change_list_template`: su plantilla, con los bloques `cabecera` y `fila`;
-- `ORDEN_POR_COLUMNA`: por que campos de `list_display` se ordena desde cada columna;
+- `ORDEN_POR_COLUMNA`: {columna: (campo de `list_display`, nombre)}, por el que se ordena al pulsar su titulo;
 - `datos_de_la_lista(request, cl, proyectos)`: lo que cada fila muestra, como atributos de cada
   proyecto, y lo demas que necesite la plantilla;
 - `conteos(filtrados)`, si quiere conteos arriba: [(nombre, cuantos)] de los proyectos que quedan
@@ -54,19 +54,18 @@ class ListaPropiaMixin:
         return []
 
     def orden_por_columna(self, cl):
-        """Los enlaces para ordenar de cada columna, con los de Unfold (los mismos parametros "o")."""
+        """El enlace para ordenar del titulo de cada columna, con los de Unfold (los mismos parametros "o").
+        Uno por columna: los campos que iban debajo del titulo se quitaron (pedido del usuario, 16/12/2026)."""
         encabezados = dict(zip(cl.list_display, result_headers(cl)))
         orden = {"casilla_todas": encabezados.get("action_checkbox", {}).get("text", "")}
-        for columna, campos in self.ORDEN_POR_COLUMNA.items():
-            orden[columna] = []
-            for campo, nombre in campos:
-                e = encabezados.get(campo)
-                if e and e.get("sortable"):
-                    # La flecha, solo en el orden principal: los demas quedan de desempate
-                    principal = e["sorted"] and e.get("sort_priority") == 1
-                    sentido = ("asc" if e["ascending"] else "desc") if principal else ""
-                    orden[columna].append({"nombre": nombre, "sentido": sentido,
-                                           "url": e["url_toggle"] if principal else e["url_primary"]})
+        for columna, (campo, nombre) in self.ORDEN_POR_COLUMNA.items():
+            e = encabezados.get(campo)
+            if e and e.get("sortable"):
+                # La flecha, solo en el orden principal: los demas quedan de desempate
+                principal = e["sorted"] and e.get("sort_priority") == 1
+                sentido = ("asc" if e["ascending"] else "desc") if principal else ""
+                orden[columna] = {"nombre": nombre, "sentido": sentido,
+                                  "url": e["url_toggle"] if principal else e["url_primary"]}
         return orden
 
 
@@ -125,10 +124,9 @@ class ListaDeProyectosSiifweb(ListaPropiaMixin):
     # Los BPIN mas nuevos primero, como en regalias; los proyectos sin BPIN, al final
     ORDEN_INICIAL = (F("bpin").desc(nulls_last=True),)
     ORDEN_POR_COLUMNA = {
-        "proyecto": (("bpin", "BPIN"),),
-        "valores": (("programado_fmt", "Programado"), ("disponibilidad_definitiva", "CDP"),
-                    ("comprometido", "RP"), ("obligado", "Obligado")),
-        "fechas": (("fecha_primer_cdp", "Primer CDP"), ("fecha_primer_rp", "Primer RP")),
+        "proyecto": ("bpin", "BPIN"),
+        "valores": ("programado_fmt", "Programado"),
+        "fechas": ("fecha_primer_cdp", "Primer CDP"),
     }
     FECHAS_DE_LA_LISTA = (
         ("fecha_radicacion", "Radicación", _campo("fecha_radicacion")),
@@ -199,11 +197,10 @@ class ListaDeMetas(ListaPropiaMixin):
     MetaIndicadorAdmin.get_queryset."""
     change_list_template = "siifweb/metas_lista.html"
     ORDEN_POR_COLUMNA = {
-        "meta": (("codigo", "MT"),),
-        "plan": (("programa_pdd", "Programa"),),
-        "mga": (("producto", "Producto"), ("indicador", "Indicador")),
-        "metas": (("meta_del_cuatrienio", "Cuatrienio"), ("meta_2024", "2024"), ("meta_2025", "2025"),
-                  ("meta_2026", "2026"), ("meta_2027", "2027")),
+        "meta": ("codigo", "MT"),
+        "plan": ("programa_pdd", "Programa"),
+        "mga": ("producto", "Producto"),
+        "metas": ("meta_del_cuatrienio", "Cuatrienio"),
     }
 
     def datos_de_la_lista(self, request, cl, metas):
@@ -247,8 +244,8 @@ class ListaDeProgramacion(ListaPropiaMixin):
     alla), vigencias y seguimiento, y las metas que programa con su valor por vigencia."""
     change_list_template = "siifweb/programacion_lista.html"
     ORDEN_POR_COLUMNA = {
-        "proyecto": (("bpin", "BPIN"), ("nombre_corto", "Nombre"), ("tipo_banco", "Tipo de banco")),
-        "metas": (("n_metas", "Metas"),),
+        "proyecto": ("bpin", "BPIN"),
+        "metas": ("n_metas", "Metas"),
     }
 
     def datos_de_la_lista(self, request, cl, proyectos):

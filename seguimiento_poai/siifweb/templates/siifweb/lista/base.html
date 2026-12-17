@@ -65,12 +65,8 @@ ventanas emergentes usan la tabla de Unfold.
     .lp .programacion .texto { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; line-height:1.45; }
     .lp .programacion .valores-vigencia { margin-top:.15rem; font-size:.75rem; line-height:1.5; color:var(--color-base-500);
                                           font-variant-numeric:tabular-nums; }
-    .lp .ordenar { display:flex; flex-wrap:wrap; gap:.15rem .6rem; margin-top:.15rem; font-weight:400; font-size:.75rem; }
-    .lp .ordenar a { display:inline-flex; align-items:center; color:var(--color-base-500); }
-    /* Sin verde: el orden activo se marca en negrilla y gris oscuro (decision del usuario, 28/11/2026) */
-    .lp .ordenar a:hover, .lp .ordenar a.activo { color:var(--color-base-800); }
-    .dark .lp .ordenar a:hover, .dark .lp .ordenar a.activo { color:var(--color-base-100); }
-    .lp .ordenar a.activo { font-weight:600; }
+    /* El titulo de la columna es el enlace para ordenar, sin color propio; la flecha marca el orden activo */
+    .lp .ordenar { display:inline-flex; align-items:center; gap:.15rem; }
     .lp .ordenar .material-symbols-outlined { font-size:14px; }
   </style>
 

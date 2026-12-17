@@ -6,10 +6,10 @@ cuipo.lista.ListaDeDistribuciones.datos_de_la_lista.
 {% endcomment %}
 
 {% block cabecera %}
-  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Proyecto" enlaces=orden.proyecto %}</th>
-  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Estado y regla" enlaces=orden.estado %}</th>
+  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Proyecto" enlace=orden.proyecto %}</th>
+  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Estado y regla" enlace=orden.estado %}</th>
   <th>Corte</th>
-  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Registros" enlaces=orden.registros %}</th>
+  <th>{% include "siifweb/lista/_orden_de_columna.html" with titulo="Registros" enlace=orden.registros %}</th>
   <th>Cuadre con SIIFWEB</th>
 {% endblock %}
 

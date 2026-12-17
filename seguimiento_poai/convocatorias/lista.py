@@ -29,10 +29,10 @@ class ListaDeConvocatorias(ListaPropiaMixin):
     clasificacion (segmentos, sectores y paises) y proyectos (cuantos y cuales)."""
     change_list_template = "convocatorias/convocatorias_lista.html"
     ORDEN_POR_COLUMNA = {
-        "convocatoria": (("nombre", "Nombre"),),
-        "fechas": (("fecha_apertura", "Apertura"), ("fecha_cierre", "Cierre")),
-        "monto": (("monto", "Monto"),),
-        "proyectos": (("n_proyectos", "Proyectos"),),
+        "convocatoria": ("nombre", "Nombre"),
+        "fechas": ("fecha_apertura", "Apertura"),
+        "monto": ("monto", "Monto"),
+        "proyectos": ("n_proyectos", "Proyectos"),
     }
 
     def datos_de_la_lista(self, request, cl, convocatorias):
@@ -67,8 +67,8 @@ class ListaDeProyectosConvocatoria(ListaPropiaMixin):
     (fechas y etapa), beneficiarios, indicadores MGA (meta del plan por vigencia) y fuentes."""
     change_list_template = "convocatorias/proyectos_lista.html"
     ORDEN_POR_COLUMNA = {
-        "proyecto": (("nombre", "Nombre"), ("bpin", "BPIN")),
-        "fechas": (("fecha_postulacion", "Postulación"),),
+        "proyecto": ("nombre", "Nombre"),
+        "fechas": ("fecha_postulacion", "Postulación"),
     }
     FECHAS = (("fecha_postulacion", "Postulación", "Envío de la postulación"),
               ("fecha_solicitud_subsanacion", "Subsanación", "Solicitud de subsanación"),

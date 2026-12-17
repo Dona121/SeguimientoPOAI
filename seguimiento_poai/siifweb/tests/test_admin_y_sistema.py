@@ -183,6 +183,93 @@ class FormularioDeCarga(AdminBase):
             self.assertTrue(self.subir(tipo, vigencia=2025).is_valid(), tipo)
 
 
+class MenuDelUsuario(AdminBase):
+    """El menu del usuario va en el encabezado y no al pie de la barra lateral (16/12/2026): lo ponen las dos
+    plantillas de templates/unfold/helpers/, que reemplazan a las de unfold."""
+
+    def _partes(self, url):
+        """La pagina completa, su barra lateral y su encabezado."""
+        html = self.client.get(url).content.decode()
+        barra = html.split('id="nav-sidebar-inner"', 1)[1].split('id="main"', 1)[0]
+        encabezado = html.split('id="header-inner"', 1)[1].split('id="content"', 1)[0]
+        return html, barra, encabezado
+
+    def test_sale_en_el_encabezado_y_no_en_la_barra_lateral(self):
+        paginas = {
+            "inicio": reverse("admin:index"),
+            "listado": reverse("admin:siifweb_proyecto_changelist"),
+            "formulario": reverse("admin:siifweb_proyecto_change", args=(self.proy.pk,)),
+        }
+        for nombre, url in paginas.items():
+            with self.subTest(pagina=nombre):
+                html, barra, encabezado = self._partes(url)
+                self.assertIn('<span class="material-symbols-outlined">person</span>', encabezado)
+                self.assertIn(reverse("admin:password_change"), encabezado)
+                self.assertIn('id="logout-form"', encabezado)
+                self.assertNotIn("openUserLinks", barra)
+                self.assertEqual(html.count('id="logout-form"'), 1)
+
+    def test_sin_ver_el_sitio(self):
+        self.assertNotIn("Ver el sitio", self._partes(reverse("admin:index"))[2])
+
+    def test_las_listas_en_espanol(self):
+        """Los textos que unfold no trae en español salen de locale/."""
+        respuesta = self.client.get(reverse("admin:siifweb_proyecto_changelist"))
+        self.assertContains(respuesta, 'placeholder="Buscar"')
+        self.assertContains(respuesta, "Filtros")
+        self.assertNotContains(respuesta, "Type to search")
+
+    def test_el_boton_de_agregar_queda_a_la_izquierda_del_icono(self):
+        for url in (reverse("admin:siifweb_proyecto_changelist"),
+                    reverse("admin:siifweb_proyecto_change", args=(self.proy.pk,))):
+            with self.subTest(url=url):
+                encabezado = self._partes(url)[2]
+                self.assertIn('class="addlink', encabezado)
+                self.assertLess(encabezado.index('class="addlink'), encabezado.index("openUserLinks"))
+
+    def test_no_sale_en_las_ventanas_emergentes(self):
+        for pagina in ("changelist", "add"):
+            with self.subTest(pagina=pagina):
+                respuesta = self.client.get(reverse(f"admin:siifweb_tercero_{pagina}"), {"_popup": "1"})
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertContains(respuesta, 'id="header-inner"')
+                self.assertNotContains(respuesta, "openUserLinks")
+                self.assertNotContains(respuesta, 'id="logout-form"')
+
+
+class DestinoDelIngreso(TestCase):
+    """El formulario de unfold no manda "next": sin LOGIN_REDIRECT_URL, quien entraba por /admin/login/ llegaba a una
+    pagina que no existe (16/12/2026)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        get_user_model().objects.create_superuser("admin", "a@b.co", "clave")
+
+    def ingresar(self, url):
+        return self.client.post(url, {"username": "admin", "password": "clave"})
+
+    def test_directo_por_la_pagina_de_ingreso_llega_al_inicio(self):
+        self.assertRedirects(self.ingresar(reverse("admin:login")), reverse("admin:index"))
+
+    def test_al_salir_el_mensaje_va_en_espanol(self):
+        self.ingresar(reverse("admin:login"))
+        respuesta = self.client.post(reverse("admin:logout"))
+        self.assertContains(respuesta, "Ha cerrado la sesión correctamente")
+        self.assertNotContains(respuesta, "logged out")
+        self.assertNotContains(respuesta, "Gracias por")
+        self.assertNotContains(respuesta, "Return to site")
+
+    def test_la_pagina_de_ingreso_en_espanol_y_sin_el_boton_de_volver(self):
+        respuesta = self.client.get(reverse("admin:login"))
+        self.assertContains(respuesta, "Bienvenido de nuevo a")
+        self.assertNotContains(respuesta, "Welcome back")
+        self.assertNotContains(respuesta, "Return to site")
+
+    def test_con_una_pagina_pedida_llega_a_esa_pagina(self):
+        lista = reverse("admin:siifweb_proyecto_changelist")
+        self.assertRedirects(self.ingresar(f"{reverse('admin:login')}?next={lista}"), lista)
+
+
 class OrdenDeProceso(TestCase):
     """La accion del admin procesa en el orden que exigen los FK, no en el de seleccion."""
 

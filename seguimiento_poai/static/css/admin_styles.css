@@ -330,58 +330,6 @@ aside ul.absolute.bg-white li a:hover span {
   background-color: #FFF !important;
 }
 
-/* ==========================================================================
-   Pie del sidebar: tarjeta del usuario (unfold/helpers/navigation_user.html)
-   El bloque vive dentro de #nav-sidebar, asi que hereda el texto blanco. Contra
-   el verde se rompen tres cosas:
-   - La fila usa hover:bg-base-100 (gris claro) y al abrir el menu se pinta
-     bg-base-100: el texto blanco forzado queda ilegible.
-   - El panel desplegable es un <nav> con bg-white; la excepcion del buscador
-     solo cubria <ul>, asi que su texto salia blanco sobre blanco.
-   - El avatar es un cuadro gris claro con la inicial en blanco.
-   Va al final para ganarle en cascada a las reglas generales de arriba.
-   ========================================================================== */
-
-/* Fila del usuario: hover y estado abierto en blanco translucido, no gris claro */
-#nav-sidebar .min-h-\[64px\]:hover,
-#nav-sidebar .min-h-\[64px\].bg-base-100 {
-  background-color: rgba(255, 255, 255, 0.12) !important;
-}
-
-/* Avatar: cuadro translucido con la inicial en blanco */
-#nav-sidebar .min-h-\[64px\] > div:first-child {
-  background-color: rgba(255, 255, 255, 0.16) !important;
-}
-
-/* Panel desplegable: blanco y flotante -> texto oscuro, igual que el buscador */
-#nav-sidebar nav.absolute {
-  background-color: #fff !important;
-}
-
-#nav-sidebar nav.absolute a,
-#nav-sidebar nav.absolute button,
-#nav-sidebar nav.absolute span,
-#nav-sidebar nav.absolute div,
-#nav-sidebar nav.absolute label,
-#nav-sidebar nav.absolute .material-symbols-outlined {
-  color: #374151 !important;
-}
-
-#nav-sidebar nav.absolute a:hover,
-#nav-sidebar nav.absolute button:hover {
-  background-color: #f3f4f6 !important;
-}
-
-/* Cerrar sesion se mantiene en rojo */
-#nav-sidebar nav.absolute button[type="submit"],
-#nav-sidebar nav.absolute button[type="submit"] .material-symbols-outlined {
-  color: #b91c1c !important;
-}
-
-#nav-sidebar nav.absolute button[type="submit"]:hover {
-  background-color: #fee2e2 !important;
-}
-
 /* Ayuda en un globo al lado de la etiqueta de un campo del formulario (por ejemplo el BPIN
    del proyecto). Las fichas propias traen la misma regla en su plantilla. La etiqueta del
    campo no parte lineas (whitespace-nowrap): el globo si. */
