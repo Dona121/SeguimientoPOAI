@@ -2,12 +2,13 @@
 from datetime import date
 from decimal import Decimal
 
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Permission, User
 from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
 from django.db import IntegrityError, transaction
 from django.db.models.deletion import ProtectedError
 from django.test import TestCase
-from django.urls import reverse
+from django.urls import reverse, reverse_lazy
 
 from cuipo import distribucion, ejecucion
 from cuipo.models import (CPC, ConceptoCUIPO, CorteEjecucionGastos, DetalleSectorial, DistribucionBPIN,
@@ -302,6 +303,79 @@ class AdminDeLaDistribucion(TestCase):
         self.assertContains(respuesta, f'name="_selected_action" value="{cero.pk}"')
         self.assertNotContains(respuesta, "Productos y lo distribuido")
         self.assertEqual(cero.n_lineas, cero.lineas.count())
+
+
+class CorteDesactivado(TestCase):
+    """Un corte desactivado no se muestra en la lista de distribuciones (pedido del usuario, 17/12/2026)."""
+
+    LISTA = reverse_lazy("admin:cuipo_distribucionbpin_changelist")
+    CORTES = reverse_lazy("admin:cuipo_corteejecuciongastos_changelist")
+
+    @classmethod
+    def setUpTestData(cls):
+        listas_distribucion()
+        cls.usuario = User.objects.create_superuser("admin", "admin@example.com", "clave")
+        detalle = [fila(101, "2.3.2.02.02.009", Decimal("1000"), "3", "2", "0")]
+        cls.junio = corte_con(detalle, fecha_fin=date(2026, 6, 30))
+        cls.septiembre = corte_con([*detalle, fila(102, "2.3.2.02.02.008", Decimal("500"), "3", "2", "0")],
+                                   fecha_fin=date(2026, 9, 30))
+        for corte in (cls.junio, cls.septiembre):
+            distribucion.precargar(corte)
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
+
+    def accion(self, nombre, *cortes):
+        return self.client.post(self.CORTES, {"action": nombre, "_selected_action": [c.pk for c in cortes]}, follow=True)
+
+    def en_la_lista(self, **filtros):
+        return {d.corte_id for d in self.client.get(self.LISTA, filtros).context["proyectos"]}
+
+    def test_desactivar_y_volver_a_activar(self):
+        self.assertEqual(self.en_la_lista(), {self.junio.pk, self.septiembre.pk})      # activos al cargarlos
+        self.assertContains(self.accion("desactivar_cortes", self.junio), "Cortes desactivados: 1.")
+        self.assertEqual(self.en_la_lista(), {self.septiembre.pk})
+        self.assertEqual(self.en_la_lista(corte__id__exact=self.junio.pk), set())
+        self.assertNotContains(self.client.get(self.LISTA), str(self.junio))           # ni en el filtro por corte
+        self.assertEqual(self.junio.distribuciones.count(), 1)                         # no se borra nada
+        self.assertContains(self.accion("activar_cortes", self.junio), "Cortes activados: 1.")
+        self.assertEqual(self.en_la_lista(), {self.junio.pk, self.septiembre.pk})
+
+    def test_desde_el_formulario_del_corte(self):
+        url = reverse("admin:cuipo_corteejecuciongastos_change", args=(self.junio.pk,))
+        self.assertContains(self.client.get(url), "Mostrar en Distribuciones por BPIN")
+        respuesta = self.client.post(url, {"vigencia": 2026, "fecha_inicio": "01/01/2026", "fecha_fin": "30/06/2026",
+                                           "fecha_descarga": "01/07/2026"})            # sin la casilla
+        self.assertEqual(respuesta.status_code, 302, respuesta.context and respuesta.context["errors"])
+        self.junio.refresh_from_db()
+        self.assertFalse(self.junio.activo)
+        self.assertEqual(self.en_la_lista(), {self.septiembre.pk})
+
+    def test_el_archivo_de_un_corte_con_distribuciones_no_se_reemplaza(self):
+        url = reverse("admin:cuipo_corteejecuciongastos_change", args=(self.junio.pk,))
+        respuesta = self.client.post(url, {"vigencia": 2026, "fecha_inicio": "01/01/2026", "fecha_fin": "30/06/2026",
+                                           "fecha_descarga": "01/07/2026", "activo": "on",
+                                           "archivo": ContentFile(b"otro", name="otro.xlsx")})
+        self.assertContains(respuesta, "no se cambia su archivo")
+
+    def test_sus_distribuciones_se_abren_por_su_enlace(self):
+        self.accion("desactivar_cortes", self.junio)
+        d = self.junio.distribuciones.get()
+        for nombre in ("distribucionbpin_change", "distribuir"):
+            self.assertEqual(self.client.get(reverse(f"admin:cuipo_{nombre}", args=(d.pk,))).status_code, 200, nombre)
+        self.assertEqual(self.client.get(reverse("admin:cuipo_corte_plano", args=(self.junio.pk,))).status_code, 200)
+
+    def test_con_todos_desactivados_la_lista_dice_por_que_esta_vacia(self):
+        self.accion("desactivar_cortes", self.junio, self.septiembre)
+        self.assertContains(self.client.get(self.LISTA), "Todos los cortes con distribuciones están desactivados")
+
+    def test_quien_solo_consulta_no_los_desactiva(self):
+        consulta = User.objects.create_user("consulta", "c@example.com", "clave", is_staff=True)
+        consulta.user_permissions.add(Permission.objects.get(codename="view_corteejecuciongastos"))
+        self.client.force_login(consulta)
+        self.accion("desactivar_cortes", self.junio)
+        self.junio.refresh_from_db()
+        self.assertTrue(self.junio.activo)
 
 
 class EnElMenu(TestCase):

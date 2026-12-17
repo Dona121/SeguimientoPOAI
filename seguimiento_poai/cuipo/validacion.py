@@ -20,8 +20,10 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from decimal import Decimal
 
+from django.db import transaction
+
 from .derivacion import Derivador
-from .distribucion import CAMPOS_VALOR, PRODUCTO_SIN_BPIN, productos_piip
+from .distribucion import CAMPOS_VALOR, PRODUCTO_SIN_BPIN, estado_al_dia, productos_piip
 from .models import DistribucionBPIN
 
 CUALITATIVOS = (("cpc", "CPC"), ("detalle_sectorial", "detalle sectorial"), ("tercero", "tercero"),
@@ -136,8 +138,12 @@ def revisar_cambio(distribucion, nuevo):
                              f"El primero: {resultado.errores[0].mensaje}")
 
 
+@transaction.atomic
 def cambiar_estado(distribucion, nuevo, usuario=None):
     from django.utils import timezone
+    distribucion.estado = estado_al_dia(distribucion)
+    if nuevo == distribucion.estado:      # otro ya la dejo asi: se conserva quien la valido y cuando
+        return
     revisar_cambio(distribucion, nuevo)
     distribucion.estado = nuevo
     if nuevo == DistribucionBPIN.Estado.VALIDADO:

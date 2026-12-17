@@ -18,9 +18,10 @@ las lineas 2.1, 2.2 y las demas categorias quedan identicas, en su orden.
 
 Solo se genera si todas las filas del corte tienen distribucion y ninguna tiene errores.
 """
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.conf import settings
 
@@ -185,17 +186,26 @@ def _leer(texto_linea, indice):
     if len(campos) != 15 or campos[0] != "D":
         raise ValueError(f"Línea {indice + 1} del bloque {CATEGORIA}: no tiene 15 campos o no empieza por D")
     cualitativos = tuple(campos[4:12])
-    return Linea(campos[1], campos[2], campos[3], None if not any(cualitativos) else cualitativos,
-                 [int(Decimal(v or 0)) for v in campos[12:15]], original=texto_linea, indice=indice)
+    try:
+        valores = [int(Decimal(v or 0)) for v in campos[12:15]]
+    except (InvalidOperation, ValueError, OverflowError):
+        raise ValueError(f"Línea {indice + 1} del bloque {CATEGORIA}: los valores deben ser números sin separador de "
+                         f"miles y trae {' / '.join(campos[12:15])}") from None
+    return Linea(campos[1], campos[2], campos[3], None if not any(cualitativos) else cualitativos, valores,
+                 original=texto_linea, indice=indice)
 
 
 def integrar(texto, corte):
     """El plano de presupuesto completo con la inversion del corte en su bloque D."""
     salto = "\r\n" if "\r\n" in texto else "\n"
     termina_en_salto = texto.endswith(("\n", "\r\n"))
-    renglones = texto.splitlines()
+    # Solo los saltos de linea: splitlines() parte tambien por otros caracteres, como el 0x85 (los "..." de Windows)
+    renglones = re.split(r"\r\n|\r|\n", texto)
+    if termina_en_salto:
+        renglones.pop()
+    # El archivo puede empezar con la marca BOM que pone el Bloc de notas
     inicio = next((i for i, r in enumerate(renglones)
-                   if r.split("\t")[0] == "S" and r.split("\t")[-1].strip() == CATEGORIA), None)
+                   if r.split("\t")[0].lstrip("\ufeff") == "S" and r.split("\t")[-1].strip() == CATEGORIA), None)
     if inicio is None:
         raise ValueError(f"El plano no tiene el bloque {CATEGORIA}.")
     cabeza = renglones[inicio].split("\t")

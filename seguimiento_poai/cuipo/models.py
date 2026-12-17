@@ -43,6 +43,9 @@ class CorteEjecucionGastos(Fechas):
     filas = models.IntegerField(default=0, verbose_name="Filas de detalle")
     estado = models.CharField(max_length=2, choices=Estado.choices, default=Estado.PENDIENTE)
     mensaje = models.TextField(blank=True, verbose_name="Resultado del proceso")
+    # Desactivarlo solo lo saca de la lista de Distribuciones por BPIN (pedido del usuario, 17/12/2026): sus datos,
+    # su plano y lo que aporta como antecedente siguen igual
+    activo = models.BooleanField(default=True, verbose_name="Mostrar en Distribuciones por BPIN")
 
     class Meta:
         verbose_name = "Corte de ejecución de gastos"
@@ -384,6 +387,10 @@ class ReglaSituacionFondos(Fechas):
             models.UniqueConstraint(fields=["prefijo_rubro"], condition=Q(fuente_cuipo__isnull=True),
                                     name="regla_situacion_unica_sin_fuente"),
         ]
+
+    def clean(self):
+        # Antes de comprobar que no se repita: "2.3.1." es la misma regla que "2.3.1"
+        self.prefijo_rubro = (self.prefijo_rubro or "").strip().rstrip(".")
 
     def save(self, *args, **kwargs):
         self.prefijo_rubro = self.prefijo_rubro.strip().rstrip(".")

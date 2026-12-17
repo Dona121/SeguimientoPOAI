@@ -180,6 +180,15 @@ class EnLaPantallaYElAdmin(Base):
         self.assertNotIn('value="enviado"', html)
         self.assertIn("Sin errores.", html)
 
+    def test_sin_las_etiquetas_manual_y_regla(self):
+        """Pedido del usuario, 17/12/2026. Lo traido de un corte anterior si lo dice."""
+        LineaCUIPO.objects.filter(pk=self.linea.pk).update(origen_cpc="manual", origen_tercero="regla",
+                                                           origen_detalle_sectorial="antecedente")
+        html = self.client.get(self.pantalla).content.decode()
+        self.assertNotIn(">Manual</span>", html)
+        self.assertNotIn(">Regla</span>", html)
+        self.assertIn('<span class="origen antecedente">Antecedente</span>', html)
+
     def test_el_formulario_sin_textos_de_ayuda(self):
         """Pedido del usuario, 16/12/2026."""
         respuesta = self.client.get(reverse("admin:cuipo_distribucionbpin_change", args=(self.d.pk,)))

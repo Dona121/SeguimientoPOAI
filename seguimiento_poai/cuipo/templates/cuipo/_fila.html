@@ -55,7 +55,7 @@
       <button type="button" class="boton gris" title="Repartir esta fila y producto en otra vigencia del gasto"
               hx-get="{{ u_elegir }}?campo=vigencia_gasto&fila={{ d.fila.pk }}&producto={{ l.producto_id }}"
               hx-target="#elegir" hx-swap="innerHTML">+ vigencia</button>
-      <button class="boton gris" title="Quitar la línea" hx-post="{{ u_quitar }}" hx-vals='{"linea": {{ l.pk }}}'
+      <button class="boton gris" title="Quitar la línea" hx-post="{{ u_quitar }}" hx-vals='{"linea": {{ l.pk }}, "fila": {{ d.fila.pk }}}'
               hx-target="#fila-{{ d.fila.pk }}" hx-swap="outerHTML">×</button>
       {% endif %}
     </td>

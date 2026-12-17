@@ -136,6 +136,10 @@ class Derivador:
             d.seccion, d.origen_seccion = self.seccion_defecto, "por defecto"
         else:
             d.faltantes.append(f"Falta la sección {SECCION_POR_DEFECTO} en las listas CHIP")
+        if d.seccion and not d.seccion.activo:
+            d.faltantes.append(f"Centro de costo {fila.centro_costo}: la sección {d.seccion.codigo} está inactiva "
+                               f"en las listas")
+            d.seccion = None
 
     def _situacion(self, fila, d):
         for regla in self.situaciones:
@@ -145,11 +149,16 @@ class Derivador:
             if regla.fuente_cuipo_id and (d.fuente is None or regla.fuente_cuipo_id != d.fuente.pk):
                 continue
             d.situacion, d.origen_situacion = regla.situacion, "regla"
-            return
-        if self.situacion_defecto:
-            d.situacion, d.origen_situacion = self.situacion_defecto, "por defecto"
+            break
         else:
-            d.faltantes.append(f"Falta la situación de fondos {SITUACION_POR_DEFECTO} en las listas CHIP")
+            if self.situacion_defecto:
+                d.situacion, d.origen_situacion = self.situacion_defecto, "por defecto"
+            else:
+                d.faltantes.append(f"Falta la situación de fondos {SITUACION_POR_DEFECTO} en las listas CHIP")
+        if d.situacion and not d.situacion.activo:
+            d.faltantes.append(f"Rubro {fila.rubro}: la situación de fondos {d.situacion.codigo} está inactiva "
+                               f"en las listas")
+            d.situacion = None
 
     def _tercero(self, fila, d):
         if fila.rubro in self.terceros_rubro:

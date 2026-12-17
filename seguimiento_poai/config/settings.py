@@ -289,6 +289,9 @@ if sys.argv[1:2] != ["test"]:
 
 # Los reportes grandes traen decenas de miles de filas en un solo POST del admin
 DATA_UPLOAD_MAX_MEMORY_SIZE = 50 * 1024 * 1024
+# La distribucion del CUIPO envia 22 campos por linea (cada uno con su valor inicial) y la del BPIN 0 tiene 54 lineas:
+# con los 1000 de Django no se podia guardar
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 10_000
 FILE_UPLOAD_MAX_MEMORY_SIZE = 50 * 1024 * 1024
 
 

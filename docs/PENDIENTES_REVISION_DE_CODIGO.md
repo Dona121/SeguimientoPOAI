@@ -40,3 +40,19 @@ Siguen en el codigo tal como se reportaron.
 
 La pasada de correccion linea por linea solo cubrio los commits de la rama `regalias-seguimiento-fisico`.
 Las cargas de SIIFWEB y el CUIPO no tuvieron esa revision.
+
+## CUIPO: decisiones de la revision del 17 de diciembre de 2026
+
+Cambian una regla del negocio o estan fuera del modulo, y por eso no se tocaron. En orden de importancia:
+
+1. Un corte con distribuciones pide cargar uno nuevo para datos mas recientes, pero otro con las mismas fechas se rechaza.
+   Para una segunda descarga al 30/09 hay que borrar antes las distribuciones.
+2. Pasar de validada a enviada no repite la validacion, y "Marcar enviadas las validadas" sale aunque el plano tenga
+   problemas.
+3. Una regla de tercero creada o cambiada despues de precargar no cambia las lineas que ya existen (visto en el codigo).
+4. Una distribucion enviada se puede borrar con el permiso de borrado, y no puede volver a borrador.
+5. El plano de un corte ya enviado se revisa con las listas vigentes: si un codigo usado queda inactivo, no se descarga.
+6. La hoja `Conceptos_CPC` sin codigos se importa sin avisar, y la precarga pone CPC 0 en todo.
+7. Un rubro se puede homologar a un concepto de nivel "S", que solo agrupa, y el plano sale sin avisar.
+8. Fuera del modulo: en SIIFWEB - Fuentes, "Homologado" no mira si la fuente CUIPO esta activa; el buscador de "Recurso
+   SIIFWEB" no tiene orden; y subir un archivo con el almacenamiento caido da error 500 en todas las cargas.
