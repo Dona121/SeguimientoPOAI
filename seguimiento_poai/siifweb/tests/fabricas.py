@@ -10,8 +10,11 @@ import hashlib
 from datetime import date
 from decimal import Decimal
 from io import BytesIO
+from unittest.mock import patch
 
+from django.contrib import admin
 from django.core.files.base import ContentFile
+from django.test import RequestFactory
 from openpyxl import Workbook
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.table import Table
@@ -100,16 +103,46 @@ def libro(filas, tabla="BPIN_por_proceso", hoja="Secop II", columnas=COLUMNAS, r
     return buffer
 
 
-def carga_secop(filas=None, contenido=None, procesar=True, **kwargs):
+def libro_plano(filas, columnas=None):
+    """Como los emite SIIFWEB: una hoja plana, sin tabla de Excel. Devuelve los bytes del archivo.
+
+    Sin `columnas`, los encabezados son las llaves de la primera fila."""
+    columnas = columnas or list(filas[0])
+    wb = Workbook()
+    hoja = wb.active
+    hoja.title = "Hoja1"
+    hoja.append(columnas)
+    for f in filas:
+        hoja.append([f[c] for c in columnas])
+    buffer = BytesIO()
+    wb.save(buffer)
+    return buffer.getvalue()
+
+
+def subir(tipo, vigencia, datos, procesar=True):
     """Crea el registro de carga con su archivo y, salvo que se pida lo contrario, lo procesa."""
-    datos = contenido if contenido is not None else libro(filas or [fila()], **kwargs).getvalue()
-    registro = CargaReporte(tipo_reporte=CargaReporte.TipoReporte.SECOP, vigencia=None,
-                            hash=hashlib.sha256(datos + str(len(datos)).encode()).hexdigest())
-    registro.archivo.save("consolidado.xlsx", ContentFile(datos), save=True)
+    registro = CargaReporte(tipo_reporte=tipo, vigencia=vigencia, hash=hashlib.sha256(datos).hexdigest())
+    registro.archivo.save(f"{tipo}.xlsx", ContentFile(datos), save=True)
     if procesar:
         cargas.procesar(registro)
         registro.refresh_from_db()
     return registro
+
+
+def carga_secop(filas=None, contenido=None, procesar=True, **kwargs):
+    datos = contenido if contenido is not None else libro(filas or [fila()], **kwargs).getvalue()
+    return subir("secop", None, datos, procesar)
+
+
+def procesar_con_la_accion(usuario, simulado=False):
+    """La accion "Procesar" del admin sobre todas las cargas. Devuelve el orden: [(tipo, vigencia)]."""
+    registro = admin.site._registry[CargaReporte]
+    peticion = RequestFactory().post("/")
+    peticion.user = usuario
+    como = {"return_value": True} if simulado else {"wraps": cargas.procesar}
+    with patch.object(cargas, "procesar", **como) as procesar, patch.object(type(registro), "message_user"):
+        registro.procesar_cargas(peticion, CargaReporte.objects.all())
+    return [(c.args[0].tipo_reporte, c.args[0].vigencia) for c in procesar.call_args_list]
 
 
 # ---------- catalogos y cadena de SIIFWEB ----------

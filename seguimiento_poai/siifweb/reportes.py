@@ -87,13 +87,9 @@ def construir(vigencias=None, bpines=None, nombre=None):
         proyectos = proyectos.filter(nombre__icontains=nombre)
 
     def base(qs, campo_vigencia):
-        qs = qs.filter(proyecto__isnull=False)
+        qs = qs.filter(proyecto__in=proyectos)
         if vigencias:
             qs = qs.filter(**{f"{campo_vigencia}__in": vigencias})
-        if bpines:
-            qs = qs.filter(proyecto__bpin__in=bpines)
-        if nombre:
-            qs = qs.filter(proyecto__nombre__icontains=nombre)
         return qs
 
     cdp = _indexar(
@@ -167,30 +163,32 @@ def construir(vigencias=None, bpines=None, nombre=None):
     )
     tipos = {c[0]: c[2] for c in COLUMNAS}
 
+    # Con vigencias elegidas solo salen los proyectos con documentos en ellas
+    salen = proyectos.filter(id__in=list(vigencias_de)) if vigencias else proyectos
     filas = []
-    llaves = [(p, v) for p in sorted(proyectos, key=lambda p: p.bpin or "")
-              for v in (sorted(vigencias_de[p.id]) or ([] if vigencias else [None]))]
-    for p, v in llaves:
+    for p in sorted(salen, key=lambda p: p.bpin or ""):
         pid = p.id
-        bpin, nombre = p.bpin or "", p.nombre or ""
-        clasif = ", ".join(c.nombre for c in p.clasificaciones.all())
-        dep_resp = p.dependencia_responsable.nombre if p.dependencia_responsable_id else ""
-        c = contr.get((pid, v), {})
-        dur = c.get("duracion")
-        fila = {"bpin": bpin, "nombre": nombre, "clasificaciones": clasif,
-                "dependencia_responsable": dep_resp, "vigencia": v,
-                "concepto": ", ".join(sorted(conceptos.get((pid, v), ()))),
-                "fecha_firma_primer_contrato": c.get("fecha_firma_primer_contrato"),
-                "fecha_inicio_contrato": c.get("fecha_inicio_contrato"),
-                "duracion_dias": dur.days if hasattr(dur, "days") else dur,
-                "contratos": len(contratos.get((pid, v), ()))}
-        for indice, campos in fuentes:
-            reg = indice.get((pid, v), {})
-            for c in campos:
-                valor = reg.get(c)
-                # money vacio -> 0; fecha vacia -> None
-                fila[c] = valor if valor is not None else (CERO if tipos[c] == "money" else None)
-        filas.append(fila)
+        datos = {"bpin": p.bpin or "", "nombre": p.nombre or "",
+                 "clasificaciones": ", ".join(c.nombre for c in p.clasificaciones.all()),
+                 "dependencia_responsable": (p.dependencia_responsable.nombre
+                                             if p.dependencia_responsable_id else "")}
+        # La vigencia puede faltar: las reservas cuyo CDP de origen no se ha cargado
+        for v in sorted(vigencias_de[pid], key=lambda v: v or 0) or [None]:
+            c = contr.get((pid, v), {})
+            dur = c.get("duracion")
+            fila = {**datos, "vigencia": v,
+                    "concepto": ", ".join(sorted(conceptos.get((pid, v), ()))),
+                    "fecha_firma_primer_contrato": c.get("fecha_firma_primer_contrato"),
+                    "fecha_inicio_contrato": c.get("fecha_inicio_contrato"),
+                    "duracion_dias": dur.days if hasattr(dur, "days") else dur,
+                    "contratos": len(contratos.get((pid, v), ()))}
+            for indice, campos in fuentes:
+                reg = indice.get((pid, v), {})
+                for campo in campos:
+                    valor = reg.get(campo)
+                    # money vacio -> 0; fecha vacia -> None
+                    fila[campo] = valor if valor is not None else (CERO if tipos[campo] == "money" else None)
+            filas.append(fila)
     return filas
 
 

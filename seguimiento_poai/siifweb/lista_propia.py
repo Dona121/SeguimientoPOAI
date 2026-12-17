@@ -59,13 +59,12 @@ class ListaPropiaMixin:
         encabezados = dict(zip(cl.list_display, result_headers(cl)))
         orden = {"casilla_todas": encabezados.get("action_checkbox", {}).get("text", "")}
         for columna, (campo, nombre) in self.ORDEN_POR_COLUMNA.items():
-            e = encabezados.get(campo)
-            if e and e.get("sortable"):
-                # La flecha, solo en el orden principal: los demas quedan de desempate
-                principal = e["sorted"] and e.get("sort_priority") == 1
-                sentido = ("asc" if e["ascending"] else "desc") if principal else ""
-                orden[columna] = {"nombre": nombre, "sentido": sentido,
-                                  "url": e["url_toggle"] if principal else e["url_primary"]}
+            e = encabezados[campo]
+            # La flecha, solo en el orden principal: los demas quedan de desempate
+            principal = e["sorted"] and e["sort_priority"] == 1
+            sentido = ("asc" if e["ascending"] else "desc") if principal else ""
+            orden[columna] = {"nombre": nombre, "sentido": sentido,
+                              "url": e["url_toggle"] if principal else e["url_primary"]}
         return orden
 
 

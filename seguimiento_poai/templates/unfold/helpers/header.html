@@ -1,18 +1,16 @@
-{% load i18n unfold %}
+{% extends "unfold/helpers/header.html" %}
+{# El encabezado de unfold con dos cambios (16/12/2026): el menú del usuario y, en las listas, sin el conteo de resultados #}
 
-<div class="flex flex-row gap-4 items-center ml-auto">
-    {% if environment %}
-        {% include "unfold/helpers/label.html" with text=environment.0 type=environment.1 %}
-    {% endif %}
+{# welcomemsg.html solo usa cl para el conteo, "13 resultados (16 total)" #}
+{% block welcome-msg %}
+    {% include "unfold/helpers/welcomemsg.html" with cl=None %}
+{% endblock %}
 
-    {% action_list %}
-
-    {% if nav_global_side %}
-        {{ nav_global_side }}
-    {% endif %}
+{% block userlinks %}
+    {{ block.super }}
 
     {% if not is_popup %}
-        <div class="mr-2 relative lg:mr-4" x-data="{ openUserLinks: false }">
+        <div class="ml-4 mr-2 relative lg:mr-4" x-data="{ openUserLinks: false }">
             <a class="cursor-pointer flex hover:text-base-700 dark:hover:text-base-200" x-on:click="openUserLinks = !openUserLinks">
                 <span class="material-symbols-outlined">person</span>
             </a>
@@ -22,15 +20,8 @@
                     {{ request.user.get_full_name|default:request.user.get_username }}
                 </div>
 
-                {% include "unfold/helpers/theme_switch.html" %}
-                {% include "unfold/helpers/language_switch.html" %}
-
-                {% if extra_userlinks %}
-                    {{ extra_userlinks }}
-                {% endif %}
-
                 {% include "unfold/helpers/account_links.html" %}
             </nav>
         </div>
     {% endif %}
-</div>
+{% endblock %}

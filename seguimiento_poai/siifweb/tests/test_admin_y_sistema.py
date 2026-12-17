@@ -15,7 +15,7 @@ from django.urls import reverse
 
 from siifweb.models import BpinProceso, ContratoSecop, ProcesoSecop, Proyecto
 
-from .fabricas import carga_secop, contrato_siifweb, fila, proyecto, sin_contrato
+from .fabricas import carga_secop, contrato_siifweb, fila, procesar_con_la_accion, proyecto, sin_contrato
 
 
 class AdminBase(TestCase):
@@ -183,9 +183,17 @@ class FormularioDeCarga(AdminBase):
             self.assertTrue(self.subir(tipo, vigencia=2025).is_valid(), tipo)
 
 
-class MenuDelUsuario(AdminBase):
+class MenuDelUsuario(TestCase):
     """El menu del usuario va en el encabezado y no al pie de la barra lateral (16/12/2026): lo ponen las dos
-    plantillas de templates/unfold/helpers/, que reemplazan a las de unfold."""
+    plantillas de templates/unfold/helpers/."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = get_user_model().objects.create_superuser("admin", "a@b.co", "clave")
+        cls.proy = proyecto()
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
 
     def _partes(self, url):
         """La pagina completa, su barra lateral y su encabezado."""
@@ -208,9 +216,10 @@ class MenuDelUsuario(AdminBase):
                 self.assertIn('id="logout-form"', encabezado)
                 self.assertNotIn("openUserLinks", barra)
                 self.assertEqual(html.count('id="logout-form"'), 1)
-
-    def test_sin_ver_el_sitio(self):
-        self.assertNotIn("Ver el sitio", self._partes(reverse("admin:index"))[2])
+                self.assertNotIn("Ver el sitio", encabezado)
+                if nombre != "inicio":       # el boton de agregar, a la izquierda del icono
+                    self.assertIn('class="addlink', encabezado)
+                    self.assertLess(encabezado.index('class="addlink'), encabezado.index("openUserLinks"))
 
     def test_las_listas_en_espanol(self):
         """Los textos que unfold no trae en español salen de locale/."""
@@ -219,13 +228,12 @@ class MenuDelUsuario(AdminBase):
         self.assertContains(respuesta, "Filtros")
         self.assertNotContains(respuesta, "Type to search")
 
-    def test_el_boton_de_agregar_queda_a_la_izquierda_del_icono(self):
-        for url in (reverse("admin:siifweb_proyecto_changelist"),
-                    reverse("admin:siifweb_proyecto_change", args=(self.proy.pk,))):
-            with self.subTest(url=url):
-                encabezado = self._partes(url)[2]
-                self.assertIn('class="addlink', encabezado)
-                self.assertLess(encabezado.index('class="addlink'), encabezado.index("openUserLinks"))
+    def test_la_barra_de_las_listas_sin_el_conteo_de_resultados(self):
+        """Con un filtro activo unfold agregaba "0 resultados (1 total)" junto a la ruta."""
+        encabezado = self._partes(reverse("admin:siifweb_proyecto_changelist") + "?q=no-existe")[2]
+        self.assertIn("Proyectos", encabezado)
+        self.assertNotIn("resultado", encabezado)
+        self.assertNotIn("total)", encabezado)
 
     def test_no_sale_en_las_ventanas_emergentes(self):
         for pagina in ("changelist", "add"):
@@ -283,27 +291,7 @@ class OrdenDeProceso(TestCase):
                                            hash=f"{tipo}-{vigencia}".ljust(64, "0"))
 
     def procesar_todo(self):
-        """Corre la accion sobre todas las cargas y devuelve el orden en que las proceso."""
-        from unittest.mock import patch
-
-        from django.test import RequestFactory
-
-        from siifweb import cargas
-        from siifweb.models import CargaReporte
-
-        procesadas = []
-        registro = admin.site._registry[CargaReporte]
-        peticion = RequestFactory().post("/")
-        peticion.user = self.usuario
-
-        def anotar(carga):
-            procesadas.append((carga.tipo_reporte, carga.vigencia))
-            return True
-
-        with patch.object(cargas, "procesar", side_effect=anotar), \
-                patch.object(type(registro), "message_user"):
-            registro.procesar_cargas(peticion, CargaReporte.objects.all())
-        return procesadas
+        return procesar_con_la_accion(self.usuario, simulado=True)
 
     def test_los_de_rango_completo_van_despues_de_los_consolidados(self):
         # Se crean a proposito en el orden equivocado

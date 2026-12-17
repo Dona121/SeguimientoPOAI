@@ -5,21 +5,15 @@ El cambio de esta sesion toco esa funcion, que usan los seis cargadores anterior
 Aqui se comprueba de punta a punta que un reporte de los de siempre -una hoja plana,
 SIN tabla de Excel- se sigue cargando igual.
 """
-import hashlib
 from datetime import date
 from decimal import Decimal
-from io import BytesIO
 
-from django.core.files.base import ContentFile
 from django.test import TestCase
-from openpyxl import Workbook
 
 from siifweb import cargas
 from siifweb.models import CargaReporte, Cdp, CdpImputacion, Proyecto
 
-COLUMNAS_CDP = ["NRO_CDP", "FECHA_DISP", "OBJETO_CERT", "ID_CENTROCOSTO", "SOLICITANTE",
-                "IDENTIFICACION_PRESUPUESTAL", "NOMBRE_RUBRO", "FONDO", "NOMBRE_FONDO",
-                "PROYECTO", "VALOR_CERTIFICADO", "VALOR_DISPONIBILIDAD_DEF", "SALDO_CERTF"]
+from .fabricas import libro_plano, subir
 
 
 def fila_cdp(**cambios):
@@ -42,27 +36,8 @@ def fila_cdp(**cambios):
     return fila
 
 
-def libro_cdp(filas):
-    """Como los emite SIIFWEB: una hoja plana, sin tabla de Excel."""
-    wb = Workbook()
-    hoja = wb.active
-    hoja.title = "Hoja1"
-    hoja.append(COLUMNAS_CDP)
-    for f in filas:
-        hoja.append([f[c] for c in COLUMNAS_CDP])
-    buffer = BytesIO()
-    wb.save(buffer)
-    return buffer.getvalue()
-
-
 def cargar(filas, vigencia=2025):
-    datos = libro_cdp(filas)
-    registro = CargaReporte(tipo_reporte="cdp", vigencia=vigencia,
-                            hash=hashlib.sha256(datos + str(len(filas)).encode()).hexdigest())
-    registro.archivo.save("cdp.xlsx", ContentFile(datos), save=True)
-    cargas.procesar(registro)
-    registro.refresh_from_db()
-    return registro
+    return subir("cdp", vigencia, libro_plano(filas))
 
 
 class CargadorDeCdp(TestCase):
@@ -110,12 +85,7 @@ class CargadorDeCdp(TestCase):
     def test_el_reporte_de_secop_no_se_cuela_por_el_cargador_de_cdp(self):
         """Cada tipo lee lo suyo: un libro de SECOP en el cargador de CDP falla claro."""
         from .fabricas import fila, libro
-        datos = libro([fila()]).getvalue()
-        registro = CargaReporte(tipo_reporte="cdp", vigencia=2025,
-                                hash=hashlib.sha256(datos).hexdigest())
-        registro.archivo.save("mezclado.xlsx", ContentFile(datos), save=True)
-        cargas.procesar(registro)
-        registro.refresh_from_db()
+        registro = subir("cdp", 2025, libro([fila()]).getvalue())
         self.assertEqual(registro.estado, CargaReporte.Estado.ERROR)
         self.assertEqual(Cdp.objects.count(), 0)
 
@@ -141,20 +111,7 @@ class CargadorDeObligaciones(TestCase):
                    "ORDEN PAGO", "12", "2025", "500",
                    "16", "Infraestructura", self.rp.nro_rp, "2.3.2.01.01", "Rubro de prueba",
                    "1", "Recursos propios", self.proy.bpin, "3000000", "0", "3000000"]
-        wb = Workbook()
-        hoja = wb.active
-        hoja.append(COLUMNAS_OBLI)
-        hoja.append(valores)
-        buffer = BytesIO()
-        wb.save(buffer)
-        datos = buffer.getvalue()
-
-        registro = CargaReporte(tipo_reporte="obligaciones", vigencia=vigencia,
-                                hash=hashlib.sha256(datos).hexdigest())
-        registro.archivo.save("obligaciones.xlsx", ContentFile(datos), save=True)
-        cargas.procesar(registro)
-        registro.refresh_from_db()
-        return registro
+        return subir("obligaciones", vigencia, libro_plano([dict(zip(COLUMNAS_OBLI, valores))]))
 
     def test_carga_el_objeto_de_la_obligacion(self):
         from siifweb.models import Obligacion

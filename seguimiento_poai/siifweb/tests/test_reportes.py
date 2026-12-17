@@ -269,6 +269,23 @@ class FinancieroConTodosLosProyectos(Base):
         self.assertIsNone(fila["FechaPrimerCDP"])
         self.assertEqual(filas[("202500000000001", 2025)]["ValorCertificado"], 10000000)
 
+    def test_una_reserva_sin_cdp_de_origen_sale_sin_vigencia(self):
+        """Pasa cuando no se ha cargado el consolidado de CDP de la vigencia anterior."""
+        from datetime import date
+
+        from siifweb.models import Reserva, ReservaImputacion
+
+        from .fabricas import catalogos, tercero
+        rubro, fuente, _ = catalogos()
+        reserva = Reserva.objects.create(vigencia=2024, nro_reserva="1", fecha_reserva=date(2024, 1, 2),
+                                         beneficiario=tercero())
+        ReservaImputacion.objects.create(reserva=reserva, rubro=rubro, fuente=fuente, proyecto=self.con_cadena,
+                                         valor_reserva=300, valor_reserva_def=300, obligaciones_reserva=0,
+                                         pagos_reserva=0, saldo_reserva=300)
+        filas = self.filas(bpin="202500000000001")
+        self.assertEqual([v for _, v in filas], [None, 2024, 2025])
+        self.assertEqual(filas[("202500000000001", None)]["ValorSaldoReservas"], 300)
+
     def test_salen_todos_los_proyectos_del_aplicativo(self):
         from siifweb.models import Proyecto
         self.assertEqual({b for b, _ in self.filas()}, set(Proyecto.objects.values_list("bpin", flat=True)))

@@ -16,7 +16,7 @@ from siifweb.admin import CargaReporteForm
 from siifweb.models import (CargaReporte, Departamento, FormulacionProyecto, IndicadorCatalogo, IndicadorMGA,
                             IndicadorProyecto, Municipio, ProductoCatalogo)
 
-from .fabricas import cadena, libro, proyecto
+from .fabricas import cadena, libro, proyecto, subir
 
 COLUMNAS = cargas.COLUMNAS_PIIP
 HOMOLOGADO = "410402000"      # esta en el plan: queda homologado por codigo
@@ -53,12 +53,7 @@ def fuera_del_plan(**cambios):
 
 def carga_piip(filas):
     datos = libro(filas, tabla="InfoGeneral", hoja="IndicadoresPIIP", columnas=COLUMNAS).getvalue()
-    registro = CargaReporte(tipo_reporte=CargaReporte.TipoReporte.PIIP, vigencia=None,
-                            hash=hashlib.sha256(datos).hexdigest())
-    registro.archivo.save("ReporteSIIFWEB.xlsx", ContentFile(datos), save=True)
-    cargas.procesar(registro)
-    registro.refresh_from_db()
-    return registro
+    return subir("piip", None, datos)
 
 
 def un_indicador_del_plan_fuera_del_catalogo():

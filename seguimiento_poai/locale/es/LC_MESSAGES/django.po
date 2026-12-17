@@ -19,9 +19,6 @@ msgstr "Mostrar u ocultar la contraseña"
 msgid "Type to search"
 msgstr "Buscar"
 
-msgid "Search apps and models..."
-msgstr "Buscar en el menú..."
-
 msgid "Filters"
 msgstr "Filtros"
 
@@ -40,18 +37,9 @@ msgstr "No hay registros con esa búsqueda o esos filtros."
 msgid "No data"
 msgstr "Sin datos"
 
-msgid "Not enough data."
-msgstr "No hay datos suficientes."
-
 #, python-format
 msgid "By %(filter_title)s"
 msgstr "Por %(filter_title)s"
-
-msgid "Previous"
-msgstr "Anterior"
-
-msgid "Next"
-msgstr "Siguiente"
 
 msgid "Select all rows"
 msgstr "Seleccionar todas las filas"
@@ -68,29 +56,17 @@ msgstr "Seleccionar la acción"
 msgid "Run"
 msgstr "Ejecutar"
 
-msgid "More actions"
-msgstr "Más acciones"
-
 msgid "Expand row"
 msgstr "Desplegar la fila"
 
-msgid "Collapse"
-msgstr "Contraer"
-
 msgid "Nothing matched your search"
 msgstr "No hay coincidencias"
-
-msgid "Recent searches"
-msgstr "Búsquedas recientes"
 
 msgid "Navigate"
 msgstr "Navegar"
 
 msgid "Select"
 msgstr "Seleccionar"
-
-msgid "All applications"
-msgstr "Todas las aplicaciones"
 
 # Filtros de rango y de opcion
 msgid "From"
@@ -99,23 +75,11 @@ msgstr "Desde"
 msgid "To"
 msgstr "Hasta"
 
-msgid "Date from"
-msgstr "Desde"
-
-msgid "Date to"
-msgstr "Hasta"
-
 msgid "Date"
 msgstr "Fecha"
 
-msgid "Value"
-msgstr "Valor"
-
 msgid "Select value"
 msgstr "Seleccionar valor"
-
-msgid "No"
-msgstr "No"
 
 msgid "True"
 msgstr "Sí"
@@ -124,26 +88,8 @@ msgid "False"
 msgstr "No"
 
 # Formularios
-msgid "General"
-msgstr "General"
-
-msgid "Go back"
-msgstr "Volver"
-
-msgid "Cancel"
-msgstr "Cancelar"
-
-msgid "Submit"
-msgstr "Enviar"
-
-msgid "Edit"
-msgstr "Editar"
-
 msgid "Choose file to upload"
 msgstr "Elegir archivo"
-
-msgid "Current file"
-msgstr "Archivo actual"
 
 msgid "Click to download"
 msgstr "Descargar"
@@ -151,20 +97,8 @@ msgstr "Descargar"
 msgid "Image preview"
 msgstr "Vista previa de la imagen"
 
-msgid "Add row"
-msgstr "Agregar fila"
-
-msgid "Add new item"
-msgstr "Agregar"
-
 msgid "This item will be deleted."
 msgstr "Este registro se eliminará."
 
 msgid "Click to cancel"
 msgstr "Cancelar"
-
-msgid "User permissions"
-msgstr "Permisos del usuario"
-
-msgid "Group permissions"
-msgstr "Permisos del rol"

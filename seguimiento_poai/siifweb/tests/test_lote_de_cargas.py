@@ -7,15 +7,8 @@ una sola tanda. Las pruebas de OrdenDeProceso (test_admin_y_sistema.py) solo ano
 procesamiento simulado; aqui cada archivo se procesa de verdad y se revisa que todo quede enlazado
 con el mismo proyecto.
 """
-import hashlib
-from io import BytesIO
-from unittest.mock import patch
-
-from django.contrib import admin
 from django.contrib.auth import get_user_model
-from django.core.files.base import ContentFile
-from django.test import RequestFactory, TestCase
-from openpyxl import Workbook
+from django.test import TestCase
 
 from siifweb import cargas
 from siifweb.models import (BpinProceso, CargaReporte, CdpImputacion, CompromisoImputacion, ContratoActa,
@@ -23,6 +16,7 @@ from siifweb.models import (BpinProceso, CargaReporte, CdpImputacion, Compromiso
                             ReservaImputacion)
 
 from . import fabricas
+from .fabricas import libro_plano, subir
 from .test_formulacion_piip import fila as fila_piip
 
 BPIN = "202500000000001"
@@ -63,26 +57,6 @@ HISTORIAL = [{**CONTRATO, "NRO_COMPROBANTEPPTAL": "55", "PREFIJO": "2025", "NROD
               "CONCEPTO": "Primer pago", "FECHA_PAGO": "25/03/2025", "NRODOC_ACTA": "1"}]
 
 
-def plano(filas):
-    """Como los emite SIIFWEB: una hoja plana, sin tabla de Excel, con los encabezados de la primera fila."""
-    wb = Workbook()
-    hoja = wb.active
-    columnas = list(filas[0])
-    hoja.append(columnas)
-    for f in filas:
-        hoja.append([f[c] for c in columnas])
-    buffer = BytesIO()
-    wb.save(buffer)
-    return buffer.getvalue()
-
-
-def subir(tipo, vigencia, datos):
-    registro = CargaReporte(tipo_reporte=tipo, vigencia=vigencia,
-                            hash=hashlib.sha256(f"{tipo}-{vigencia}".encode() + datos).hexdigest())
-    registro.archivo.save(f"{tipo}.xlsx", ContentFile(datos), save=True)
-    return registro
-
-
 class LoteCompleto(TestCase):
     """Los ocho archivos de una rutina (dos vigencias de CDP por la reserva) subidos al reves y procesados
     juntos: cada uno termina Procesado y la cadena queda enlazada con el mismo proyecto."""
@@ -90,39 +64,27 @@ class LoteCompleto(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.usuario = get_user_model().objects.create_superuser("lote", "lote@sucre.gov.co", "clave")
-
-    def setUp(self):
         # Al reves del orden que exigen los FK: la accion tiene que ordenarlos sola
         datos_piip = fabricas.libro([fila_piip(BPIN=BPIN), fila_piip(BPIN=SIN_SIIFWEB)], tabla="InfoGeneral",
                                     hoja="IndicadoresPIIP", columnas=cargas.COLUMNAS_PIIP).getvalue()
-        subir("piip", None, datos_piip)
-        subir("secop", None, fabricas.libro([fabricas.fila(BPIN=BPIN)]).getvalue())
-        subir("historial", None, plano(HISTORIAL))
-        subir("reservas", 2025, plano([RESERVA_2025]))
-        subir("obligaciones", 2025, plano([OBLIGACION_2025]))
-        subir("compromisos", 2025, plano([RP_2025]))
-        subir("cdp", 2025, plano([CDP_2025]))
-        subir("cdp", 2024, plano([CDP_2024]))
-
-    def procesar_todo(self):
-        """La accion del admin sobre todas las cargas, sin simular el procesamiento. Devuelve el orden."""
-        registro = admin.site._registry[CargaReporte]
-        peticion = RequestFactory().post("/")
-        peticion.user = self.usuario
-        with patch.object(cargas, "procesar", wraps=cargas.procesar) as procesar, \
-                patch.object(type(registro), "message_user"):
-            registro.procesar_cargas(peticion, CargaReporte.objects.all())
-        return [(c.args[0].tipo_reporte, c.args[0].vigencia) for c in procesar.call_args_list]
+        for tipo, vigencia, datos in (("piip", None, datos_piip),
+                                      ("secop", None, fabricas.libro([fabricas.fila(BPIN=BPIN)]).getvalue()),
+                                      ("historial", None, libro_plano(HISTORIAL)),
+                                      ("reservas", 2025, libro_plano([RESERVA_2025])),
+                                      ("obligaciones", 2025, libro_plano([OBLIGACION_2025])),
+                                      ("compromisos", 2025, libro_plano([RP_2025])),
+                                      ("cdp", 2025, libro_plano([CDP_2025])),
+                                      ("cdp", 2024, libro_plano([CDP_2024]))):
+            subir(tipo, vigencia, datos, procesar=False)
+        cls.orden = fabricas.procesar_con_la_accion(cls.usuario)
 
     def test_todas_quedan_procesadas_en_el_orden_de_los_fk(self):
-        orden = self.procesar_todo()
-        self.assertEqual(orden, [("cdp", 2024), ("cdp", 2025), ("compromisos", 2025), ("obligaciones", 2025),
-                                 ("reservas", 2025), ("historial", None), ("secop", None), ("piip", None)])
+        self.assertEqual(self.orden, [("cdp", 2024), ("cdp", 2025), ("compromisos", 2025), ("obligaciones", 2025),
+                                      ("reservas", 2025), ("historial", None), ("secop", None), ("piip", None)])
         for carga in CargaReporte.objects.all():
             self.assertEqual(carga.estado, CargaReporte.Estado.PROCESADO, f"{carga.tipo_reporte}: {carga.mensaje}")
 
     def test_la_cadena_queda_enlazada_con_el_mismo_proyecto(self):
-        self.procesar_todo()
         proyecto = Proyecto.objects.get(bpin=BPIN)
         self.assertEqual(proyecto.nombre, "Vía de prueba")          # el nombre llega por el historial
         cdp = CdpImputacion.objects.get(proyecto=proyecto, cdp__vigencia=2025)
@@ -137,7 +99,6 @@ class LoteCompleto(TestCase):
         self.assertEqual(BpinProceso.objects.get(bpin=BPIN).proyecto, proyecto)
 
     def test_la_ficha_se_enlaza_al_proyecto_que_crearon_los_consolidados(self):
-        self.procesar_todo()
         self.assertEqual(FormulacionProyecto.objects.get(bpin=BPIN).proyecto, Proyecto.objects.get(bpin=BPIN))
         self.assertIsNone(FormulacionProyecto.objects.get(bpin=SIN_SIIFWEB).proyecto)
         piip = CargaReporte.objects.get(tipo_reporte="piip")
@@ -146,14 +107,13 @@ class LoteCompleto(TestCase):
 
     def test_procesar_el_lote_otra_vez_deja_lo_mismo(self):
         """Volver a seleccionar todo y procesar (por ejemplo, tras un corte a los 2 minutos) no duplica nada."""
-        self.procesar_todo()
-        antes = [m.objects.count() for m in (CdpImputacion, CompromisoImputacion, ObligacionImputacion,
-                                              ReservaImputacion, ContratoImputacion, BpinProceso,
-                                              FormulacionProyecto, Proyecto)]
-        self.procesar_todo()
-        despues = [m.objects.count() for m in (CdpImputacion, CompromisoImputacion, ObligacionImputacion,
-                                                ReservaImputacion, ContratoImputacion, BpinProceso,
-                                                FormulacionProyecto, Proyecto)]
-        self.assertEqual(despues, antes)
+        def filas():
+            return {m.__name__: m.objects.count()
+                    for m in (CdpImputacion, CompromisoImputacion, ObligacionImputacion, ReservaImputacion,
+                              ContratoImputacion, BpinProceso, FormulacionProyecto, Proyecto)}
+
+        antes = filas()
+        fabricas.procesar_con_la_accion(self.usuario)
+        self.assertEqual(filas(), antes)
         self.assertFalse(CargaReporte.objects.exclude(estado=CargaReporte.Estado.PROCESADO).exists())
 

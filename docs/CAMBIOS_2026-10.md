@@ -2295,18 +2295,19 @@ sale en su fila en cero.
 
 Pedido del usuario: en las listas, Unfold agregaba junto a la ruta de navegacion "13 resultados (16 total)" cuando
 habia un filtro activo. En las listas de regalias salia siempre, porque abren sin CERRADO ni DESAPROBADO. Se oculta en
-todas las listas con una regla de `static/css/admin_styles.css`. El numero de filas sigue al pie de la lista. El
+todas las listas con una regla de `static/css/admin_styles.css` (desde el §107, en la
+plantilla). El numero de filas sigue al pie de la lista. El
 "16 total" era un enlace que abria la lista sin filtros; para eso queda el boton de limpiar del panel de filtros.
 
 ## 102. El menu del usuario, en el encabezado (16 de diciembre)
 
 Pedido del usuario: el menu del usuario pasa del pie de la barra lateral al encabezado, arriba a la derecha, como un
-icono de persona que lo despliega, con el boton "+" de agregar a su izquierda. Trae el nombre, ver el sitio, cambiar
+icono de persona que lo despliega, con el boton "+" de agregar a su izquierda. Trae el nombre, cambiar
 contraseña y cerrar sesion (el tema no sale porque `UNFOLD["THEME"]` lo fija en claro); no sale en las ventanas
 emergentes. Unfold 0.101 no tiene un ajuste para moverlo, asi que dos plantillas de
 `seguimiento_poai/templates/unfold/helpers/` **reemplazan a las de unfold**: `navigation_user.html` (vacia) y
 `userlinks.html` (la de unfold mas el menu). La carpeta va en `TEMPLATES["DIRS"]`, para que gane sin depender del orden
-de `INSTALLED_APPS`. **Al actualizar django-unfold hay que compararlas con las de la version nueva.** Se quitaron de
+de `INSTALLED_APPS`. (Desde el §107 `userlinks.html` ya no existe: la reemplaza `header.html`.) Se quitaron de
 `admin_styles.css` los estilos de la tarjeta del pie de la barra, que ya no existe. Pruebas: `MenuDelUsuario` en
 `siifweb/tests/test_admin_y_sistema.py`.
 
@@ -2346,5 +2347,23 @@ Pedidos del usuario:
   vacio: llevaban al mismo admin.
 - **Textos en ingles:** "Welcome back to", "Type to search" y "Filters" pasan a "Bienvenido de nuevo a", "Buscar" y
   "Filtros". Unfold no los trae en español; se traducen en `locale/es/LC_MESSAGES/django.po`, con los demas textos de
-  las listas, los filtros y los formularios que tenian el mismo problema (52). El `.mo` se compila con
+  las listas, los filtros y los formularios que tenian el mismo problema. El `.mo` se compila con
   `herramientas/compilar_traducciones.py` y va en git: Railway no compila nada.
+
+## 107. Revision de los cambios del 16 de diciembre (16 de diciembre)
+
+Pedido del usuario: aplicar los diez puntos de la revision de §99 a §106. Lo que se ve no cambia.
+- **Correccion, Reporte Financiero:** sin filtro de vigencia fallaba si un proyecto tenia una reserva sin CDP de origen
+  (no se ha cargado el consolidado de CDP de la vigencia anterior) y ademas documentos con vigencia. Venia de §100 y no
+  llego a produccion. Ahora la reserva sale en una fila sin vigencia, como antes.
+- **Reporte Financiero:** los filtros de BPIN y nombre se escriben una sola vez, y con vigencias elegidas se leen solo
+  los proyectos que salen (para 2025, 142 de 711). En local, con la vigencia 2025, pasa de 358 a 273 ms. Las filas son
+  las mismas en los 8 casos comparados.
+- **Encabezado:** `templates/unfold/helpers/header.html` extiende la de unfold y reemplaza a `userlinks.html`, que era
+  una copia. Tambien quita el conteo de las listas, que antes se ocultaba con CSS.
+- **Titulos de columna:** un campo de `ORDEN_POR_COLUMNA` que no este en `list_display` da error, en vez de dejar el
+  titulo sin enlace y sin aviso.
+- **Textos en español:** el catalogo queda en 30; se quitaron 22 de componentes de unfold que no se usan. Si se activa
+  uno (el buscador del menu, las acciones por fila...), hay que agregar sus textos.
+- **Pruebas:** `libro_plano`, `subir` y `procesar_con_la_accion` quedan en `siifweb/tests/fabricas.py` y reemplazan
+  las copias que habia en las pruebas; el lote completo se procesa una vez y no en cada prueba.

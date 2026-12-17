@@ -19,6 +19,7 @@ from cuipo.models import (CPC, ConceptoCUIPO, CorteEjecucionGastos, DetalleSecto
 from cuipo.models import DistribucionBPIN
 from siifweb.models import (CentroCosto, FormulacionProyecto, Fuente, IndicadorCatalogo, IndicadorProyecto,
                             MetaVigenciaIndicador, ProductoCatalogo, Rubro)
+from siifweb.tests.fabricas import libro_plano
 
 D = Decimal
 
@@ -55,15 +56,7 @@ def reporte_basico():
 
 
 def libro_ejecucion(filas):
-    wb = Workbook()
-    hoja = wb.active
-    hoja.title = "Hoja1"
-    hoja.append(COLUMNAS)
-    for f in filas:
-        hoja.append([f[c] for c in COLUMNAS])
-    buffer = BytesIO()
-    wb.save(buffer)
-    return buffer.getvalue()
+    return libro_plano(filas, COLUMNAS)
 
 
 def cortar(filas, vigencia=2026, fecha_fin=date(2026, 9, 30)):
