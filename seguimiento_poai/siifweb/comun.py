@@ -33,6 +33,29 @@ def hash_archivo(archivo):
     return digest.hexdigest()
 
 
+class DobleListaSinAyuda:
+    """Los campos de `filter_horizontal`, sin el texto de ayuda que Django agrega debajo ("Mantenga presionado
+    Control..."; pedido del usuario, 16/12/2026). Los que van dentro de las listas ("Elija...", "Eliminar...") los
+    escribe el JavaScript de Django y los oculta static/css/admin_styles.css (.selector .helptext)."""
+
+    def formfield_for_manytomany(self, db_field, request, **kwargs):
+        campo = super().formfield_for_manytomany(db_field, request, **kwargs)
+        if campo and db_field.name in self.filter_horizontal:
+            campo.help_text = ""
+        return campo
+
+
+class TituloConIdentificador:
+    """El formulario se titula solo con el `identificador` del objeto: los proyectos de SIIFWEB y de regalias, con su
+    BPIN y sin el nombre (pedido del usuario, 16/12/2026). Aqui, la pestana del navegador; la ruta del encabezado la
+    pone templates/unfold/helpers/header_title.html."""
+
+    def render_change_form(self, request, context, add=False, change=False, form_url="", obj=None):
+        if obj:
+            context["subtitle"] = obj.identificador
+        return super().render_change_form(request, context, add, change, form_url, obj)
+
+
 class SoloLectura(ModelAdmin):
     """Los datos migrados se revisan, no se editan a mano."""
     compressed_fields = True

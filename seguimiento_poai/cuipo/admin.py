@@ -656,9 +656,7 @@ class DistribucionBPINAdmin(ListaDeDistribuciones, ModelAdmin):
                        "fecha_validacion", "cuadre_por_fila", "pantalla", "resultado_validacion")
     fieldsets = (
         (None, {"fields": ("corte", "periodo", "bpin", "regla", "productos_del_bpin", "observacion", "pantalla")}),
-        ("Estado", {"fields": ("estado", "validado_por", "fecha_validacion", "resultado_validacion"),
-                    "description": "Borrador → validado (sin errores) → enviado. Una validada puede volver a borrador; "
-                                   "una enviada ya no cambia."}),
+        ("Estado", {"fields": ("estado", "validado_por", "fecha_validacion", "resultado_validacion")}),
         ("Cuadre con SIIFWEB", {"fields": ("cuadre_por_fila",)}),
     )
     inlines = (LineaCUIPOInline,)
@@ -666,6 +664,11 @@ class DistribucionBPINAdmin(ListaDeDistribuciones, ModelAdmin):
 
     def has_add_permission(self, request):
         return False
+
+    def get_form(self, request, obj=None, change=False, **kwargs):
+        # Sin los textos de ayuda del modelo (pedido del usuario, 16/12/2026)
+        kwargs["help_texts"] = {"periodo": "", "bpin": ""}
+        return super().get_form(request, obj, change, **kwargs)
 
     def get_queryset(self, request):
         """Filas del corte del BPIN que entran al CUIPO (las de derivacion.filas_cuipo) y productos

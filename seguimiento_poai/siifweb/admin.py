@@ -27,7 +27,8 @@ from unfold.sections import TableSection
 from unfold.widgets import UnfoldAdminFileFieldWidget
 
 from . import cargas, tablero
-from .comun import SoloLectura, VariosFilter, entero_o_none, hash_archivo, pesos
+from .comun import (DobleListaSinAyuda, SoloLectura, TituloConIdentificador, VariosFilter, entero_o_none,
+                    hash_archivo, pesos)
 from .lista_propia import ListaDeMetas, ListaDeProgramacion, ListaDeProyectosSiifweb
 from .programacion_admin import ProgramacionDelProyectoMixin
 from .models import (BpinProceso, CargaReporte, Cdp, CdpImputacion, CentroCosto, Clasificacion,
@@ -53,13 +54,13 @@ admin.site.unregister(User)
 admin.site.unregister(Group)
 
 @admin.register(User)
-class UserAdmin(BaseUserAdmin,ModelAdmin):
+class UserAdmin(DobleListaSinAyuda, BaseUserAdmin, ModelAdmin):
     form = UserChangeForm
     add_form = UserCreationForm
     change_password_form = AdminPasswordChangeForm
 
 @admin.register(Group)
-class GroupAdmin(BaseGroupAdmin,ModelAdmin):
+class GroupAdmin(DobleListaSinAyuda, BaseGroupAdmin, ModelAdmin):
     pass
 
 def suma_de(modelo, campo, relacion="proyecto"):
@@ -588,7 +589,8 @@ class SoporteSinLimpiar(UnfoldAdminFileFieldWidget):
 
 
 @admin.register(Proyecto)
-class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, ModelAdmin):
+class ProyectoAdmin(ListaDeProyectosSiifweb, ProgramacionDelProyectoMixin, DobleListaSinAyuda,
+                    TituloConIdentificador, ModelAdmin):
     compressed_fields = False
     list_fullwidth = True
     # La tabla de la lista es propia (siifweb.lista_propia, 28/11/2026): list_display da el orden de
@@ -1881,7 +1883,7 @@ def _columna_meta_del_anio(anio):
 
 
 @admin.register(MetaIndicador)
-class MetaIndicadorAdmin(ListaDeMetas, ModelAdmin):
+class MetaIndicadorAdmin(ListaDeMetas, DobleListaSinAyuda, ModelAdmin):
     # La tabla de la lista es propia (siifweb.lista_propia, 28/11/2026): list_display da el orden de los
     # encabezados, y list_sections queda para la tabla de Unfold de las ventanas emergentes
     form = MetaIndicadorForm
@@ -2353,7 +2355,7 @@ class ProductoMGAAdmin(CatalogoPlan):
 
 
 @admin.register(IndicadorMGA)
-class IndicadorMGAAdmin(CatalogoPlan):
+class IndicadorMGAAdmin(DobleListaSinAyuda, CatalogoPlan):
     list_display = ("codigo", "nombre", "producto_mga", "unidad_medida", "es_nacional", "es_territorial",
                     "estado")
     list_filter = (("ods", RelatedDropdownFilter), ("unidad_medida", RelatedDropdownFilter),
@@ -2492,7 +2494,7 @@ class SeguimientoMetaInline(TabularInline):
 
 
 @admin.register(ProgramacionProyectos)
-class ProgramacionProyectosAdmin(ListaDeProgramacion, ModelAdmin):
+class ProgramacionProyectosAdmin(ListaDeProgramacion, DobleListaSinAyuda, ModelAdmin):
     # La tabla de la lista es propia (siifweb.lista_propia, 28/11/2026)
     compressed_fields = True
     list_fullwidth = True

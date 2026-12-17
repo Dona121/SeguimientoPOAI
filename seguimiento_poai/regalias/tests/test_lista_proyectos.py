@@ -18,7 +18,7 @@ from regalias.admin import IndicadorFilter, MetaPDDFilter
 from regalias.models import ContratoRegalias, EstadoProyectoRegalias, ProyectoRegalias
 from siifweb.models import IndicadorCatalogo, MetaIndicador, ProductoCatalogo, UnidadMedida
 
-from .fabricas import DEPARTAMENTO, MUNICIPIO, catalogos, estado, proyecto, usuario_de
+from .fabricas import DEPARTAMENTO, DESCENTRALIZADA, MUNICIPIO, catalogos, estado, proyecto, usuario_de
 
 LISTA = reverse("admin:regalias_proyectodepartamento_changelist")
 MUNICIPIOS = reverse("admin:regalias_proyectomunicipio_changelist")
@@ -169,6 +169,22 @@ class LaTabla(TestCase):
         self.assertEqual(respuesta.status_code, 200)
         self.assertNotContains(respuesta, '<table class="lp result-list">')
         self.assertNotContains(respuesta, "lp-estados")
+
+
+class ElTituloDelFormulario(TestCase):
+    def test_solo_el_bpin_en_la_ruta_y_en_la_pestana(self):
+        """Sin el nombre del proyecto, en las tres hojas (pedido del usuario, 16/12/2026)."""
+        self.client.force_login(get_user_model().objects.create_superuser("admin", "a@b.co", "clave"))
+        for n, (hoja, clasificacion) in enumerate((("departamento", DEPARTAMENTO), ("descentralizada", DESCENTRALIZADA),
+                                                   ("municipio", MUNICIPIO))):
+            with self.subTest(hoja=hoja):
+                p = proyecto(f"202500005010{n}", clasificacion, nombre="Nombre del proyecto")
+                html = self.client.get(reverse(f"admin:regalias_proyecto{hoja}_change", args=(p.pk,))).content.decode()
+                ruta = html.split('id="header-inner"', 1)[1].split("</h1>", 1)[0]
+                pestana = html.split("<title>", 1)[1].split("</title>", 1)[0]
+                self.assertRegex(ruta, rf">\s*{p.bpin}\s*</a")
+                self.assertTrue(pestana.strip().startswith(f"{p.bpin} |"), pestana)
+                self.assertNotIn("Nombre del proyecto", ruta + pestana)
 
 
 class LosConteosPorEstado(TestCase):

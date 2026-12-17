@@ -426,6 +426,11 @@ class Proyecto(Fechas):
     def __str__(self):
         return f"{self.bpin} - {self.nombre or ''}"
 
+    @property
+    def identificador(self):
+        """Como sale en la ruta del encabezado y en la pestana del navegador: el BPIN, o el id si no tiene."""
+        return self.bpin or str(self.pk)
+
 
 class Tercero(Fechas):
     codigo = models.CharField(max_length=30, verbose_name="Codigo", blank=True, null=True, unique=True)

@@ -790,6 +790,10 @@ Ganan porque esa carpeta esta en `TEMPLATES["DIRS"]`. **Al actualizar django-unf
 `siifweb/tests/test_admin_y_sistema.py`, avisa si el menu deja de salir, vuelve a la barra lateral o queda
 repetido, y si vuelve el conteo.
 
+`header_title.html`, en la misma carpeta, es una copia corta de la de unfold: en la ruta del encabezado usa el
+`identificador` del objeto si lo tiene (el proyecto sale con su BPIN, o su id, y sin el nombre). Compararla al
+actualizar unfold.
+
 `templates/registration/logged_out.html` reemplaza el contenido de la de unfold; compararla al actualizarlo: la
 pagina de salida con su mensaje en español y sin el agradecimiento.
 
@@ -1098,8 +1102,8 @@ Se prueba en `convocatorias/tests/test_convocatorias.py`.
 - `siifweb/templates/siifweb/ficha_proyecto.html` — la ficha del proyecto; desde el 5/12/2026 cada
   pestana y la ventana del detalle en `ficha_proyecto/`, y sus estilos y su JavaScript en
   `static/css/ficha_proyecto.css` y `static/js/ficha_proyecto.js`
-- `templates/` — las tres plantillas que cambian las de unfold (el menu del usuario en el encabezado y
-  la pagina de salida); revisarlas al actualizar unfold
+- `templates/` — las cuatro plantillas que cambian las de unfold (el menu del usuario y la ruta en el
+  encabezado, y la pagina de salida); revisarlas al actualizar unfold
 - `locale/` — los textos de unfold en español
 - `static/js/confirmar.js` — la ventana de confirmacion antes de borrar (formularios con
   `data-confirmar`), en todas las paginas

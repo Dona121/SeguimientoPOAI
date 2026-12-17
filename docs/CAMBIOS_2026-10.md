@@ -2367,3 +2367,28 @@ Pedido del usuario: aplicar los diez puntos de la revision de §99 a §106. Lo q
   uno (el buscador del menu, las acciones por fila...), hay que agregar sus textos.
 - **Pruebas:** `libro_plano`, `subir` y `procesar_con_la_accion` quedan en `siifweb/tests/fabricas.py` y reemplazan
   las copias que habia en las pruebas; el lote completo se procesa una vez y no en cada prueba.
+
+## 108. Listas dobles sin textos de ayuda (16 de diciembre)
+
+Pedido del usuario: en los campos con dos listas (`filter_horizontal`) se quitan "Elija ... seleccionándolos y luego use
+el botón "Elegir"", "Eliminar ..." y "Mantenga presionado "Control" o "Comando"...". Son las clasificaciones del
+proyecto, los ODS de la meta y del indicador MGA, los municipios de la programacion, los roles y permisos del usuario y
+los permisos del rol. El de debajo lo quita `DobleListaSinAyuda` (`siifweb/comun.py`), que deben llevar los admin con
+`filter_horizontal`; los de adentro los escribe el JavaScript de Django y los oculta `static/css/admin_styles.css`.
+Prueba: `ListasDobles`, que falla si un campo nuevo trae el texto.
+Tambien se ven mas altas, con unas doce opciones a la vista en vez de seis.
+
+## 109. El formulario del proyecto, titulado con el BPIN (16 de diciembre)
+
+Pedido del usuario: la ruta del encabezado y la pestana del navegador decian "BPIN - nombre"; ahora solo el BPIN, o el
+id si el proyecto no tiene. Vale para los proyectos de SIIFWEB y las tres hojas de regalias. Sale del `identificador` de
+cada modelo, que usan `templates/unfold/helpers/header_title.html` (la ruta) y `TituloConIdentificador`, en
+`siifweb/comun.py` (la pestana). Las listas desplegables de otros formularios siguen con "BPIN - nombre", que sirve
+para elegir. Pruebas: `TituloDelProyecto` y `ElTituloDelFormulario`.
+
+## 110. Distribuciones por BPIN: el formulario sin textos de ayuda (16 de diciembre)
+
+Pedido del usuario: se quitan "10909 = tercer trimestre, 11212 = cuarto" (periodo), "0 = inversión sin proyecto" (BPIN) y
+la explicacion de los estados. Los del periodo y el BPIN siguen en el modelo y solo se quitan del formulario
+(`DistribucionBPINAdmin.get_form`), para no necesitar una migracion. Los estados siguen explicados en el globo de ayuda
+de la pantalla Distribuir. Prueba: `EnLaPantallaYElAdmin`.

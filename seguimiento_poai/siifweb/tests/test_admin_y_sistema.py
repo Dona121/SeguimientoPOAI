@@ -10,7 +10,7 @@ from io import StringIO
 from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from django.urls import reverse
 
 from siifweb.models import BpinProceso, ContratoSecop, ProcesoSecop, Proyecto
@@ -243,6 +243,40 @@ class MenuDelUsuario(TestCase):
                 self.assertContains(respuesta, 'id="header-inner"')
                 self.assertNotContains(respuesta, "openUserLinks")
                 self.assertNotContains(respuesta, 'id="logout-form"')
+
+
+class TituloDelProyecto(TestCase):
+    """El formulario del proyecto se titula solo con el BPIN, o con el id si no tiene (pedido del usuario,
+    16/12/2026)."""
+
+    def test_la_ruta_y_la_pestana_sin_el_nombre(self):
+        self.client.force_login(get_user_model().objects.create_superuser("admin", "a@b.co", "clave"))
+        for bpin in ("202500000000001", None):
+            with self.subTest(bpin=bpin):
+                proy = proyecto(bpin, "Nombre del proyecto")
+                html = self.client.get(reverse("admin:siifweb_proyecto_change", args=(proy.pk,))).content.decode()
+                ruta = html.split('id="header-inner"', 1)[1].split("</h1>", 1)[0]
+                pestana = html.split("<title>", 1)[1].split("</title>", 1)[0]
+                esperado = bpin or str(proy.pk)
+                self.assertRegex(ruta, rf">\s*{esperado}\s*</a")
+                self.assertTrue(pestana.strip().startswith(f"{esperado} |"), pestana)
+                self.assertNotIn("Nombre del proyecto", ruta + pestana)
+
+
+class ListasDobles(TestCase):
+    """Los campos de filter_horizontal, sin textos de ayuda (pedido del usuario, 16/12/2026)."""
+
+    def test_ningun_campo_trae_texto_de_ayuda(self):
+        peticion = RequestFactory().get("/")
+        peticion.user = get_user_model().objects.create_superuser("admin", "a@b.co", "clave")
+        revisados = 0
+        for modelo, registro in admin.site._registry.items():
+            for nombre in registro.filter_horizontal:
+                with self.subTest(modelo=modelo.__name__, campo=nombre):
+                    campo = registro.formfield_for_dbfield(modelo._meta.get_field(nombre), peticion)
+                    self.assertEqual(str(campo.help_text), "")
+                    revisados += 1
+        self.assertGreaterEqual(revisados, 7)
 
 
 class DestinoDelIngreso(TestCase):

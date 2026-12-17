@@ -214,6 +214,11 @@ class ProyectoRegalias(Fechas):
         return f"{self.bpin} - {self.nombre[:80]}"
 
     @property
+    def identificador(self):
+        """Como sale en la ruta del encabezado y en la pestana del navegador. Aqui el BPIN es obligatorio."""
+        return self.bpin
+
+    @property
     def codigo_clasificacion(self):
         return self.clasificacion.codigo if self.clasificacion_id else None
 

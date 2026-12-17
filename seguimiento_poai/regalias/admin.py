@@ -18,7 +18,7 @@ from unfold.admin import ModelAdmin
 from unfold.contrib.filters.admin import ChoicesDropdownFilter, MultipleDropdownFilter, RelatedDropdownFilter
 from unfold.decorators import action, display
 
-from siifweb.comun import SoloLectura, VariosFilter, hash_archivo
+from siifweb.comun import SoloLectura, TituloConIdentificador, VariosFilter, hash_archivo
 from siifweb.models import IndicadorCatalogo
 from siifweb.lista_propia import ListaPropiaMixin, cantidad, fechas_en_columnas, nombres_cortos
 from siifweb.comentarios_admin import ComentariosDelProyectoMixin
@@ -214,7 +214,7 @@ DE_LA_PROGRAMACION = ("fuentes", "valor_sgr", "valor_nacion", "valor_otros", "va
 
 
 class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, ComentariosDelProyectoMixin,
-                            SeguimientoFisicoMixin, ModelAdmin):
+                            SeguimientoFisicoMixin, TituloConIdentificador, ModelAdmin):
     """Lo comun a las tres hojas de la matriz. Cada proxy fija su clasificacion.
 
     Las tres muestran todos los campos: los de las tres hojas son editables en cualquiera.

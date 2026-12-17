@@ -180,6 +180,12 @@ class EnLaPantallaYElAdmin(Base):
         self.assertNotIn('value="enviado"', html)
         self.assertIn("Sin errores.", html)
 
+    def test_el_formulario_sin_textos_de_ayuda(self):
+        """Pedido del usuario, 16/12/2026."""
+        respuesta = self.client.get(reverse("admin:cuipo_distribucionbpin_change", args=(self.d.pk,)))
+        for texto in ("tercer trimestre", "inversión sin proyecto", "una enviada ya no cambia"):
+            self.assertNotContains(respuesta, texto)
+
 
 class ElegirCualitativos(Base):
     """La ventana para elegir CPC, detalle sectorial, tercero o politica publica."""
