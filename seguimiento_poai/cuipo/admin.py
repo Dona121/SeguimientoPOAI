@@ -93,6 +93,11 @@ class CorteEjecucionGastosAdmin(ModelAdmin):
         super().save_model(request, obj, form, change)
         if nuevo:
             self._procesar(request, obj)
+        otros = CorteEjecucionGastos.objects.filter(vigencia=obj.vigencia, fecha_inicio=obj.fecha_inicio,
+                                                    fecha_fin=obj.fecha_fin, activo=True, distribuciones__isnull=False)
+        if not change and otros.exists():
+            self.message_user(request, "Ya hay otro corte con estas fechas y sus distribuciones siguen en la lista. Si este "
+                                       "lo reemplaza, desactive el anterior.", messages.WARNING)
 
     def has_delete_permission(self, request, obj=None):
         if obj is not None and obj.distribuciones.exists():
@@ -141,17 +146,22 @@ class CorteEjecucionGastosAdmin(ModelAdmin):
         if request.method == "POST" and request.POST.get("marcar_enviadas"):
             if not request.user.has_perm("cuipo.change_distribucionbpin"):
                 raise PermissionDenied
-            n = 0
+            n, sin_enviar, derivador = 0, [], derivacion.Derivador(corte.vigencia)
             for dist in corte.distribuciones.filter(estado=DistribucionBPIN.Estado.VALIDADO):
                 try:
-                    validacion.cambiar_estado(dist, DistribucionBPIN.Estado.ENVIADO, request.user)
+                    validacion.cambiar_estado(dist, DistribucionBPIN.Estado.ENVIADO, request.user, derivador)
                     n += 1
-                except ValueError as error:       # otro la devolvio a borrador mientras tanto
-                    self.message_user(request, f"{dist.bpin}: {error}", messages.ERROR)
-            self.message_user(request, f"Marcadas como enviadas: {n}.", messages.SUCCESS)
+                except ValueError as error:       # ya tiene errores, u otro la devolvio a borrador mientras tanto
+                    sin_enviar.append(f"{dist.bpin}: {error}")
+            self.message_user(request, f"Marcadas como enviadas: {n}."
+                              + (f" Sin marcar: {len(sin_enviar)}." if sin_enviar else ""),
+                              messages.WARNING if sin_enviar else messages.SUCCESS)
+            for texto in sin_enviar[:20]:
+                self.message_user(request, texto, messages.ERROR)
             return volver
 
-        problemas = plano.revisar(corte)
+        avisos = []
+        problemas = plano.revisar(corte, avisos)
         vista, n_lineas = [], 0
         if not problemas:
             renglones = plano.generar(corte).splitlines()
@@ -161,7 +171,7 @@ class CorteEjecucionGastosAdmin(ModelAdmin):
             **self.admin_site.each_context(request),
             "title": f"Plano CUIPO - {corte}",
             "corte": corte, "periodo": derivacion_periodo(corte), "problemas": problemas,
-            "vista": [r.split("\t") for r in vista], "n_lineas": n_lineas,
+            "avisos": avisos, "vista": [r.split("\t") for r in vista], "n_lineas": n_lineas,
             "estados": [(DistribucionBPIN.Estado(e).label, n) for e, n in estados.items()],
             "validadas": estados.get(DistribucionBPIN.Estado.VALIDADO, 0),
             "puede_marcar": request.user.has_perm("cuipo.change_distribucionbpin"),
@@ -739,7 +749,7 @@ class DistribucionBPINAdmin(ListaDeDistribuciones, ModelAdmin):
         ("Cuadre con SIIFWEB", {"fields": ("cuadre_por_fila",)}),
     )
     inlines = (LineaCUIPOInline,)
-    actions = ("volver_a_precargar", "validar_seleccionadas")
+    actions = ("volver_a_precargar", "actualizar_tercero", "validar_seleccionadas")
 
     def has_add_permission(self, request):
         return False
@@ -1028,16 +1038,21 @@ class DistribucionBPINAdmin(ListaDeDistribuciones, ModelAdmin):
 
     @action(description="Validar las distribuciones seleccionadas", icon="task_alt", permissions=["change"])
     def validar_seleccionadas(self, request, queryset):
-        validadas, con_errores = 0, []
+        validadas, con_errores, con_avisos = 0, [], []
         for dist in queryset.filter(estado=DistribucionBPIN.Estado.BORRADOR).select_related("corte"):
             try:
-                validacion.cambiar_estado(dist, DistribucionBPIN.Estado.VALIDADO, request.user)
+                avisos = validacion.cambiar_estado(dist, DistribucionBPIN.Estado.VALIDADO, request.user)
                 validadas += 1
+                if avisos:
+                    con_avisos.append(f"{dist.bpin}: quedó validada con {len(avisos)} "
+                                      f"{'aviso' if len(avisos) == 1 else 'avisos'}. El primero: {avisos[0].mensaje}")
             except ValueError as error:
                 con_errores.append(f"{dist.bpin}: {error}")
         self.message_user(request, f"Validadas: {validadas}.", messages.SUCCESS if validadas else messages.INFO)
         for texto in con_errores[:20]:
             self.message_user(request, texto, messages.ERROR)
+        for texto in con_avisos[:20]:
+            self.message_user(request, texto, messages.WARNING)
         if len(con_errores) > 20:
             self.message_user(request, f"... y {len(con_errores) - 20} más con errores.", messages.ERROR)
 
@@ -1049,6 +1064,28 @@ class DistribucionBPINAdmin(ListaDeDistribuciones, ModelAdmin):
         partes = [("Error", p.mensaje) for p in r.errores[:30]] + [("Advertencia", p.mensaje) for p in r.advertencias[:10]]
         resumen = f"{len(r.errores)} errores y {len(r.advertencias)} advertencias."
         return format_html("{}<br>{}", resumen, format_html_join(mark_safe("<br>"), "{}: {}", partes))
+
+    def has_actualizar_tercero_permission(self, request):
+        return self._edita_lineas(request)
+
+    @action(description="Actualizar el tercero según las reglas (solo borradores; no toca los elegidos a mano)",
+            icon="groups", permissions=["actualizar_tercero"])
+    def actualizar_tercero(self, request, queryset):
+        derivadores, lineas, cambiadas = {}, 0, 0
+        for dist in queryset.filter(estado=DistribucionBPIN.Estado.BORRADOR).select_related("corte"):
+            vigencia = dist.corte.vigencia
+            if vigencia not in derivadores:
+                derivadores[vigencia] = derivacion.Derivador(vigencia)
+            try:
+                n = distribucion.actualizar_tercero(dist, derivadores[vigencia])
+            except ValueError as error:      # otro la valido mientras tanto
+                self.message_user(request, f"{dist.bpin}: {error}", messages.ERROR)
+                continue
+            if n:
+                lineas, cambiadas = lineas + n, cambiadas + 1
+                self.log_change(request, dist, f"Tercero actualizado según las reglas en {n} líneas")
+        self.message_user(request, f"Tercero actualizado en {lineas} líneas de {cambiadas} distribuciones.",
+                          messages.SUCCESS if lineas else messages.INFO)
 
     def has_volver_a_precargar_permission(self, request):
         # Borra lo digitado y crea la distribucion: los permisos de la pantalla y el de precargar un corte

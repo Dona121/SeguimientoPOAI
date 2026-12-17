@@ -72,7 +72,8 @@ class Cualitativos:
                     .filter(distribucion__estado=DistribucionBPIN.Estado.ENVIADO, distribucion__corte__vigencia=corte.vigencia,
                             distribucion__corte__fecha_fin__lt=corte.fecha_fin)
                     .select_related("fila", "producto", "cpc", "detalle_sectorial", "politica_publica")
-                    .order_by("distribucion__corte__fecha_fin", "pk"))
+                    .order_by("distribucion__corte__fecha_fin", "distribucion__corte__fecha_descarga",
+                              "distribucion__corte", "pk"))
         for linea in enviadas:     # las del corte mas reciente reemplazan a las anteriores
             f = linea.fila
             previas = self.antecedentes[(f.proyecto, f.rubro, f.recurso, f.centro_costo, linea.producto.codigo)]
@@ -397,13 +398,29 @@ def cambiar_cualitativo(distribucion, linea_id, campo, codigo):
     return linea.fila
 
 
+@transaction.atomic
+def actualizar_tercero(distribucion, derivador=None):
+    """Pone en las lineas el tercero de las reglas actuales, menos en las que alguien lo eligio a mano. Devuelve
+    cuantas cambiaron."""
+    editable(distribucion)
+    derivador = derivador or Derivador(distribucion.corte.vigencia)
+    cambiadas = 0
+    for linea in distribucion.lineas.exclude(origen_tercero=LineaCUIPO.Origen.MANUAL).select_related("fila"):
+        tercero = derivador.derivar(linea.fila).tercero
+        if tercero and tercero.pk != linea.tercero_id:
+            linea.tercero, linea.origen_tercero = tercero, LineaCUIPO.Origen.REGLA
+            linea.save(update_fields=["tercero", "origen_tercero", "fecha_actualizacion"])
+            cambiadas += 1
+    return cambiadas
+
+
 def antecedente(distribucion):
     """La distribucion por producto del mismo BPIN en el ultimo periodo enviado de la vigencia:
     (distribucion anterior, [(codigo, descripcion, compromisos, participacion %)])."""
     anterior = (DistribucionBPIN.objects.filter(bpin=distribucion.bpin, estado=DistribucionBPIN.Estado.ENVIADO,
                                                 corte__vigencia=distribucion.corte.vigencia,
                                                 corte__fecha_fin__lt=distribucion.corte.fecha_fin)
-                .select_related("corte").order_by("-corte__fecha_fin").first())
+                .select_related("corte").order_by("-corte__fecha_fin", "-corte__fecha_descarga", "-corte_id").first())
     if anterior is None:
         return None, []
     por_producto, nombres = defaultdict(Decimal), {}

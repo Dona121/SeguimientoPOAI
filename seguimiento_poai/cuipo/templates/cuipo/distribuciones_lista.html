@@ -35,6 +35,7 @@ cuipo.lista.ListaDeDistribuciones.datos_de_la_lista.
       <dt>Vigencia</dt><dd>{{ p.corte.vigencia }}</dd>
       <dt>Periodo</dt><dd>{{ p.periodo_texto }}</dd>
       <dt>Corte</dt><dd>{{ p.corte.fecha_fin|date:"d/m/Y" }}</dd>
+      <dt>Cargado</dt><dd>{{ p.corte.fecha_creacion|date:"d/m/Y H:i" }}</dd>
     </dl>
   </td>
   <td class="avance">

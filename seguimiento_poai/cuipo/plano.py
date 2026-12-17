@@ -108,8 +108,9 @@ def respetar_orden(valores, donde=""):
     return valores
 
 
-def revisar(corte):
-    """Los problemas que impiden generar el plano del corte (lista vacia si ninguno)."""
+def revisar(corte, avisos=None):
+    """Los problemas que impiden generar el plano del corte (lista vacia si ninguno). Si se pasa la lista `avisos`,
+    le agrega las advertencias, que no lo impiden."""
     problemas = []
     if periodo_de(corte) is None:
         return [f"{corte}: no va del 1 de enero al cierre de un trimestre, no tiene periodo CUIPO."]
@@ -122,6 +123,8 @@ def revisar(corte):
         r = validar_distribucion(d, derivador)
         if r.errores:
             problemas.append(f"BPIN {bpin}: {len(r.errores)} errores. {r.errores[0].mensaje}")
+        if avisos is not None:
+            avisos += [f"BPIN {bpin}: {a.mensaje}" for a in r.advertencias]
     return problemas
 
 

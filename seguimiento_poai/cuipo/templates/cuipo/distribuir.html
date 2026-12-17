@@ -113,7 +113,7 @@ actualizan fuera de banda. Vistas en DistribucionBPINAdmin; logica en cuipo/dist
   <section class="caja">
     <div class="cab">
       <h2>{{ dist.bpin }} - {{ nombre|default:"(sin nombre)" }}</h2>
-      <span class="dato">Corte <b>{{ dist.corte.vigencia }} al {{ dist.corte.fecha_fin|date:"d/m/Y" }}</b></span>
+      <span class="dato">Corte <b>{{ dist.corte.vigencia }} al {{ dist.corte.fecha_fin|date:"d/m/Y" }}</b>, cargado el {{ dist.corte.fecha_creacion|date:"d/m/Y H:i" }}</span>
       <span class="dato">Periodo <b>{{ dist.periodo }}</b></span>
       <span class="dato">Regla <b>{{ dist.get_regla_display }}</b></span>
       <span class="dato">Estado <b>{{ dist.get_estado_display }}</b>{% include "siifweb/_ayuda.html" with etiqueta="Estados de la distribución" texto="Borrador: se edita. Validada: no tiene errores; queda registrado quién la validó y cuándo; ya no se edita, pero puede volver a borrador para corregirla. Enviada: es lo que quedó en CHIP; ya no cambia." %}{% if dist.validado_por %} - validada por {{ dist.validado_por }} el {{ dist.fecha_validacion|date:"d/m/Y H:i" }}{% endif %}</span>

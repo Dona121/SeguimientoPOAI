@@ -45,11 +45,9 @@ Las cargas de SIIFWEB y el CUIPO no tuvieron esa revision.
 
 Cambian una regla del negocio o estan fuera del modulo, y por eso no se tocaron. En orden de importancia:
 
-1. Un corte con distribuciones pide cargar uno nuevo para datos mas recientes, pero otro con las mismas fechas se rechaza.
-   Para una segunda descarga al 30/09 hay que borrar antes las distribuciones.
-2. Pasar de validada a enviada no repite la validacion, y "Marcar enviadas las validadas" sale aunque el plano tenga
-   problemas.
-3. Una regla de tercero creada o cambiada despues de precargar no cambia las lineas que ya existen (visto en el codigo).
+1. Resuelto (CAMBIOS 115): se puede cargar otro corte con las mismas fechas.
+2. Resuelto (CAMBIOS 115): marcar como enviada repite la validacion.
+3. Resuelto (CAMBIOS 115): aviso y accion para el tercero que no es el de su regla.
 4. Una distribucion enviada se puede borrar con el permiso de borrado, y no puede volver a borrador.
 5. El plano de un corte ya enviado se revisa con las listas vigentes: si un codigo usado queda inactivo, no se descarga.
 6. La hoja `Conceptos_CPC` sin codigos se importa sin avisar, y la precarga pone CPC 0 en todo.

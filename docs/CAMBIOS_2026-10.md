@@ -2432,3 +2432,18 @@ en la rama `matriz-metas`. Pruebas en `cuipo/tests/test_revision.py`; lo que es 
 - `DATA_UPLOAD_MAX_NUMBER_FIELDS = 10_000`, para todo el sitio: una distribucion de 54 lineas pasa de los 1000 de Django.
 
 Lo que cambia reglas del negocio quedo sin tocar en `PENDIENTES_REVISION_DE_CODIGO.md`.
+
+## 115. CUIPO: otro corte del mismo periodo, enviar vuelve a validar y terceros segun las reglas (17 de diciembre)
+
+Decisiones del usuario sobre los tres primeros pendientes de la revision (seccion 114). Pruebas: `cuipo/tests/test_decisiones.py`.
+
+- **Otro corte con las mismas fechas**: se permite, con otro archivo (migracion `0009`). Su distribucion empieza de cero
+  y la del anterior no se toca. Al cargarlo avisa que el anterior sigue en la lista, para desactivarlo. El nombre del
+  corte lleva la fecha de cargue, que tambien sale en la lista y en Distribuir. El antecedente de un periodo con varios
+  cortes enviados es el de la ultima descarga.
+- **Enviar**: marcar como enviada repite la validacion, una por una o todas las del corte. Con errores queda validada y
+  dice el primero; se devuelve a borrador para corregirla.
+- **Tercero**: se guarda al crear la linea. Si no es el de las reglas actuales y nadie lo eligio a mano, sale un aviso en
+  Distribuir, al validar desde la lista y en la pantalla del plano; no bloquea. La accion "Actualizar el tercero segun
+  las reglas" de la lista lo corrige en las distribuciones en borrador sin tocar lo demas. En la copia de produccion de
+  este dia habia 46 lineas asi, de 24 BPIN: se precargaron segundos antes de crear las reglas.

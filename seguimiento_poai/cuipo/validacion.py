@@ -1,7 +1,7 @@
 """Validaciones de la distribucion (fase 5 del CUIPO).
 
-`validar_distribucion(distribucion)` devuelve los errores (bloquean validar la distribucion y
-generar el plano) y las advertencias (se muestran, no bloquean). La usan la pantalla por
+`validar_distribucion(distribucion)` devuelve los errores (bloquean validar la distribucion, marcarla
+enviada y generar el plano) y las advertencias (se muestran, no bloquean). La usan la pantalla por
 BPIN, el cambio de estado y el generador del plano.
 
 Errores:
@@ -14,7 +14,9 @@ Errores:
 - una distribucion sin productos en la lista CHIP no se puede validar.
 
 Advertencias:
-- CPC 0 (no aplica) en un concepto que exige CPC: CHIP lo acepto en el T3 (viaticos).
+- CPC 0 (no aplica) en un concepto que exige CPC: CHIP lo acepto en el T3 (viaticos);
+- el tercero no es el de la regla vigente: se guarda al crear la linea, y la regla pudo cambiar despues. El que
+  alguien eligio a mano no se revisa.
 """
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -24,7 +26,7 @@ from django.db import transaction
 
 from .derivacion import Derivador
 from .distribucion import CAMPOS_VALOR, PRODUCTO_SIN_BPIN, estado_al_dia, productos_piip
-from .models import DistribucionBPIN
+from .models import DistribucionBPIN, LineaCUIPO
 
 CUALITATIVOS = (("cpc", "CPC"), ("detalle_sectorial", "detalle sectorial"), ("tercero", "tercero"),
                 ("politica_publica", "política pública"))
@@ -106,6 +108,10 @@ def validar_distribucion(distribucion, derivador=None):
                                               fila, linea))
             if linea.cpc_id and linea.cpc.codigo == "0" and d.concepto and d.concepto.requiere_cpc:
                 r.advertencias.append(Problema(f"{donde}: CPC 0 (no aplica) en un concepto que exige CPC", fila, linea))
+            if (linea.tercero_id and d.tercero and linea.tercero_id != d.tercero.pk
+                    and linea.origen_tercero != LineaCUIPO.Origen.MANUAL):
+                r.advertencias.append(Problema(f"{donde}: lleva el tercero {linea.tercero.codigo} y según las reglas de "
+                                               f"tercero actuales es el {d.tercero.codigo}", fila, linea))
     return r
 
 
@@ -115,8 +121,9 @@ def validar_corte(corte):
     return [(d, validar_distribucion(d, derivador)) for d in corte.distribuciones.order_by("bpin")]
 
 
-# Borrador -> validado (sin errores) -> enviado. Una validada puede volver a borrador para
-# corregirla; una enviada ya no cambia (es lo que esta en CHIP).
+# Borrador -> validado (sin errores) -> enviado (se vuelve a revisar: las listas o las reglas pudieron
+# cambiar). Una validada puede volver a borrador para corregirla; una enviada ya no cambia (es lo que
+# esta en CHIP).
 TRANSICIONES = {
     DistribucionBPIN.Estado.BORRADOR: {DistribucionBPIN.Estado.VALIDADO},
     DistribucionBPIN.Estado.VALIDADO: {DistribucionBPIN.Estado.BORRADOR, DistribucionBPIN.Estado.ENVIADO},
@@ -124,30 +131,37 @@ TRANSICIONES = {
 }
 
 
-def revisar_cambio(distribucion, nuevo):
-    """Lanza ValueError si la distribucion no puede pasar al estado nuevo."""
+def revisar_cambio(distribucion, nuevo, derivador=None):
+    """Lanza ValueError si la distribucion no puede pasar al estado nuevo. Devuelve las advertencias."""
     actual = DistribucionBPIN.Estado(distribucion.estado)
     if nuevo == actual:
-        return
+        return []
     if nuevo not in TRANSICIONES[actual]:
         raise ValueError(f"De {actual.label.lower()} no se pasa a {DistribucionBPIN.Estado(nuevo).label.lower()}.")
-    if nuevo == DistribucionBPIN.Estado.VALIDADO:
-        resultado = validar_distribucion(distribucion)
-        if not resultado.valida:
-            raise ValueError(f"No se puede validar: {len(resultado.errores)} errores. "
-                             f"El primero: {resultado.errores[0].mensaje}")
+    if nuevo == DistribucionBPIN.Estado.BORRADOR:
+        return []
+    resultado = validar_distribucion(distribucion, derivador)
+    if not resultado.valida:
+        enviar = nuevo == DistribucionBPIN.Estado.ENVIADO
+        raise ValueError(f"No se puede {'marcar como enviada' if enviar else 'validar'}: {len(resultado.errores)} errores. "
+                         f"El primero: {resultado.errores[0].mensaje}"
+                         + (". Devuélvala a borrador para corregirla." if enviar else ""))
+    return resultado.advertencias
 
 
 @transaction.atomic
-def cambiar_estado(distribucion, nuevo, usuario=None):
+def cambiar_estado(distribucion, nuevo, usuario=None, derivador=None):
+    """Cambia el estado o lanza ValueError. Devuelve las advertencias de la validacion. Para varias del mismo corte
+    se pasa un solo derivador."""
     from django.utils import timezone
     distribucion.estado = estado_al_dia(distribucion)
     if nuevo == distribucion.estado:      # otro ya la dejo asi: se conserva quien la valido y cuando
-        return
-    revisar_cambio(distribucion, nuevo)
+        return []
+    advertencias = revisar_cambio(distribucion, nuevo, derivador)
     distribucion.estado = nuevo
     if nuevo == DistribucionBPIN.Estado.VALIDADO:
         distribucion.validado_por, distribucion.fecha_validacion = usuario, timezone.now()
     elif nuevo == DistribucionBPIN.Estado.BORRADOR:
         distribucion.validado_por, distribucion.fecha_validacion = None, None
     distribucion.save(update_fields=["estado", "validado_por", "fecha_validacion", "fecha_actualizacion"])
+    return advertencias

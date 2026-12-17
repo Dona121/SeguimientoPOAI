@@ -52,8 +52,9 @@ class CorteEjecucionGastos(Fechas):
         verbose_name_plural = "Cortes de ejecución de gastos"
         ordering = ("-vigencia", "-fecha_fin", "-fecha_inicio")
         constraints = [
-            models.UniqueConstraint(fields=["vigencia", "fecha_inicio", "fecha_fin"],
-                                    name="un_corte_por_vigencia_y_rango"),
+            # Puede haber varias descargas del mismo rango (pedido del usuario, 17/12/2026), pero no el mismo archivo
+            models.UniqueConstraint(fields=["vigencia", "fecha_inicio", "fecha_fin", "hash"],
+                                    name="un_corte_por_rango_y_archivo"),
         ]
 
     def clean(self):
@@ -70,7 +71,9 @@ class CorteEjecucionGastos(Fechas):
             raise ValidationError(errores)
 
     def __str__(self):
-        return f"Ejecución de gastos {self.vigencia} del {self.fecha_inicio:%d/%m/%Y} al {self.fecha_fin:%d/%m/%Y}"
+        # La fecha de cargue distingue dos cortes del mismo rango
+        cargue = f" (cargado el {timezone.localtime(self.fecha_creacion):%d/%m/%Y %H:%M})" if self.fecha_creacion else ""
+        return f"Ejecución de gastos {self.vigencia} del {self.fecha_inicio:%d/%m/%Y} al {self.fecha_fin:%d/%m/%Y}{cargue}"
 
 
 class FilaEjecucionGastos(Fechas):
