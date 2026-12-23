@@ -18,6 +18,10 @@ uv run python herramientas/prueba_admin_unfold.py
 - `registrar_municipios_dane.py` (6/12/2026, se corre una vez en cada base): registra los municipios de
   otros departamentos con su departamento de la DIVIPOLA y los vincula a los 35 proyectos de regalias que
   los traian en la matriz. Sin `--aplicar` solo muestra lo que haria.
+- `cargar_programacion_fisica.py` (23/12/2026): carga la programacion fisica de los proyectos de SIIFWEB desde la tabla
+  InfoGeneral del reporte. Se puede repetir cuando se registren proyectos nuevos. Sin `--aplicar` solo muestra.
+- `agregar_vigencias_ejecucion.py` (23/12/2026): copia el reporte de ejecucion que descarga el PIIP con las columnas
+  VigenciaReportada y VigenciaProgramada, que pide su carga. Se corre con cada reporte nuevo, antes de subirlo.
 
 Sin `USAR_PRODUCCION=si` en el entorno, todos van contra la sqlite local (`db.sqlite3`) y los archivos a
 `media/`: el .env ya no les pasa las credenciales de produccion (config/settings.py).

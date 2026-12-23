@@ -2518,3 +2518,51 @@ programacion vale tambien para SIIFWEB:
 
 Pruebas: `siifweb/tests/test_seguimiento_fisico.py`, `test_programacion_financiera.py` y `test_lista_proyectos.py`. Las
 migraciones se probaron ademas en un Postgres local con la vista creada.
+
+## 117. Formularios de regalias y convocatorias: la etiqueta encima de la casilla (22 de diciembre)
+
+Los proyectos de regalias (las tres hojas), los contratos de regalias, las convocatorias y sus proyectos llevan la etiqueta
+encima de la casilla, como los proyectos de SIIFWEB (`compressed_fields = False` de Unfold). Antes iba al lado. Los demas
+formularios siguen igual. Sin migraciones.
+
+## 118. Programacion fisica de SIIFWEB desde el reporte de fichas (23 de diciembre)
+
+`herramientas/cargar_programacion_fisica.py` carga los indicadores programados y sus vigencias desde la tabla InfoGeneral
+(hoja IndicadoresPIIP) de `modelos-metas/ReporteSIIFWEB_20261219.xlsx`. Sin `--aplicar` solo muestra lo que haria.
+
+- Se agrupa por BPIN, indicador y meta total (pedido del usuario): la meta sale de MetaTotalIndicador, no de sumar las
+  vigencias. Acumula va como viene, formulado en Si y las metas PDD vacias. Las vigencias en cero se guardan.
+- El mismo indicador en dos objetivos del proyecto es uno solo (202600000012790).
+- Los proyectos sin registrar se omiten; al registrarlos se vuelve a correr. Lo que un proyecto ya tiene no se toca.
+- Diez indicadores no cuadran con su meta total. Se cargan como vienen (decision del usuario).
+
+Aplicado el 23/12/2026 en la sqlite local (384 proyectos, 456 indicadores y 540 vigencias) y en produccion (388, 460 y
+544), con copia previa de las dos bases y comparacion fila por fila con el Excel, sin diferencias. En produccion se
+omitieron 129 proyectos sin registrar. Sin migraciones. Pruebas: `siifweb/tests/test_cargar_programacion_fisica.py`.
+
+## 119. Carga de la ejecucion de los indicadores reportada en PIIP (23 de diciembre)
+
+Tipo de reporte nuevo en "Cargas de reporte": "Ejecucion de los indicadores de los proyectos en PIIP (por periodo)"
+(`ejecucion_fisica`, `cargas.cargar_ejecucion_fisica`). Pasa el avance de cada indicador al seguimiento fisico del proyecto.
+
+- **Cruce**: `Bpin`, `CodigoIndicador` y `VigenciaProgramada`. La vigencia que se indica al cargar es la reportada y tiene
+  que ser la de la columna `VigenciaReportada`; `periodo` es el mes. Va sin evidencias y sin usuario: en la pantalla sale
+  "Reporte PIIP".
+- **Las dos vigencias van en el archivo** (pedido del usuario): lo programado en 2024 se pudo ejecutar en 2025, y el
+  reporte del PIIP no lo dice. `herramientas/agregar_vigencias_ejecucion.py` las agrega a una copia, con una nota en las
+  filas por revisar. La fila con `VigenciaProgramada` vacia se omite y se informa.
+- **Revision previa**: al subir el archivo y otra vez al procesarlo. Columnas, y por fila BPIN, indicador, vigencia, mes
+  (que ya haya llegado), meta y avance. Dos avances distintos del mismo indicador en el periodo son un error. Con
+  cualquier error no se guarda nada y el mensaje dice las filas.
+- **Reemplazo**: cargar un periodo reemplaza lo que dejo la carga anterior de ese periodo; los demas quedan igual. Si a
+  un seguimiento cargado le agregaron evidencias, se conservan.
+- **Lo que digita el equipo no se toca**: si ya reporto el indicador en el periodo, vale lo suyo y el mensaje lo dice.
+- **Se omiten y se informan** los proyectos sin registrar y los indicadores sin programacion en la vigencia. Tambien se
+  informan los avances mayores que la meta y las metas distintas de la programada, que si se cargan.
+- **Migracion 0046**: `SeguimientoFisico.reporte`, la carga de la que viene. No altera columnas que lean las vistas.
+
+Cargados en la sqlite local diciembre de 2024, diciembre de 2025 y noviembre de 2026, desde las copias con las vigencias
+revisadas por el usuario y comparados con ellas sin diferencias. En produccion, pendiente. Pruebas: `siifweb/tests/test_ejecucion_fisica.py`.
+
+En la ventana de un seguimiento, en las dos apps, ya no sale "Fuera del plazo o de otro usuario: lo modifica como
+administrador" (pedido del usuario). El administrador lo sigue pudiendo modificar.
