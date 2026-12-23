@@ -90,7 +90,7 @@ class EstadoConvocatoria(admin.SimpleListFilter):
 
 @admin.register(Convocatoria)
 class ConvocatoriaAdmin(ListaDeConvocatorias, ComentariosDelProyectoMixin, ModelAdmin):
-    compressed_fields = True
+    compressed_fields = False
     list_per_page = 25
     list_display = ("nombre", "fecha_apertura", "fecha_cierre", "monto", "n_proyectos")
     list_filter = (EstadoConvocatoria, ("convocantes", ConvocantesFilter), ("dependencias", VariosFilter),
@@ -189,7 +189,7 @@ class EtapaDelProyecto(admin.SimpleListFilter):
 
 @admin.register(ProyectoConvocatoria)
 class ProyectoConvocatoriaAdmin(ListaDeProyectosConvocatoria, ComentariosDelProyectoMixin, ModelAdmin):
-    compressed_fields = True
+    compressed_fields = False
     list_per_page = 25
     list_display = ("nombre", "bpin", "convocatoria", "fecha_postulacion")
     list_filter = (EtapaDelProyecto, ("convocatoria", RelatedDropdownFilter), ("dependencia", RelatedDropdownFilter),

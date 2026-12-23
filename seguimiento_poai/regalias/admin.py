@@ -221,7 +221,8 @@ class ProyectoRegaliasAdmin(ListaPropiaMixin, ProgramacionDelProyectoMixin, Come
     Las tres muestran todos los campos: los de las tres hojas son editables en cualquiera.
     El historial se registra en save_related, cuando ya estan guardados los M2M.
     """
-    compressed_fields = True
+    # La etiqueta encima de la casilla, como en los proyectos de SIIFWEB (22/12/2026)
+    compressed_fields = False
     list_fullwidth = True
     list_filter_submit = True
     list_filter_sheet = True
@@ -691,7 +692,7 @@ class CargaRegaliasAdmin(ModelAdmin):
 @admin.register(ContratoRegalias)
 class ContratoRegaliasAdmin(ModelAdmin):
     """Un contrato que se crea, cambia o borra actualiza los datos de contrato de su proyecto."""
-    compressed_fields = True
+    compressed_fields = False
     list_fullwidth = True
     list_display = ("numero", "bpin", "tipo", "estado", "fecha_suscripcion", "valor_fuentes_sgr", "es_principal")
     list_filter = ("es_principal",)
