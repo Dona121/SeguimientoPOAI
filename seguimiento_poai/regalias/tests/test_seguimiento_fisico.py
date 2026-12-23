@@ -727,7 +727,7 @@ class PlazoDeModificacion(ConElRol):
         self.client.force_login(get_user_model().objects.create_superuser("admin-sf", "admin@ejemplo.test", "clave"))
         respuesta, s = self.ventana()
         self.assertIsNotNone(s.form)
-        self.assertContains(respuesta, "Fuera del plazo o de otro usuario: lo modifica como administrador")
+        self.assertNotContains(respuesta, "lo modifica como administrador")     # se quito el 23/12/2026
         self.assertNotContains(respuesta, "Se puede modificar hasta el")
         cambiar, _evidencias, borrar_evidencia, borrar = self.modificaciones()
         self.assertEqual(self.post(cambiar).status_code, 302)

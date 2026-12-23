@@ -56,6 +56,7 @@ class CargaReporte(Fechas):
         POAI = "poai", _("Cruce proyectos POAI (opcional: nombre, dependencia y clasificacion)")
         SECOP = "secop", _("Consolidado BPIN por proceso de SECOP II (rango completo)")
         PIIP = "piip", _("Informacion general de los proyectos en PIIP (tabla InfoGeneral)")
+        EJECUCION_FISICA = "ejecucion_fisica", _("Ejecucion de los indicadores de los proyectos en PIIP (por periodo)")
 
     class Estado(models.TextChoices):
         PENDIENTE = "P", _("Pendiente")
@@ -1980,11 +1981,16 @@ class ProgramacionFisica(ProgramacionFisicaBase):
 
 
 class SeguimientoFisico(SeguimientoFisicoBase):
-    """El seguimiento fisico mensual de un proyecto de SIIFWEB (17/12/2026, como en regalias)."""
+    """El seguimiento fisico mensual de un proyecto de SIIFWEB (17/12/2026, como en regalias).
+
+    El que viene del reporte de ejecucion del PIIP lleva su carga en `reporte` y no tiene usuario (23/12/2026):
+    volver a cargar el periodo lo reemplaza. El que digita el equipo va sin reporte y la carga no lo toca."""
     proyecto = models.ForeignKey(Proyecto, on_delete=models.CASCADE, related_name="seguimientos_fisicos",
                                  verbose_name="Proyecto")
     usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
                                 related_name="seguimientos_siifweb", verbose_name="Usuario")
+    reporte = models.ForeignKey(CargaReporte, on_delete=models.PROTECT, null=True, blank=True, editable=False,
+                                related_name="seguimientos_fisicos", verbose_name="Reporte")
 
     class Meta:
         verbose_name = "Seguimiento físico"

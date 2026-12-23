@@ -251,6 +251,13 @@ class CargaReporteForm(forms.ModelForm):
             raise forms.ValidationError("La vigencia es obligatoria salvo en el historial de contratos, "
                                         "SECOP II y la informacion general del PIIP, que cubren varias "
                                         "vigencias.")
+        # La ejecucion de los indicadores se revisa antes de guardar el archivo (pedido del usuario, 23/12/2026)
+        if tipo == CargaReporte.TipoReporte.EJECUCION_FISICA and archivo and hasattr(archivo, "chunks"):
+            try:
+                cargas.revisar_ejecucion_fisica(archivo, datos["vigencia"])
+            except Exception as error:  # noqa: BLE001 - tambien un archivo que no es de Excel
+                raise forms.ValidationError(f"El archivo no se cargó. {error}") from error
+            archivo.seek(0)
         return datos
 
 

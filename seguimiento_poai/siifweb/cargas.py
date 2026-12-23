@@ -11,6 +11,7 @@ Reglas de normalizacion (ver NOTAS_CRUCES.md del proyecto de analisis):
   - Las reservas apuntan a CDPs de la vigencia ANTERIOR
   - Obligacion cuyo RP no existe en su vigencia se busca en v-1 (ejecucion de reserva)
 """
+import re
 import unicodedata
 from collections import defaultdict
 from datetime import date, datetime
@@ -18,14 +19,16 @@ from decimal import Decimal, InvalidOperation
 from io import BytesIO
 
 from django.db import transaction
+from django.utils import timezone
 from openpyxl import load_workbook
 
-from .models import (BpinProceso, Cdp, CdpImputacion, CentroCosto, Compromiso,
+from .models import (AvanceIndicador, BpinProceso, Cdp, CdpImputacion, CentroCosto, Compromiso,
                      CompromisoImputacion, Contrato, ContratoSecop,
                      ContratoActa, ContratoImputacion, Departamento, FormulacionProyecto, Fuente,
-                     IndicadorCatalogo, IndicadorProyecto, MedidoATravesDe, MetaVigenciaIndicador,
+                     IndicadorCatalogo, IndicadorProyecto, MedidoATravesDe, Mes, MetaVigenciaIndicador,
                      Municipio, Obligacion, ObligacionImputacion, OrdenGasto, ProcesoSecop,
-                     ProductoCatalogo, Proyecto, Reserva, ReservaImputacion, Rubro, Tercero)
+                     ProductoCatalogo, ProgramacionIndicador, Proyecto, Reserva, ReservaImputacion, Rubro,
+                     SeguimientoFisico, Tercero, listado_vigencias)
 
 CERO = Decimal("0")
 
@@ -733,7 +736,7 @@ def cargar_secop(carga):
 # El cruce POAI ya no se carga (octubre de 2026): la dependencia responsable y la
 # clasificacion de cada proyecto las mantiene el equipo en el admin.
 ORDEN_DE_CARGA = ["cdp", "compromisos", "obligaciones", "reservas",
-                  "historial", "secop", "piip"]
+                  "historial", "secop", "piip", "ejecucion_fisica"]
 
 
 # ---------- informacion general de los proyectos en PIIP ----------
@@ -955,8 +958,167 @@ def cargar_piip(carga):
     return len(filas), " | ".join(partes)
 
 
+# ---------- ejecucion de los indicadores de los proyectos en PIIP ----------
+
+# El PIIP descarga el reporte sin las dos vigencias: las agrega herramientas/agregar_vigencias_ejecucion.py
+COLUMNAS_EJECUCION_FISICA = ["Bpin", "CodigoIndicador", "VigenciaReportada", "VigenciaProgramada", "periodo",
+                             "MetaVigencia", "AvanceEjecutado"]
+
+
+def cantidad_reportada(valor):
+    """Una meta o un avance del reporte ('5.844,00'), con los 5 decimales de la base. ValueError si no se puede leer:
+    vacio, negativo, o '1.769', que puede ser mil setecientos sesenta y nueve o uno con decimales."""
+    if texto(valor) == "" or (isinstance(valor, str) and re.fullmatch(r"\d{1,3}\.\d{3}", valor.strip())):
+        raise ValueError
+    numero = decimal(valor)
+    if not numero.is_finite() or not 0 <= numero < 10 ** 15:
+        raise ValueError
+    return numero.quantize(Decimal("0.00001"))
+
+
+def revisar_ejecucion_fisica(archivo, vigencia):
+    """Revisa el reporte antes de tocar la base: que traiga las columnas y que cada fila tenga BPIN, indicador, las dos
+    vigencias, periodo (un mes que ya llego), meta y avance validos, sin dos avances distintos para el mismo indicador,
+    vigencia programada y periodo. La VigenciaReportada tiene que ser la de la carga, para no cargar el archivo de otro
+    año. La VigenciaProgramada la dice el archivo, no se deduce (decision del usuario, 23/12/2026): vacia, la fila pasa
+    con None y la carga la omite y lo avisa. Con algun error lanza ValueError con todos, por fila.
+
+    Devuelve (numero de filas, {mes: {(bpin, codigo, vigencia programada): (avance, meta del reporte)}})."""
+    if not vigencia:
+        raise ValueError("Indique la vigencia del reporte")
+    filas = leer_filas(archivo, hoja="Proyecto seguimiento productos", columnas=COLUMNAS_EJECUCION_FISICA)
+    if not filas:
+        raise ValueError("El reporte no trae filas")
+    hoy = timezone.localdate()
+    vigencias = {v for v, _ in listado_vigencias()}
+    periodos, errores = {}, []
+    for numero, f in enumerate(filas, start=2):
+        bpin, codigo = texto(f["Bpin"]), texto(f["CodigoIndicador"])
+        mes, programada = entero(f["periodo"]), entero(f["VigenciaProgramada"])
+        fallas = [nombre for nombre, valor in (("Bpin", bpin), ("CodigoIndicador", codigo)) if not valor]
+        if entero(f["VigenciaReportada"]) != vigencia:
+            fallas.append(f"VigenciaReportada ({texto(f['VigenciaReportada']) or 'vacío'}, "
+                          f"y la carga es de {vigencia})")
+        if texto(f["VigenciaProgramada"]) and programada not in vigencias:
+            fallas.append(f"VigenciaProgramada ({texto(f['VigenciaProgramada'])})")
+        if mes not in Mes.values:
+            fallas.append("periodo")
+        elif (vigencia, mes) > (hoy.year, hoy.month):
+            fallas.append("periodo (no ha llegado)")
+        numeros = {}
+        for columna in ("MetaVigencia", "AvanceEjecutado"):
+            try:
+                numeros[columna] = cantidad_reportada(f[columna])
+            except ValueError:
+                fallas.append(f"{columna} ({texto(f[columna]) or 'vacío'})")
+        if fallas:
+            errores.append(f"fila {numero}: {', '.join(fallas)}")
+            continue
+        avance = numeros["AvanceEjecutado"]
+        # Un indicador en dos objetivos del proyecto viene en dos filas con el mismo avance: es uno solo
+        previo = periodos.setdefault(mes, {}).setdefault((bpin, codigo, programada),
+                                                          (avance, numeros["MetaVigencia"]))
+        if previo[0] != avance:
+            errores.append(f"fila {numero}: el indicador {codigo} de {bpin} trae dos avances distintos en el periodo "
+                           f"sobre la misma vigencia programada")
+    if errores:
+        raise ValueError(f"{len(errores)} filas con errores o datos no válidos: {'; '.join(errores[:20])}"
+                         f"{' ...' if len(errores) > 20 else ''}")
+    return len(filas), periodos
+
+
+@transaction.atomic
+def cargar_ejecucion_fisica(carga):
+    """El avance de los indicadores que se reporto en PIIP, al seguimiento fisico de los proyectos (23/12/2026).
+
+    La vigencia programada la trae cada fila; la del reporte es la de la carga, y el periodo, el mes. Cada periodo
+    que trae el
+    archivo reemplaza lo que dejo la carga anterior del mismo periodo; los demas quedan como estaban. Lo que digito el
+    equipo no se toca: si ya reporto ese indicador en el periodo, vale lo suyo y se avisa. Un indicador sin
+    programacion en la vigencia se omite y se avisa. Va sin evidencias."""
+    filas, periodos = revisar_ejecucion_fisica(stream(carga.archivo), carga.vigencia)
+    partes = [_cargar_periodo(carga, mes, reportados) for mes, reportados in sorted(periodos.items())]
+    return filas, " | ".join(partes)
+
+
+def _cargar_periodo(carga, mes, reportados):
+    vigencia = carga.vigencia
+    bpines = {bpin for bpin, _, _ in reportados}
+    # Bloqueados mientras se cargan, como los guardados de la pantalla (comun.bloquear)
+    proyectos = dict(Proyecto.objects.select_for_update().filter(bpin__in=bpines).order_by("pk")
+                     .values_list("bpin", "pk"))
+    programados = {(p.proyecto_id, p.indicador.codigo): p for p in (
+        ProgramacionIndicador.objects.filter(proyecto_id__in=proyectos.values()).select_related("indicador")
+        .prefetch_related("vigencias"))}
+    del_periodo = SeguimientoFisico.objects.filter(vigencia=vigencia, mes=mes)
+    digitados = set(AvanceIndicador.objects.filter(
+        seguimiento__in=del_periodo.filter(reporte__isnull=True))
+        .values_list("indicador_programado_id", "seguimiento__vigencia_programada"))
+
+    avances = defaultdict(dict)     # (proyecto, vigencia programada) -> {indicador programado: avance}
+    avisos = defaultdict(list)
+    for (bpin, codigo, programada), (avance, meta) in sorted(reportados.items(), key=lambda r: str(r[0])):
+        cual = f"{bpin} {codigo}"
+        programado = programados.get((proyectos.get(bpin), codigo))
+        metas = {v.vigencia: v.valor for v in programado.vigencias.all()} if programado else {}
+        if bpin not in proyectos:
+            avisos["omitidos, el proyecto no está registrado"].append(cual)
+        elif programado is None:
+            avisos["omitidos, el indicador no está programado en el proyecto"].append(cual)
+        elif programada is None:
+            avisos["omitidos, sin VigenciaProgramada en el archivo"].append(cual)
+        elif programada not in metas:
+            avisos[f"omitidos, el indicador no tiene programación en {programada}"].append(cual)
+        elif (programado.pk, programada) in digitados:
+            avisos["omitidos, el equipo ya digitó el avance del periodo"].append(cual)
+        else:
+            avances[programado.proyecto_id, programada][programado.pk] = avance
+            # La meta del reporte es la del año reportado: solo se compara si es el mismo
+            if programada == vigencia and meta != metas[vigencia]:
+                avisos["con una meta distinta de la programada"].append(
+                    f"{cual} (reporte {meta.normalize():f}, programada {metas[vigencia].normalize():f})")
+            if programada != vigencia:
+                avisos["sobre una vigencia programada distinta de la reportada"].append(f"{cual} ({programada})")
+            if avance > metas[programada]:
+                avisos["con avance mayor que la meta programada"].append(
+                    f"{cual} ({avance.normalize():f} de {metas[programada].normalize():f})")
+    nombre = f"{Mes(mes).label} {vigencia}"
+    if not avances:
+        raise ValueError(f"{nombre}: ningún indicador del reporte se puede cargar. {_resumen_avisos(avisos)}")
+
+    # Se reemplazan los avances; el seguimiento se conserva, con las evidencias que ya le hayan cargado
+    de_la_carga = del_periodo.filter(reporte__isnull=False)
+    previos = AvanceIndicador.objects.filter(seguimiento__in=de_la_carga).delete()[0]
+    seguimientos = {(s.proyecto_id, s.vigencia_programada): s for s in de_la_carga}
+    siguen = [s.pk for clave, s in seguimientos.items() if clave in avances]
+    SeguimientoFisico.objects.filter(pk__in=siguen).update(reporte=carga, fecha_actualizacion=timezone.now())
+    sobran = de_la_carga.exclude(pk__in=siguen)
+    for s in sobran.filter(evidencias__isnull=False).select_related("proyecto").distinct():
+        avisos["ya no vienen en el reporte y quedan sin avances porque tienen evidencias"].append(s.proyecto.bpin)
+    sobran.filter(evidencias__isnull=True).delete()
+    for proyecto, programada in avances:
+        if (proyecto, programada) not in seguimientos:
+            seguimientos[proyecto, programada] = SeguimientoFisico.objects.create(
+                proyecto_id=proyecto, vigencia=vigencia, mes=mes, vigencia_programada=programada, reporte=carga)
+    nuevos = [AvanceIndicador(seguimiento=seguimientos[clave], indicador_programado_id=programado, avance_fisico=a)
+              for clave, del_proyecto in avances.items() for programado, a in del_proyecto.items()]
+    AvanceIndicador.objects.bulk_create(nuevos, batch_size=1000)
+
+    partes = [f"{nombre}: {len(nuevos)} avances de {len({proyecto for proyecto, _ in avances})} proyectos"]
+    if previos:
+        partes.append(f"reemplazó {previos} avances de la carga anterior del periodo")
+    if avisos:
+        partes.append(_resumen_avisos(avisos))
+    return " | ".join(partes)
+
+
+def _resumen_avisos(avisos):
+    return " | ".join(f"{len(casos)} {aviso}: {', '.join(casos)}" for aviso, casos in avisos.items())
+
+
 PROCESADORES = {
     "piip": cargar_piip,
+    "ejecucion_fisica": cargar_ejecucion_fisica,
     "cdp": cargar_cdp,
     "compromisos": cargar_compromisos,
     "obligaciones": cargar_obligaciones,
